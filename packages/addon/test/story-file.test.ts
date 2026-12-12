@@ -133,7 +133,8 @@ describe('file operations', () => {
     const [result] = sanitizeOverrides([
       { ...override, style: { marginTop: '1px } body {', marginLeft: '4px', color: 'red' } },
     ]);
-    assert.deepEqual(result!.style, { marginLeft: '4px' });
+    // color は編集できるプロパティなので残り、CSS を壊す marginTop だけが落ちる
+    assert.deepEqual(result!.style, { marginLeft: '4px', color: 'red' });
     assert.throws(() => sanitizeOverrides([{ ...override, selector: '> a {}' }]));
   });
 });

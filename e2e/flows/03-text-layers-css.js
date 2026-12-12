@@ -1,0 +1,122 @@
+async (page) => {
+  const out = {};
+  const errors = [];
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 200)));
+  const frame = page.frameLocator('#storybook-preview-iframe');
+  const tool = page.getByRole('button', { name: '編集モード（ツールバー）' });
+  const drafts = async () => JSON.parse((await page.evaluate(() => sessionStorage.getItem('story-editor:drafts'))) || '{}');
+  const name = frame.locator('.card-name');
+  const text = () => name.evaluate((e) => e.textContent);
+  const display = () => name.evaluate((e) => getComputedStyle(e).display);
+
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto('http://127.0.0.1:6006/?path=/story/example-profilecard--default', { timeout: 60000 });
+  await page.evaluate(() => sessionStorage.clear());
+  await page.reload();
+  await frame.locator('.card').waitFor({ timeout: 60000 });
+  await page.waitForTimeout(1500);
+  await page.getByRole('tab', { name: 'Story Editor' }).click();
+  const panel = page.getByRole('tabpanel', { name: 'Story Editor' });
+  out.panelPosition = await page.evaluate(() => {
+    const p = [...document.querySelectorAll('[role=tabpanel]')].find((e) => e.getAttribute('aria-labelledby')?.includes('story-editor') || e.id?.includes('story-editor')) || document.querySelector('[role=tabpanel]');
+    const r = p?.getBoundingClientRect();
+    return r ? { x: Math.round(r.x), w: Math.round(r.width) } : null;
+  });
+  await tool.click();
+  await page.waitForTimeout(500);
+
+  // (1) レイヤー: 一覧が出て、行のクリックで選択でき、ホバーで canvas に枠が出る
+  const tree = panel.getByRole('tree', { name: 'レイヤー' });
+  out.layerRows = await tree.getByRole('treeitem').count();
+  const row = tree.getByRole('treeitem', { name: /h2\.card-name/ });
+  await row.hover();
+  await page.waitForTimeout(300);
+  out.hoverFromTree = await frame.locator('[data-se-ui] > div').evaluateAll((els) => els.filter((e) => e.style.display !== 'none').map((e) => e.textContent).filter(Boolean));
+  await row.click();
+  await page.waitForTimeout(500);
+  out.selectedFromTree = await row.getAttribute('aria-selected');
+  out.propertiesTitle = await panel.locator('strong').first().textContent();
+
+  // (2) 文言をその場で編集: ダブルクリック → 入力 → Enter
+  const url0 = page.url();
+  const nb = await name.boundingBox();
+  await page.mouse.dblclick(nb.x + 5, nb.y + 5);
+  await page.waitForTimeout(400);
+  const inline = frame.getByRole('textbox', { name: '文言をその場で編集' });
+  out.inlineValue = await inline.inputValue();
+  out.coverTextTransparent = await name.evaluate((e) => getComputedStyle(e).color);
+  await inline.fill('');
+  await page.keyboard.type('sfda/ 新メンバー');   // Storybook のショートカット文字を含む
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(600);
+  out.afterEnter = { text: await text(), color: await name.evaluate((e) => getComputedStyle(e).color), urlSame: page.url() === url0 };
+  const d1 = Object.values(await drafts())[0];
+  out.draftText = d1?.[0] && { text: d1[0].text, textFrom: d1[0].textFrom };
+  out.inputsGone = await frame.getByRole('textbox', { name: '文言をその場で編集' }).count();
+
+  // (3) Esc で取り消し。変更されない
+  await page.mouse.dblclick(nb.x + 5, nb.y + 5);
+  await page.waitForTimeout(300);
+  await frame.getByRole('textbox', { name: '文言をその場で編集' }).fill('捨てる文言');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(500);
+  out.afterEsc = { text: await text(), editing: await frame.locator('html').evaluate((h) => h.hasAttribute('data-se-editing')) };
+
+  // (4) 別の要素をクリックすると確定する（blur 相当）
+  await page.mouse.dblclick(nb.x + 5, nb.y + 5);
+  await page.waitForTimeout(300);
+  await frame.getByRole('textbox', { name: '文言をその場で編集' }).fill('確定する文言');
+  const role = await frame.locator('.card-role').boundingBox();
+  await page.mouse.click(role.x + 4, role.y + 4);
+  await page.waitForTimeout(700);
+  out.afterClickAway = { text: await text(), selected: await panel.locator('strong').first().textContent() };
+
+  // (5) Undo で元の文言に戻る（1 回の確定が 1 ステップ）
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(400);
+  out.undoOnce = await text();
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(400);
+  out.undoTwice = await text();
+
+  // (6) 要素を削除 → レイヤーで非表示と分かる → ツリーから選択 → 削除を取り消す
+  await row.click();
+  await page.waitForTimeout(400);
+  await panel.getByRole('button', { name: '要素を削除' }).click();
+  await page.waitForTimeout(500);
+  out.hiddenDisplay = await display();
+  out.rowText = await tree.getByRole('treeitem', { name: /h2\.card-name/ }).textContent();
+  await tree.getByRole('treeitem', { name: /h2\.card-name/ }).click();
+  await page.waitForTimeout(400);
+  await panel.getByRole('button', { name: '削除を取り消す' }).click();
+  await page.waitForTimeout(500);
+  out.restoredDisplay = await display();
+
+  // (7) 自由な CSS
+  await panel.getByRole('textbox', { name: '追加する CSS のプロパティ名' }).fill('z-index');
+  await panel.getByRole('textbox', { name: '追加する CSS の値' }).fill('url(https://example.com/x.png)');
+  out.unsafeAddDisabled = await panel.getByRole('button', { name: 'CSS を追加' }).isDisabled();
+  await panel.getByRole('textbox', { name: '追加する CSS の値' }).fill('5');
+  out.safeAddDisabled = await panel.getByRole('button', { name: 'CSS を追加' }).isDisabled();
+  await panel.getByRole('button', { name: 'CSS を追加' }).click();
+  await page.waitForTimeout(500);
+  out.customApplied = await name.evaluate((e) => getComputedStyle(e).zIndex);
+  out.customRowValue = await panel.getByRole('textbox', { name: 'z-index', exact: true }).last().inputValue();
+  out.customDraft = (Object.values(await drafts())[0] ?? []).find((o) => o.style?.zIndex)?.style;
+  await panel.getByRole('button', { name: 'z-index を削除' }).click();
+  await page.waitForTimeout(400);
+  out.customRemoved = await name.evaluate((e) => getComputedStyle(e).zIndex);
+  await panel.getByRole('textbox', { name: '追加する CSS のプロパティ名' }).fill('--brand');
+  await panel.getByRole('textbox', { name: '追加する CSS の値' }).fill('red');
+  out.customPropertyAddDisabled = await panel.getByRole('button', { name: 'CSS を追加' }).isDisabled();
+
+  // (8) flex / grid のコンテナだけに、向きなどの入力が出る
+  const flexFields = () => panel.getByLabel('flex-direction', { exact: true }).count();
+  out.flexFieldsOnHeading = await flexFields();
+  await tree.getByRole('treeitem', { name: /header\.card-header/ }).click();
+  await page.waitForTimeout(500);
+  out.flexFieldsOnHeader = await flexFields();
+
+  out.consoleErrors = errors;
+  return out;
+}

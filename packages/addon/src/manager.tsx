@@ -2,12 +2,13 @@ import React from 'react';
 import { AddonPanel } from 'storybook/internal/components';
 import { addons, types } from 'storybook/manager-api';
 import { CompareTool } from './manager/Compare.tsx';
+import { EditModeTool } from './manager/EditTool.tsx';
 import { Panel } from './manager/Panel.tsx';
 import { connect } from './manager/store.ts';
-import { ADDON_ID, PANEL_ID, TOOL_ID } from './shared/protocol.ts';
+import { ADDON_ID, EDIT_TOOL_ID, PANEL_ID, TOOL_ID } from './shared/protocol.ts';
 
-addons.register(ADDON_ID, () => {
-  connect(addons.getChannel());
+addons.register(ADDON_ID, (api) => {
+  connect(addons.getChannel(), api);
 
   addons.add(PANEL_ID, {
     type: types.PANEL,
@@ -18,6 +19,13 @@ addons.register(ADDON_ID, () => {
         <Panel />
       </AddonPanel>
     ),
+  });
+
+  addons.add(EDIT_TOOL_ID, {
+    type: types.TOOL,
+    title: '編集モード',
+    match: ({ viewMode }) => viewMode === 'story',
+    render: () => <EditModeTool />,
   });
 
   addons.add(TOOL_ID, {

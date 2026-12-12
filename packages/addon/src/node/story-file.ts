@@ -3,13 +3,14 @@ import { isAbsolute, relative, resolve } from 'node:path';
 import { formatFileContent, getProjectRoot } from 'storybook/internal/common';
 import { sanitize, storyNameFromExport, toId } from 'storybook/internal/csf';
 import { type CsfFile, printCsf, readCsf, unwrapExpression } from 'storybook/internal/csf-tools';
+import { styleEntries } from '../shared/overrides.ts';
 import {
   type DuplicateRequest,
   type DuplicateResult,
   type ElementOverride,
+  MAX_TEXT_LENGTH,
   PARAM_KEY,
   type SaveRequest,
-  SPACING_PROPERTIES,
 } from '../shared/protocol.ts';
 
 /** ユーザーにそのまま表示してよいエラー */
@@ -37,23 +38,34 @@ export async function resolveStoryFile(
   return file;
 }
 
+/** 文言は切り詰めない。切り詰めると、下書きと保存した内容が一致せず下書きが消えなくなる */
+function checkedText(value: unknown, name: string) {
+  if (typeof value !== 'string') throw new StoryEditorError(`${name} は文字列にしてください`);
+  if (value.length > MAX_TEXT_LENGTH) {
+    throw new StoryEditorError(`${name} が長すぎます（${MAX_TEXT_LENGTH} 文字まで）`);
+  }
+  return value;
+}
+
 /** client 由来の override を、保存してよい形に絞り込む */
 export function sanitizeOverrides(input: unknown): ElementOverride[] {
   if (!Array.isArray(input)) throw new StoryEditorError('overrides の形式が不正です');
   return input.map((item) => {
-    const { selector, tag, label, source, hidden, style } = (item ?? {}) as ElementOverride;
+    const { selector, tag, label, source, hidden, text, textFrom, style } = (item ??
+      {}) as ElementOverride;
     if (typeof selector !== 'string' || typeof tag !== 'string' || /[{}]/.test(selector)) {
       throw new StoryEditorError('override の selector が不正です');
     }
     const result: ElementOverride = { selector, tag, label: String(label ?? tag) };
     if (typeof source === 'string') result.source = source;
     if (hidden === true) result.hidden = true;
-    const entries = SPACING_PROPERTIES.flatMap((property) => {
-      const value = style?.[property];
-      return typeof value === 'string' && value && !/[;{}<>]/.test(value)
-        ? [[property, value] as const]
-        : [];
-    });
+    if (text !== undefined && checkedText(text, 'text').trim()) {
+      result.text = text;
+      if (textFrom !== undefined) result.textFrom = checkedText(textFrom, 'textFrom');
+    }
+    // 名前の形式・値の安全性の検査は styleEntries が行う（manager・preview と同じ基準）。
+    // 検査を通らない項目は保存しない
+    const entries = styleEntries(style && typeof style === 'object' ? style : undefined);
     if (entries.length > 0) result.style = Object.fromEntries(entries);
     return result;
   });

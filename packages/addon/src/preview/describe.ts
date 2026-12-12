@@ -1,0 +1,75 @@
+import { toKebabCase } from '../shared/overrides.ts';
+import {
+  type EditTarget,
+  type ElementInfo,
+  MAX_TEXT_LENGTH,
+  SOURCE_ATTR,
+  STYLE_PROPERTIES,
+} from '../shared/protocol.ts';
+import { leafTextNodes, type Mount, originalText } from './apply.ts';
+
+export const isBoundary = (mount: Mount, node: Element | null) =>
+  !node || node === mount.root || node === document.body;
+
+/** story のルートからの相対セレクタ。portal（ルートの外）は `body > ...` */
+export function selectorFor(element: Element, root: Element) {
+  const parts: string[] = [];
+  let node: Element | null = element;
+  while (node && node !== root && node !== document.body) {
+    const { localName, parentElement }: Element = node;
+    const sameType = [...(parentElement?.children ?? [])].filter((c) => c.localName === localName);
+    parts.unshift(`${localName}:nth-of-type(${sameType.indexOf(node) + 1})`);
+    node = parentElement;
+  }
+  return `${node === root ? '' : 'body '}> ${parts.join(' > ')}`;
+}
+
+/** 近い順の JSX 位置 */
+function sourcesOf(element: Element, mount: Mount) {
+  const sources: string[] = [];
+  for (let node: Element | null = element; !isBoundary(mount, node); node = node!.parentElement) {
+    const source = node!.getAttribute(SOURCE_ATTR);
+    if (source && !sources.includes(source)) sources.push(source);
+  }
+  return sources;
+}
+
+/** パネルや一覧に出す名前（`h2.card-name "山田 花子"`） */
+export function labelFor(element: Element) {
+  const classes = [...element.classList].slice(0, 2).map((name) => `.${name}`);
+  const text = element.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+  const excerpt = text ? ` "${text.length > 24 ? `${text.slice(0, 24)}…` : text}"` : '';
+  return `${element.localName}${classes.join('')}${excerpt}`;
+}
+
+export function targetFor(element: Element, mount: Mount): EditTarget {
+  return {
+    selector: selectorFor(element, mount.root),
+    tag: element.localName,
+    label: labelFor(element),
+    source: sourcesOf(element, mount)[0],
+  };
+}
+
+export function describe(element: Element, mount: Mount): ElementInfo {
+  const style = getComputedStyle(element);
+  const nodes = leafTextNodes(element, mount);
+  const original = nodes ? originalText(mount, nodes) : null;
+
+  return {
+    storyId: mount.storyId,
+    selector: selectorFor(element, mount.root),
+    parentSelector: isBoundary(mount, element.parentElement)
+      ? undefined
+      : selectorFor(element.parentElement!, mount.root),
+    tag: element.localName,
+    label: labelFor(element),
+    sources: sourcesOf(element, mount),
+    html: element.outerHTML.slice(0, 2000),
+    display: style.display,
+    text: original !== null && original.length <= MAX_TEXT_LENGTH ? original : null,
+    computed: Object.fromEntries(
+      STYLE_PROPERTIES.map((p) => [p, style.getPropertyValue(toKebabCase(p))]),
+    ) as ElementInfo['computed'],
+  };
+}

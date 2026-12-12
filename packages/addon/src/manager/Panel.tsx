@@ -1,24 +1,52 @@
 import React, { useEffect, useState } from 'react';
 import { Button } from 'storybook/internal/components';
+import { styled } from 'storybook/theming/emotion';
 import { addons, useParameter, useStorybookApi, useStorybookState } from 'storybook/manager-api';
-import { normalizeOverrides, sameOverrides, toKebabCase } from '../shared/overrides.ts';
+import {
+  isSafeCssValue,
+  isStyleName,
+  normalizeOverrides,
+  normalizeValue,
+  sameOverrides,
+  toCamelCase,
+  toKebabCase,
+} from '../shared/overrides.ts';
 import {
   type DuplicateResult,
+  type EditPatch,
   type ElementInfo,
   type ElementOverride,
   EVENTS,
+  MAX_TEXT_LENGTH,
   PARAM_KEY,
   type ServerInfo,
-  SPACING_PROPERTIES,
-  type SpacingProperty,
+  STYLE_PROPERTIES,
+  STYLE_PROPERTY_DEFS,
   type StoryEditorParameters,
+  type StylePropertyDef,
 } from '../shared/protocol.ts';
 import { APPLY_INSTRUCTION, buildPrompt, describeOverride } from '../shared/prompt.ts';
 import { openCompare } from './Compare.tsx';
-import { createId, getState, request, setState, useStore, writeDraft } from './store.ts';
+import {
+  createId,
+  discardDraft,
+  editElement,
+  getState,
+  redo,
+  removeOverride,
+  request,
+  resetHistory,
+  selectionTarget,
+  setEditMode,
+  setState,
+  undo,
+  useStore,
+  writeDraft,
+} from './store.ts';
 import {
   Code,
   Columns,
+  Details,
   Grid,
   Input,
   Log,
@@ -81,9 +109,9 @@ function Editor({ story }: { story: Story }) {
         </Note>
       )}
       <Columns>
-        <StorySection story={story} draft={draft} />
         <PartsSection story={story} saved={saved} overrides={overrides} selection={selection} />
         <ChangesSection story={story} draft={draft} overrides={overrides} />
+        <StorySection story={story} draft={draft} />
         <AgentSection story={story} overrides={overrides} selection={selection} server={server} />
       </Columns>
     </>
@@ -128,7 +156,10 @@ function StorySection({ story, draft }: { story: Story; draft?: ElementOverride[
         newName: name.trim(),
         overrides,
       });
-      if (overrides) writeDraft(story.id, null);
+      if (overrides) {
+        writeDraft(story.id, null);
+        resetHistory(story.id);
+      }
       setState({ lastCopy: { source: story.id, copy: newStoryId } });
       await waitUntil(() => Boolean(api.getData(newStoryId)));
       api.selectStory(newStoryId);
@@ -184,18 +215,108 @@ async function waitUntil(condition: () => boolean, timeoutMs = 15_000) {
   }
 }
 
-const SIDES = ['上', '右', '下', '左'];
-
-const SPACING_GROUPS: {
-  title: string;
-  labels: string[];
-  properties: SpacingProperty[];
-  flexOnly?: boolean;
-}[] = [
-  { title: 'margin', labels: SIDES, properties: SPACING_PROPERTIES.slice(0, 4) },
-  { title: 'padding', labels: SIDES, properties: SPACING_PROPERTIES.slice(4, 8) },
-  { title: 'gap', labels: ['行', '列'], properties: SPACING_PROPERTIES.slice(8), flexOnly: true },
+const GROUPS: { title: string; group: StylePropertyDef['group']; columns: number }[] = [
+  { title: 'レイアウト', group: 'layout', columns: 2 },
+  { title: 'サイズ', group: 'size', columns: 2 },
+  { title: 'margin', group: 'margin', columns: 4 },
+  { title: 'padding', group: 'padding', columns: 4 },
+  { title: '文字', group: 'text', columns: 2 },
+  { title: '背景・枠', group: 'box', columns: 2 },
+  { title: '効果', group: 'effects', columns: 2 },
 ];
+
+/** ↑↓キーで増減する幅。length は 1px、数値は項目ごと。色・キーワードは増減しない */
+const STEPS: Record<string, number> = { opacity: 0.1, lineHeight: 0.1, fontWeight: 100 };
+const stepOf = (def: StylePropertyDef) =>
+  def.kind === 'length' ? 1 : def.kind === 'number' ? (STEPS[def.name] ?? 1) : undefined;
+
+/**
+ * 入力途中の値（`#c9` など）を下書きや Story ファイルに入れないよう、ブラウザで解釈できて、
+ * 保存してよい値だけを通す
+ */
+const isValidStyle = (property: string) => (value: string) =>
+  value.trim() === '' ||
+  (isSafeCssValue(normalizeValue(property, value)) &&
+    CSS.supports(toKebabCase(property), normalizeValue(property, value)));
+
+/** 表にないプロパティを書く。DevTools の「プロパティを追加」にあたる */
+function CustomCss(props: {
+  style: Record<string, string> | undefined;
+  selector: string;
+  onChange: (property: string, value: string) => void;
+}) {
+  const [name, setName] = useState('');
+  const [value, setValue] = useState('');
+  const property = toCamelCase(name);
+  const nameValid = isStyleName(property) && CSS.supports(toKebabCase(property), 'initial');
+  const valueValid = value.trim() !== '' && isValidStyle(property)(value);
+  const custom = Object.keys(props.style ?? {}).filter(
+    (key) => !(STYLE_PROPERTIES as string[]).includes(key),
+  );
+  const add = () => {
+    if (!nameValid || !valueValid) return;
+    props.onChange(property, value);
+    setName('');
+    setValue('');
+  };
+
+  return (
+    <div>
+      <Note>追加した CSS</Note>
+      <Grid columns={1}>
+        {custom.map((key) => (
+          <Row key={`${props.selector} ${key}`}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <ValueInput
+                label={toKebabCase(key)}
+                name={toKebabCase(key)}
+                value={props.style?.[key] ?? ''}
+                placeholder=""
+                validate={isValidStyle(key)}
+                onChange={(next) => props.onChange(key, next)}
+              />
+            </div>
+            <Button
+              size="small"
+              variant="ghost"
+              ariaLabel={`${toKebabCase(key)} を削除`}
+              onClick={() => props.onChange(key, '')}
+            >
+              ✕
+            </Button>
+          </Row>
+        ))}
+        <Row>
+          <Input
+            aria-label="追加する CSS のプロパティ名"
+            aria-invalid={(name !== '' && !nameValid) || undefined}
+            placeholder="例: gap"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            style={{ flex: 1 }}
+          />
+          <Input
+            aria-label="追加する CSS の値"
+            aria-invalid={(value !== '' && !valueValid) || undefined}
+            placeholder="例: 8px"
+            value={value}
+            onChange={(event) => setValue(event.target.value)}
+            onKeyDown={(event) => event.key === 'Enter' && add()}
+            style={{ flex: 1 }}
+          />
+          <Button
+            size="small"
+            ariaLabel="CSS を追加"
+            disabled={!nameValid || !valueValid}
+            onClick={add}
+          >
+            追加
+          </Button>
+        </Row>
+      </Grid>
+    </div>
+  );
+}
 
 function PartsSection(props: {
   story: Story;
@@ -204,58 +325,78 @@ function PartsSection(props: {
   selection?: ElementInfo;
 }) {
   const api = useStorybookApi();
-  const picking = useStore((s) => s.picking);
+  const editMode = useStore((s) => s.editMode);
+  const history = useStore((s) => s.history[props.story.id]);
   const { selection, overrides, story } = props;
   const current = overrides.find((o) => o.selector === selection?.selector);
+  // 元の文言が変わって適用されていない上書きは、入力欄には出さない
+  const textActive =
+    current?.text !== undefined &&
+    (current.textFrom === undefined || current.textFrom === selection?.text);
+  const textValue = textActive ? current!.text! : (selection?.text ?? '');
   const emit = (event: string, payload: unknown) => addons.getChannel().emit(event, payload);
 
-  const edit = (change: (override: ElementOverride) => ElementOverride) => {
-    if (!selection) return;
-    const base = getState().drafts[story.id] ?? props.saved;
-    const index = base.findIndex((o) => o.selector === selection.selector);
-    const next = change(
-      base[index] ?? {
-        selector: selection.selector,
-        tag: selection.tag,
-        label: selection.label,
-        source: selection.sources[0],
-      },
-    );
-    const empty = !next.hidden && !Object.values(next.style ?? {}).some(Boolean);
-    const list = [...base];
-    if (index < 0) {
-      if (!empty) list.push(next);
-    } else if (empty) list.splice(index, 1);
-    else list[index] = next;
-    writeDraft(story.id, list);
+  /** 入力の続く間は、元に戻す 1 ステップにまとめる */
+  const edit = (patch: EditPatch, field: string) => {
+    if (selection) {
+      editElement(story.id, selectionTarget(selection), patch, `${selection.selector} ${field}`);
+    }
   };
 
   return (
-    <Section>
-      <h3>パーツ編集</h3>
-      <Row>
-        <Button
-          size="small"
-          ariaLabel={false}
-          variant={picking ? 'solid' : 'outline'}
-          onClick={() => emit(EVENTS.SET_PICKING, { enabled: !picking })}
-        >
-          {picking ? '要素をクリック（Esc で中止）' : '要素を選択'}
-        </Button>
-        {selection && (
+    <>
+      <Section>
+        <h3>編集</h3>
+        <Row>
+          <Button
+            size="small"
+            ariaLabel={false}
+            variant={editMode ? 'solid' : 'outline'}
+            aria-pressed={editMode}
+            onClick={() => setEditMode(!editMode)}
+          >
+            {editMode ? '編集モード：オン（Esc で終了）' : '編集モード'}
+          </Button>
           <Button
             size="small"
             variant="ghost"
             ariaLabel={false}
-            onClick={() => emit(EVENTS.SELECT_ELEMENT, null)}
+            disabled={!history?.undo}
+            onClick={() => undo(story.id)}
           >
-            選択解除
+            元に戻す
           </Button>
+          <Button
+            size="small"
+            variant="ghost"
+            ariaLabel={false}
+            disabled={!history?.redo}
+            onClick={() => redo(story.id)}
+          >
+            やり直す
+          </Button>
+          {selection && (
+            <Button
+              size="small"
+              variant="ghost"
+              ariaLabel={false}
+              onClick={() => emit(EVENTS.SELECT_ELEMENT, null)}
+            >
+              選択解除
+            </Button>
+          )}
+        </Row>
+        {!selection && (
+          <Note>
+            編集モードで preview
+            上の要素をクリックすると選択できます。つまみのドラッグで大きさを変え、文言・文字・背景・余白の変更と削除ができます
+          </Note>
         )}
-      </Row>
-      {!selection && <Note>preview 上の要素を選択すると、削除と余白の変更ができます</Note>}
+      </Section>
+      <LayersSection story={story} selection={selection} />
       {selection && (
-        <>
+        <Section>
+          <h3>プロパティ</h3>
           <strong>{selection.label}</strong>
           {selection.sources.slice(0, 3).map((source) => (
             <Code key={source} title="エディタで開く" onClick={() => openSource(api, source)}>
@@ -266,7 +407,7 @@ function PartsSection(props: {
             <Button
               size="small"
               ariaLabel={false}
-              onClick={() => edit((o) => ({ ...o, hidden: !o.hidden }))}
+              onClick={() => edit({ hidden: !current?.hidden }, 'hidden')}
             >
               {current?.hidden ? '削除を取り消す' : '要素を削除'}
             </Button>
@@ -284,28 +425,126 @@ function PartsSection(props: {
               親要素を選択
             </Button>
           </Row>
-          {SPACING_GROUPS.filter((g) => !g.flexOnly || /flex|grid/.test(selection.display)).map(
-            (group) => (
-              <div key={group.title}>
-                <Note>{group.title}</Note>
-                <Grid columns={group.properties.length}>
-                  {group.properties.map((property, i) => (
-                    <ValueInput
-                      key={`${selection.selector} ${property}`}
-                      label={group.labels[i]!}
-                      name={toKebabCase(property)}
-                      value={current?.style?.[property] ?? ''}
-                      placeholder={selection.computed[property]}
-                      onChange={(value) =>
-                        edit((o) => ({ ...o, style: { ...o.style, [property]: value } }))
-                      }
-                    />
-                  ))}
-                </Grid>
-              </div>
-            ),
-          )}
-        </>
+          <div>
+            <Note>文言</Note>
+            {selection.text === null ? (
+              <Note>
+                文言は、子要素を持たない要素（p・span・button
+                など）で編集できます。内側の要素を選択してください
+              </Note>
+            ) : (
+              <ValueInput
+                multiline
+                label=""
+                name="文言"
+                value={textValue}
+                placeholder={selection.text}
+                validate={(value) => value.length <= MAX_TEXT_LENGTH}
+                onChange={(value) => edit({ text: { value, from: selection.text! } }, 'text')}
+              />
+            )}
+          </div>
+          {GROUPS.map((group) => (
+            <Details key={group.title} open>
+              <summary>{group.title}</summary>
+              <Grid columns={group.columns}>
+                {STYLE_PROPERTY_DEFS.filter(
+                  (def) =>
+                    def.group === group.group &&
+                    (!(def as StylePropertyDef).container || /flex|grid/.test(selection.display)),
+                ).map((def) => (
+                  <ValueInput
+                    key={`${selection.selector} ${def.name}`}
+                    label={def.label}
+                    name={toKebabCase(def.name)}
+                    value={current?.style?.[def.name] ?? ''}
+                    placeholder={selection.computed[def.name]}
+                    options={(def as StylePropertyDef).options}
+                    swatch={def.kind === 'color'}
+                    step={stepOf(def)}
+                    validate={isValidStyle(def.name)}
+                    onChange={(value) => edit({ style: { [def.name]: value } }, def.name)}
+                  />
+                ))}
+              </Grid>
+            </Details>
+          ))}
+          <Details open>
+            <summary>CSS を追加</summary>
+            <CustomCss
+              style={current?.style}
+              selector={selection.selector}
+              onChange={(property, value) => edit({ style: { [property]: value } }, property)}
+            />
+          </Details>
+        </Section>
+      )}
+    </>
+  );
+}
+
+const LayerRow = styled.button<{ depth: number; active: boolean; dim: boolean }>(
+  ({ theme, depth, active, dim }) => ({
+    display: 'block',
+    width: '100%',
+    padding: `2px 6px 2px ${6 + depth * 12}px`,
+    border: 0,
+    borderRadius: 3,
+    background: active ? theme.color.secondary : 'transparent',
+    color: active ? theme.color.lightest : theme.color.defaultText,
+    opacity: dim ? 0.5 : 1,
+    font: 'inherit',
+    fontSize: 11,
+    textAlign: 'left',
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    cursor: 'pointer',
+    '&:hover': { background: active ? theme.color.secondary : theme.background.hoverable },
+  }),
+);
+
+/** 要素のツリー。canvas で選びにくい要素や、非表示にした要素もここから選べる */
+function LayersSection({ story, selection }: { story: Story; selection?: ElementInfo }) {
+  const tree = useStore((s) => s.trees[story.id]);
+  const channel = addons.getChannel();
+  useEffect(() => {
+    channel.emit(EVENTS.REQUEST_TREE);
+  }, [story.id]);
+  const hover = (selector: string | null) =>
+    channel.emit(EVENTS.HOVER_ELEMENT, selector === null ? null : { storyId: story.id, selector });
+
+  return (
+    <Section>
+      <h3>レイヤー</h3>
+      {!tree && <Note>読み込み中…</Note>}
+      {tree && (
+        <div
+          role="tree"
+          aria-label="レイヤー"
+          style={{ maxHeight: 220, overflow: 'auto' }}
+          onMouseLeave={() => hover(null)}
+        >
+          {tree.nodes.map((node) => (
+            <LayerRow
+              key={node.selector}
+              role="treeitem"
+              aria-selected={selection?.selector === node.selector}
+              depth={node.depth}
+              active={selection?.selector === node.selector}
+              dim={node.hidden}
+              title={node.label}
+              onMouseEnter={() => hover(node.selector)}
+              onClick={() =>
+                channel.emit(EVENTS.SELECT_ELEMENT, { storyId: story.id, selector: node.selector })
+              }
+            >
+              {node.label}
+              {node.hidden ? '（非表示）' : ''}
+            </LayerRow>
+          ))}
+          {tree.truncated && <Note>要素が多いため、一部を省略しています</Note>}
+        </div>
       )}
     </Section>
   );
@@ -323,6 +562,7 @@ function ChangesSection(props: {
 }) {
   const { story, draft, overrides } = props;
   const unmatched = useStore((s) => s.unmatched[story.id]) ?? [];
+  const staleText = useStore((s) => s.staleText[story.id]) ?? [];
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status>();
 
@@ -357,17 +597,15 @@ function ChangesSection(props: {
             {unmatched.includes(override.selector) && (
               <Note tone="warning">対象の要素が見つからないため適用していません</Note>
             )}
+            {staleText.includes(override.selector) && (
+              <Note tone="warning">元の文言が変わっているため、文言の変更は適用していません</Note>
+            )}
           </div>
           <Button
             size="small"
             variant="ghost"
             ariaLabel={false}
-            onClick={() =>
-              writeDraft(
-                story.id,
-                overrides.filter((o) => o.selector !== override.selector),
-              )
-            }
+            onClick={() => removeOverride(story.id, override.selector)}
           >
             取り消す
           </Button>
@@ -381,7 +619,7 @@ function ChangesSection(props: {
           size="small"
           ariaLabel={false}
           disabled={!draft}
-          onClick={() => writeDraft(story.id, null)}
+          onClick={() => discardDraft(story.id)}
         >
           未保存分を破棄
         </Button>
