@@ -1,0 +1,29 @@
+import React from 'react';
+import { AddonPanel } from 'storybook/internal/components';
+import { addons, types } from 'storybook/manager-api';
+import { CompareTool } from './manager/Compare.tsx';
+import { Panel } from './manager/Panel.tsx';
+import { connect } from './manager/store.ts';
+import { ADDON_ID, PANEL_ID, TOOL_ID } from './shared/protocol.ts';
+
+addons.register(ADDON_ID, () => {
+  connect(addons.getChannel());
+
+  addons.add(PANEL_ID, {
+    type: types.PANEL,
+    title: 'Story Editor',
+    match: ({ viewMode }) => viewMode === 'story',
+    render: ({ active }) => (
+      <AddonPanel active={Boolean(active)}>
+        <Panel />
+      </AddonPanel>
+    ),
+  });
+
+  addons.add(TOOL_ID, {
+    type: types.TOOL,
+    title: 'Story を左右で比較',
+    match: ({ viewMode }) => viewMode === 'story',
+    render: () => <CompareTool />,
+  });
+});

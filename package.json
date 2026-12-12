@@ -1,0 +1,19 @@
+{
+  "name": "story-editical-ui",
+  "private": true,
+  "type": "module",
+  "workspaces": ["packages/*", "examples/*"],
+  "scripts": {
+    "storybook": "npm run storybook -w example-react-vite",
+    "build-storybook": "npm run build-storybook -w example-react-vite",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test \"packages/addon/test/*.test.ts\""
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "prettier": "3.10.1",
+    "typescript": "6.0.3"
+  }
+}

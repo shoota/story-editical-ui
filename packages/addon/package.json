@@ -1,0 +1,21 @@
+{
+  "name": "storybook-addon-story-editor",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "keywords": ["storybook-addon"],
+  "exports": {
+    "./preset": "./src/preset.ts",
+    "./manager": "./src/manager.tsx",
+    "./preview": "./src/preview.ts",
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "magic-string": "1.4.5",
+    "oxc-parser": "0.155.0"
+  },
+  "peerDependencies": {
+    "storybook": "^11.0.0",
+    "vite": "^6.3.0 || ^7.0.0 || ^8.0.0"
+  }
+}

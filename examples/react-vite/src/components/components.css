@@ -1,0 +1,81 @@
+.card {
+  width: 340px;
+  padding: 20px;
+  border: 1px solid #d8dee9;
+  border-radius: 12px;
+  background: #fff;
+  color: #1f2933;
+  font-family: system-ui, sans-serif;
+}
+.card-header {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #4c6ef5;
+  color: #fff;
+  font-weight: 700;
+}
+.card-name {
+  margin: 0;
+  font-size: 18px;
+}
+.card-role {
+  margin: 4px 0 0;
+  color: #616e7c;
+  font-size: 13px;
+}
+.badge {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #ffe066;
+  font-size: 11px;
+  font-weight: 700;
+}
+.card-bio {
+  margin: 16px 0;
+  font-size: 14px;
+  line-height: 1.7;
+}
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+.tag {
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: #edf2ff;
+  color: #364fc7;
+  font-size: 12px;
+}
+.card-actions {
+  display: flex;
+  gap: 8px;
+}
+.button {
+  padding: 8px 16px;
+  border: 1px solid #4c6ef5;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.button-primary {
+  background: #4c6ef5;
+  color: #fff;
+}
+.button-secondary {
+  background: #fff;
+  color: #4c6ef5;
+}
