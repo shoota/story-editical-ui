@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Button } from 'storybook/internal/components';
 import { styled } from 'storybook/theming/emotion';
 import { addons, useParameter, useStorybookApi, useStorybookState } from 'storybook/manager-api';
+import { componentToJsx } from '../shared/component.ts';
 import {
   isSafeCssValue,
   isStyleName,
@@ -28,10 +29,13 @@ import {
 import { APPLY_INSTRUCTION, buildPrompt, describeOverride } from '../shared/prompt.ts';
 import { openCompare } from './Compare.tsx';
 import {
+  clearClip,
+  copyComponent,
   createId,
   discardDraft,
   editElement,
   getState,
+  pasteClip,
   redo,
   removeOverride,
   request,
@@ -71,7 +75,7 @@ export function Panel() {
   const api = useStorybookApi();
   const { storyId } = useStorybookState();
   const entry = api.getData(storyId) as (Story & { type: string }) | undefined;
-  if (entry?.type !== 'story') return <Note style={{ padding: 12 }}>Story を選択してください</Note>;
+  if (entry?.type !== 'story') return <Note style={{ padding: 12 }}>Select a story</Note>;
   return <Editor key={entry.id} story={entry} />;
 }
 
@@ -82,7 +86,7 @@ function Editor({ story }: { story: Story }) {
   const overrides = draft ?? saved;
   const [server, setServer] = useState<ServerInfo | null>();
 
-  // 保存した内容が parameters に届いたら下書きは役目を終える
+  // Once the saved edits reach the story's parameters, the draft has done its job
   useEffect(() => {
     if (draft && story.prepared && sameOverrides(draft, saved)) writeDraft(story.id, null);
   }, [draft, saved, story.prepared]);
@@ -91,7 +95,7 @@ function Editor({ story }: { story: Story }) {
     request<ServerInfo>(EVENTS.SERVER_INFO_REQUEST, {}, 5000).then(
       (info) => {
         setServer(info);
-        // manager をリロードしても実行中の agent は中止できるようにする
+        // Keep a running agent cancellable even after the manager is reloaded
         const { agent } = getState();
         if (info.agent.running && agent.jobId !== info.agent.running) {
           setState({ agent: { jobId: info.agent.running, running: true, lines: [] } });
@@ -105,11 +109,12 @@ function Editor({ story }: { story: Story }) {
     <>
       {server === null && (
         <Note tone="warning" style={{ padding: 12 }}>
-          ファイルへの保存と AI Agent は storybook dev でのみ使えます
+          Saving to files and the AI agent are available only with storybook dev
         </Note>
       )}
       <Columns>
         <PartsSection story={story} saved={saved} overrides={overrides} selection={selection} />
+        <ClipboardSection server={server} />
         <ChangesSection story={story} draft={draft} overrides={overrides} />
         <StorySection story={story} draft={draft} />
         <AgentSection story={story} overrides={overrides} selection={selection} server={server} />
@@ -118,7 +123,7 @@ function Editor({ story }: { story: Story }) {
   );
 }
 
-/** 同じコンポーネントで未使用の `〜Copy` を提案する */
+/** Suggests an unused `...Copy` name for the same component. */
 function suggestName(storyId: string, existingIds: string[]) {
   const [component, slug = 'story'] = storyId.split('--');
   const pascal = slug
@@ -172,23 +177,23 @@ function StorySection({ story, draft }: { story: Story; draft?: ElementOverride[
 
   return (
     <Section>
-      <h3>Story を複製</h3>
+      <h3>Duplicate story</h3>
       <Note>{story.importPath}</Note>
       <Row>
         <Input
-          aria-label="新しい Story の export 名"
+          aria-label="Export name of the new story"
           value={name}
           onChange={(event) => setName(event.target.value)}
           style={{ flex: 1 }}
         />
         <Button size="small" ariaLabel={false} disabled={busy || !name.trim()} onClick={duplicate}>
-          複製して追加
+          Duplicate and add
         </Button>
       </Row>
       {draft && (
         <label>
           <input type="checkbox" checked={carry} onChange={(e) => setCarry(e.target.checked)} />
-          未保存の編集は複製先に移す
+          Move unsaved edits to the copy
         </label>
       )}
       <Row>
@@ -197,10 +202,57 @@ function StorySection({ story, draft }: { story: Story; draft?: ElementOverride[
           ariaLabel={false}
           onClick={() => openCompare(story.id, Object.values(api.getIndex()?.entries ?? {}))}
         >
-          左右比較を開く
+          Open side-by-side comparison
         </Button>
       </Row>
       {status && <Note tone={status.tone}>{status.text}</Note>}
+    </Section>
+  );
+}
+
+/** Components copied from one story and pasted into another. */
+function ClipboardSection({ server }: { server?: ServerInfo | null }) {
+  const clip = useStore((s) => s.clip);
+  const paste = useStore((s) => s.paste);
+
+  return (
+    <Section>
+      <h3>Component clipboard</h3>
+      {clip ? (
+        <>
+          <Log>{componentToJsx(clip)}</Log>
+          <Note>{clip.file}</Note>
+          {clip.omitted.length > 0 && (
+            <Note tone="warning">
+              Not copied (cannot be written as source): {clip.omitted.join(', ')}
+            </Note>
+          )}
+          <Row>
+            <Button
+              size="small"
+              ariaLabel={false}
+              disabled={!server || paste.running}
+              onClick={() => void pasteClip()}
+            >
+              Paste into this story
+            </Button>
+            <Button size="small" ariaLabel={false} variant="outline" onClick={clearClip}>
+              Clear clipboard
+            </Button>
+          </Row>
+          <Note>
+            The component is added after what this story renders, and the story file is rewritten
+            (the story gets its own render function). Ctrl/Cmd+V does the same in edit mode.
+          </Note>
+        </>
+      ) : (
+        <Note>
+          In edit mode, select an element and use "Copy component" (or Ctrl/Cmd+C) to copy the React
+          component that renders it. Then open another story and paste it there.
+        </Note>
+      )}
+      {server === null && <Note tone="warning">Pasting requires storybook dev</Note>}
+      {paste.status && <Note tone={paste.status.tone}>{paste.status.text}</Note>}
     </Section>
   );
 }
@@ -209,37 +261,37 @@ async function waitUntil(condition: () => boolean, timeoutMs = 15_000) {
   const deadline = Date.now() + timeoutMs;
   while (!condition()) {
     if (Date.now() > deadline) {
-      throw new Error('ファイルは更新しましたが、Story の一覧に反映されません');
+      throw new Error('The file was updated, but the story list has not picked it up');
     }
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
 }
 
 const GROUPS: { title: string; group: StylePropertyDef['group']; columns: number }[] = [
-  { title: 'レイアウト', group: 'layout', columns: 2 },
-  { title: 'サイズ', group: 'size', columns: 2 },
-  { title: 'margin', group: 'margin', columns: 4 },
-  { title: 'padding', group: 'padding', columns: 4 },
-  { title: '文字', group: 'text', columns: 2 },
-  { title: '背景・枠', group: 'box', columns: 2 },
-  { title: '効果', group: 'effects', columns: 2 },
+  { title: 'Layout', group: 'layout', columns: 2 },
+  { title: 'Size', group: 'size', columns: 2 },
+  { title: 'Margin', group: 'margin', columns: 4 },
+  { title: 'Padding', group: 'padding', columns: 4 },
+  { title: 'Text', group: 'text', columns: 2 },
+  { title: 'Background & border', group: 'box', columns: 2 },
+  { title: 'Effects', group: 'effects', columns: 2 },
 ];
 
-/** ↑↓キーで増減する幅。length は 1px、数値は項目ごと。色・キーワードは増減しない */
+/** Step for the Up/Down arrow keys: 1px for lengths, per-property for numbers. Colors and keywords have no step. */
 const STEPS: Record<string, number> = { opacity: 0.1, lineHeight: 0.1, fontWeight: 100 };
 const stepOf = (def: StylePropertyDef) =>
   def.kind === 'length' ? 1 : def.kind === 'number' ? (STEPS[def.name] ?? 1) : undefined;
 
 /**
- * 入力途中の値（`#c9` など）を下書きや Story ファイルに入れないよう、ブラウザで解釈できて、
- * 保存してよい値だけを通す
+ * Lets through only values the browser can parse and that are safe to save, so partial input
+ * (such as `#c9`) never ends up in a draft or the story file.
  */
 const isValidStyle = (property: string) => (value: string) =>
   value.trim() === '' ||
   (isSafeCssValue(normalizeValue(property, value)) &&
     CSS.supports(toKebabCase(property), normalizeValue(property, value)));
 
-/** 表にないプロパティを書く。DevTools の「プロパティを追加」にあたる */
+/** Write properties that are not in the table, like "Add property" in DevTools. */
 function CustomCss(props: {
   style: Record<string, string> | undefined;
   selector: string;
@@ -262,7 +314,7 @@ function CustomCss(props: {
 
   return (
     <div>
-      <Note>追加した CSS</Note>
+      <Note>Added CSS</Note>
       <Grid columns={1}>
         {custom.map((key) => (
           <Row key={`${props.selector} ${key}`}>
@@ -279,7 +331,7 @@ function CustomCss(props: {
             <Button
               size="small"
               variant="ghost"
-              ariaLabel={`${toKebabCase(key)} を削除`}
+              ariaLabel={`Remove ${toKebabCase(key)}`}
               onClick={() => props.onChange(key, '')}
             >
               ✕
@@ -288,17 +340,17 @@ function CustomCss(props: {
         ))}
         <Row>
           <Input
-            aria-label="追加する CSS のプロパティ名"
+            aria-label="CSS property name to add"
             aria-invalid={(name !== '' && !nameValid) || undefined}
-            placeholder="例: gap"
+            placeholder="e.g. gap"
             value={name}
             onChange={(event) => setName(event.target.value)}
             style={{ flex: 1 }}
           />
           <Input
-            aria-label="追加する CSS の値"
+            aria-label="CSS value to add"
             aria-invalid={(value !== '' && !valueValid) || undefined}
-            placeholder="例: 8px"
+            placeholder="e.g. 8px"
             value={value}
             onChange={(event) => setValue(event.target.value)}
             onKeyDown={(event) => event.key === 'Enter' && add()}
@@ -306,11 +358,11 @@ function CustomCss(props: {
           />
           <Button
             size="small"
-            ariaLabel="CSS を追加"
+            ariaLabel="Add CSS"
             disabled={!nameValid || !valueValid}
             onClick={add}
           >
-            追加
+            Add
           </Button>
         </Row>
       </Grid>
@@ -329,14 +381,14 @@ function PartsSection(props: {
   const history = useStore((s) => s.history[props.story.id]);
   const { selection, overrides, story } = props;
   const current = overrides.find((o) => o.selector === selection?.selector);
-  // 元の文言が変わって適用されていない上書きは、入力欄には出さない
+  // An override that is not applied because the original text changed is not shown in the input
   const textActive =
     current?.text !== undefined &&
     (current.textFrom === undefined || current.textFrom === selection?.text);
   const textValue = textActive ? current!.text! : (selection?.text ?? '');
   const emit = (event: string, payload: unknown) => addons.getChannel().emit(event, payload);
 
-  /** 入力の続く間は、元に戻す 1 ステップにまとめる */
+  /** Continuous input to the same field is merged into a single undo step. */
   const edit = (patch: EditPatch, field: string) => {
     if (selection) {
       editElement(story.id, selectionTarget(selection), patch, `${selection.selector} ${field}`);
@@ -346,7 +398,7 @@ function PartsSection(props: {
   return (
     <>
       <Section>
-        <h3>編集</h3>
+        <h3>Edit</h3>
         <Row>
           <Button
             size="small"
@@ -355,7 +407,7 @@ function PartsSection(props: {
             aria-pressed={editMode}
             onClick={() => setEditMode(!editMode)}
           >
-            {editMode ? '編集モード：オン（Esc で終了）' : '編集モード'}
+            {editMode ? 'Edit mode: on (Esc to exit)' : 'Edit mode'}
           </Button>
           <Button
             size="small"
@@ -364,7 +416,7 @@ function PartsSection(props: {
             disabled={!history?.undo}
             onClick={() => undo(story.id)}
           >
-            元に戻す
+            Undo
           </Button>
           <Button
             size="small"
@@ -373,7 +425,7 @@ function PartsSection(props: {
             disabled={!history?.redo}
             onClick={() => redo(story.id)}
           >
-            やり直す
+            Redo
           </Button>
           {selection && (
             <Button
@@ -382,34 +434,44 @@ function PartsSection(props: {
               ariaLabel={false}
               onClick={() => emit(EVENTS.SELECT_ELEMENT, null)}
             >
-              選択解除
+              Deselect
             </Button>
           )}
         </Row>
         {!selection && (
           <Note>
-            編集モードで preview
-            上の要素をクリックすると選択できます。つまみのドラッグで大きさを変え、文言・文字・背景・余白の変更と削除ができます
+            In edit mode, click an element in the preview to select it. Drag the handles to resize
+            it, and change its text, typography, background and spacing, or delete it.
           </Note>
         )}
       </Section>
       <LayersSection story={story} selection={selection} />
       {selection && (
         <Section>
-          <h3>プロパティ</h3>
+          <h3>Properties</h3>
           <strong>{selection.label}</strong>
           {selection.sources.slice(0, 3).map((source) => (
-            <Code key={source} title="エディタで開く" onClick={() => openSource(api, source)}>
+            <Code key={source} title="Open in editor" onClick={() => openSource(api, source)}>
               {source}
             </Code>
           ))}
+          {selection.component && (
+            <Row>
+              <Note title={selection.component.file}>
+                Component: <strong>{selection.component.name}</strong>
+              </Note>
+              <Button size="small" ariaLabel={false} onClick={() => copyComponent(selection)}>
+                Copy component
+              </Button>
+            </Row>
+          )}
           <Row>
             <Button
               size="small"
               ariaLabel={false}
               onClick={() => edit({ hidden: !current?.hidden }, 'hidden')}
             >
-              {current?.hidden ? '削除を取り消す' : '要素を削除'}
+              {current?.hidden ? 'Undo delete' : 'Delete element'}
             </Button>
             <Button
               size="small"
@@ -422,21 +484,21 @@ function PartsSection(props: {
                 })
               }
             >
-              親要素を選択
+              Select parent
             </Button>
           </Row>
           <div>
-            <Note>文言</Note>
+            <Note>Text content</Note>
             {selection.text === null ? (
               <Note>
-                文言は、子要素を持たない要素（p・span・button
-                など）で編集できます。内側の要素を選択してください
+                Text can be edited on elements without children (p, span, button, ...). Select an
+                inner element.
               </Note>
             ) : (
               <ValueInput
                 multiline
                 label=""
-                name="文言"
+                name="Text content"
                 value={textValue}
                 placeholder={selection.text}
                 validate={(value) => value.length <= MAX_TEXT_LENGTH}
@@ -470,7 +532,7 @@ function PartsSection(props: {
             </Details>
           ))}
           <Details open>
-            <summary>CSS を追加</summary>
+            <summary>Add CSS</summary>
             <CustomCss
               style={current?.style}
               selector={selection.selector}
@@ -504,7 +566,7 @@ const LayerRow = styled.button<{ depth: number; active: boolean; dim: boolean }>
   }),
 );
 
-/** 要素のツリー。canvas で選びにくい要素や、非表示にした要素もここから選べる */
+/** Element tree. Elements that are hard to pick on the canvas, or that are hidden, can be selected here. */
 function LayersSection({ story, selection }: { story: Story; selection?: ElementInfo }) {
   const tree = useStore((s) => s.trees[story.id]);
   const channel = addons.getChannel();
@@ -516,12 +578,12 @@ function LayersSection({ story, selection }: { story: Story; selection?: Element
 
   return (
     <Section>
-      <h3>レイヤー</h3>
-      {!tree && <Note>読み込み中…</Note>}
+      <h3>Layers</h3>
+      {!tree && <Note>Loading…</Note>}
       {tree && (
         <div
           role="tree"
-          aria-label="レイヤー"
+          aria-label="Layers"
           style={{ maxHeight: 220, overflow: 'auto' }}
           onMouseLeave={() => hover(null)}
         >
@@ -540,10 +602,10 @@ function LayersSection({ story, selection }: { story: Story; selection?: Element
               }
             >
               {node.label}
-              {node.hidden ? '（非表示）' : ''}
+              {node.hidden ? ' (hidden)' : ''}
             </LayerRow>
           ))}
-          {tree.truncated && <Note>要素が多いため、一部を省略しています</Note>}
+          {tree.truncated && <Note>Some elements are omitted because there are many</Note>}
         </div>
       )}
     </Section>
@@ -575,7 +637,7 @@ function ChangesSection(props: {
         importPath: story.importPath,
         overrides: normalizeOverrides(overrides),
       });
-      setStatus({ text: 'Story ファイルに保存しました' });
+      setStatus({ text: 'Saved to the story file' });
     } catch (error) {
       setStatus({ text: (error as Error).message, tone: 'error' });
     } finally {
@@ -586,19 +648,23 @@ function ChangesSection(props: {
   return (
     <Section>
       <h3>
-        編集内容（{overrides.length}）{draft ? ' ● 未保存' : ''}
+        Edits ({overrides.length}){draft ? ' ● Unsaved' : ''}
       </h3>
-      <Note>Story 単位のプレビュー上の上書きです。コンポーネントのソースは変わりません。</Note>
+      <Note>
+        Story-scoped overrides applied to the preview. The component source is not changed.
+      </Note>
       {overrides.map((override) => (
         <Row key={override.selector}>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div>{override.label}</div>
             <Note>{describeOverride(override)}</Note>
             {unmatched.includes(override.selector) && (
-              <Note tone="warning">対象の要素が見つからないため適用していません</Note>
+              <Note tone="warning">Not applied because the target element was not found</Note>
             )}
             {staleText.includes(override.selector) && (
-              <Note tone="warning">元の文言が変わっているため、文言の変更は適用していません</Note>
+              <Note tone="warning">
+                Text change not applied because the original text has changed
+              </Note>
             )}
           </div>
           <Button
@@ -607,13 +673,13 @@ function ChangesSection(props: {
             ariaLabel={false}
             onClick={() => removeOverride(story.id, override.selector)}
           >
-            取り消す
+            Revert
           </Button>
         </Row>
       ))}
       <Row>
         <Button size="small" ariaLabel={false} disabled={!draft || busy} onClick={save}>
-          この Story に保存
+          Save to this story
         </Button>
         <Button
           size="small"
@@ -621,7 +687,7 @@ function ChangesSection(props: {
           disabled={!draft}
           onClick={() => discardDraft(story.id)}
         >
-          未保存分を破棄
+          Discard unsaved
         </Button>
       </Row>
       {status && <Note tone={status.tone}>{status.text}</Note>}
@@ -666,19 +732,19 @@ function AgentSection(props: {
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(prompt(instruction || APPLY_INSTRUCTION));
-      setStatus({ text: 'プロンプトをコピーしました' });
+      setStatus({ text: 'Prompt copied' });
     } catch {
-      setStatus({ text: 'クリップボードに書き込めませんでした', tone: 'error' });
+      setStatus({ text: 'Could not write to the clipboard', tone: 'error' });
     }
   };
 
   return (
     <Section>
-      <h3>AI Agent への指示</h3>
-      <Note>{selection ? `対象: ${selection.label}` : '対象: Story 全体'}</Note>
+      <h3>Instructions for the AI agent</h3>
+      <Note>{selection ? `Target: ${selection.label}` : 'Target: whole story'}</Note>
       <TextArea
-        aria-label="AI Agent への指示"
-        placeholder="例: このボタンを横幅いっぱいにして、縦に並べて"
+        aria-label="Instructions for the AI agent"
+        placeholder="e.g. Make this button full width and stack them vertically"
         value={instruction}
         onChange={(event) => setInstruction(event.target.value)}
       />
@@ -689,7 +755,7 @@ function AgentSection(props: {
           disabled={!enabled || agent.running || !instruction.trim()}
           onClick={() => run(instruction)}
         >
-          実行
+          Run
         </Button>
         <Button
           size="small"
@@ -697,10 +763,10 @@ function AgentSection(props: {
           disabled={!enabled || agent.running || overrides.length === 0}
           onClick={() => run(APPLY_INSTRUCTION, story.id)}
         >
-          編集内容をソースに反映
+          Apply edits to source
         </Button>
         <Button size="small" variant="ghost" ariaLabel={false} onClick={copy}>
-          プロンプトをコピー
+          Copy prompt
         </Button>
         {agent.running && (
           <Button
@@ -708,17 +774,17 @@ function AgentSection(props: {
             ariaLabel={false}
             onClick={() => addons.getChannel().emit(EVENTS.AGENT_CANCEL, { jobId: agent.jobId })}
           >
-            中止
+            Stop
           </Button>
         )}
       </Row>
       {server && !enabled && (
-        <Note>実行するには .storybook/main.ts の addon options で agent を有効にしてください</Note>
+        <Note>To run it, enable the agent in the addon options of .storybook/main.ts</Note>
       )}
       {status && <Note tone={status.tone}>{status.text}</Note>}
       {agent.discarded?.storyId === story.id && (
         <Row>
-          <Note>反映済みとして下書きを破棄しました</Note>
+          <Note>Draft discarded as applied</Note>
           <Button
             size="small"
             variant="ghost"
@@ -728,7 +794,7 @@ function AgentSection(props: {
               setState({ agent: { ...agent, discarded: undefined } });
             }}
           >
-            下書きを復元
+            Restore draft
           </Button>
         </Row>
       )}
@@ -737,7 +803,7 @@ function AgentSection(props: {
           {agent.lines
             .map((line) => (line.kind === 'error' ? `✖ ${line.text}` : line.text))
             .join('\n')}
-          {agent.running ? '\n…実行中' : ''}
+          {agent.running ? '\n…running' : ''}
         </Log>
       )}
     </Section>

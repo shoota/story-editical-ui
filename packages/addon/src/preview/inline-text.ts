@@ -1,14 +1,14 @@
 import { UI_ATTR } from './overlay.ts';
 
 export interface InlineEditor {
-  /** commit が true なら入力した文言を確定する */
+  /** If commit is true, the entered text is committed */
   close: (commit: boolean) => void;
 }
 
 /**
- * 要素の上に重ねる入力欄で、文言をその場で編集する。
- * React が持っている要素に contenteditable は付けない（再描画で壊れる）。要素自身の文字は
- * `onStart` が透明にし、入力欄が同じ位置・同じ書式で重なる
+ * Edits text in place with an input overlaid on the element.
+ * contenteditable is not added to elements React owns (re-rendering would break it). The element's
+ * own text is made transparent by `onStart`, and the input is overlaid at the same position with the same formatting
  */
 export function openInlineEditor(options: {
   element: Element;
@@ -24,7 +24,7 @@ export function openInlineEditor(options: {
 
   const input = document.createElement('textarea');
   input.setAttribute(UI_ATTR, '');
-  input.setAttribute('aria-label', '文言をその場で編集');
+  input.setAttribute('aria-label', 'Edit text in place');
   input.value = value;
   input.rows = 1;
   input.spellcheck = false;
@@ -68,7 +68,7 @@ export function openInlineEditor(options: {
 
   input.addEventListener('input', grow);
   input.addEventListener('keydown', (event) => {
-    // Storybook のショートカットや、このアドオンのキー操作に渡さない
+    // Do not pass keys on to Storybook shortcuts or to this addon's key handling
     event.stopPropagation();
     if (event.key === 'Escape') {
       event.preventDefault();

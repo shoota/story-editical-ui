@@ -10,9 +10,9 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Primary: Story = {
-  args: { variant: 'primary', children: 'ボタン' },
+  args: { variant: 'primary', children: 'Button' },
 };
 
 export const Secondary: Story = {
-  args: { variant: 'secondary', children: 'ボタン' },
+  args: { variant: 'secondary', children: 'Button' },
 };

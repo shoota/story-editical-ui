@@ -3,12 +3,12 @@ import type { Mount } from './apply.ts';
 import { labelFor, selectorFor } from './describe.ts';
 import { isOwnUi } from './overlay.ts';
 
-/** パネルに送る行数の上限。巨大な DOM でも重くしない */
+/** Maximum number of rows sent to the panel. Keeps things light even with a huge DOM */
 export const MAX_TREE_NODES = 300;
 
 const SKIP = /^(script|style|link|meta|template|noscript)$/;
 
-/** story の DOM を、深さ付きの行の一覧にする。非表示の要素も含める（選択して元に戻せるように） */
+/** Turns the story's DOM into a list of rows with depth. Hidden elements are included (so they can be selected and restored) */
 export function buildTree(mount: Mount): TreePayload {
   const nodes: TreeNode[] = [];
   let truncated = false;

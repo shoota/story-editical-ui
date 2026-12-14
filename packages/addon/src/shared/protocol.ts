@@ -1,4 +1,6 @@
-// manager / preview / server の 3 者で共有する定義
+// Definitions shared by the manager, the preview and the server
+
+import type { ComponentClip } from './component.ts';
 
 export const ADDON_ID = 'story-editor';
 export const PANEL_ID = `${ADDON_ID}/panel`;
@@ -18,15 +20,16 @@ export const EVENTS = {
   EDIT_MODE_CHANGED: `${ADDON_ID}/edit-mode-changed`,
   ELEMENT_SELECTED: `${ADDON_ID}/element-selected`,
   OVERRIDES_STATUS: `${ADDON_ID}/overrides-status`,
-  /** canvas 上の操作 1 回分（ドラッグの完了、文言のその場編集）。下書きへの書き込みは manager だけが行う */
+  /** One action on the canvas (a finished drag, an in-place text edit). Only the manager writes to the draft */
   COMMIT_EDIT: `${ADDON_ID}/commit-edit`,
-  /** canvas にフォーカスがあるときのキー操作（元に戻す、削除など） */
+  /** Key presses while the canvas has focus (undo, delete, etc.) */
   EDIT_COMMAND: `${ADDON_ID}/edit-command`,
   TREE: `${ADDON_ID}/tree`,
   // manager -> server
   SERVER_INFO_REQUEST: `${ADDON_ID}/server-info-request`,
   DUPLICATE_REQUEST: `${ADDON_ID}/duplicate-request`,
   SAVE_REQUEST: `${ADDON_ID}/save-request`,
+  PASTE_REQUEST: `${ADDON_ID}/paste-request`,
   AGENT_RUN: `${ADDON_ID}/agent-run`,
   AGENT_CANCEL: `${ADDON_ID}/agent-cancel`,
   // server -> manager
@@ -34,12 +37,12 @@ export const EVENTS = {
   AGENT_EVENT: `${ADDON_ID}/agent-event`,
 } as const;
 
-/** 文言の上書きに使える長さの上限。超える場合は切り詰めずに拒否する */
+/** Maximum length of a text override. Longer text is rejected rather than truncated */
 export const MAX_TEXT_LENGTH = 2000;
 
 /**
- * length: 単位のない数値を px とみなす / number: 単位のない数値をそのまま使う
- * color / keyword: 値をそのまま使う
+ * length: a bare number is treated as px / number: a bare number is used as is
+ * color / keyword: the value is used as is
  */
 export type PropertyKind = 'length' | 'color' | 'number' | 'keyword';
 
@@ -47,21 +50,22 @@ export interface StylePropertyDef {
   name: string;
   kind: PropertyKind;
   group: 'layout' | 'size' | 'margin' | 'padding' | 'text' | 'box' | 'effects';
-  /** パネルに出す短い名前 */
+  /** Short name shown in the panel */
   label: string;
-  /** 入力の候補 */
+  /** Suggestions for the input */
   options?: readonly string[];
-  /** flex / grid のコンテナのときだけパネルに出す */
+  /** Shown in the panel only for flex / grid containers */
   container?: boolean;
 }
 
-/** 値の長さの上限 */
+/** Maximum length of a value */
 export const MAX_VALUE_LENGTH = 200;
 
 /**
- * パネルに専用の入力欄を出す CSS プロパティ。ここにないプロパティも「CSS を追加」で書けるが、
- * 入力欄の候補や単位の補完（数値だけなら px）は、この表にあるものだけが受ける。
- * 保存済みの Story が読めなくなるので、名前は変えない。
+ * CSS properties that get a dedicated input in the panel. Properties not listed here can still be
+ * written with "Add CSS", but input suggestions and unit completion (px for a bare number) apply
+ * only to the properties in this table.
+ * Do not rename them, or saved stories can no longer be read.
  */
 export const STYLE_PROPERTY_DEFS = [
   {
@@ -75,7 +79,7 @@ export const STYLE_PROPERTY_DEFS = [
     name: 'flexDirection',
     kind: 'keyword',
     group: 'layout',
-    label: '向き',
+    label: 'Direction',
     container: true,
     options: ['row', 'row-reverse', 'column', 'column-reverse'],
   },
@@ -83,7 +87,7 @@ export const STYLE_PROPERTY_DEFS = [
     name: 'flexWrap',
     kind: 'keyword',
     group: 'layout',
-    label: '折り返し',
+    label: 'Wrap',
     container: true,
     options: ['nowrap', 'wrap', 'wrap-reverse'],
   },
@@ -91,7 +95,7 @@ export const STYLE_PROPERTY_DEFS = [
     name: 'justifyContent',
     kind: 'keyword',
     group: 'layout',
-    label: '主軸の揃え',
+    label: 'Justify',
     container: true,
     options: ['flex-start', 'center', 'flex-end', 'space-between', 'space-around', 'space-evenly'],
   },
@@ -99,12 +103,12 @@ export const STYLE_PROPERTY_DEFS = [
     name: 'alignItems',
     kind: 'keyword',
     group: 'layout',
-    label: '交差軸の揃え',
+    label: 'Align items',
     container: true,
     options: ['stretch', 'flex-start', 'center', 'flex-end', 'baseline'],
   },
-  { name: 'rowGap', kind: 'length', group: 'layout', label: '行の gap', container: true },
-  { name: 'columnGap', kind: 'length', group: 'layout', label: '列の gap', container: true },
+  { name: 'rowGap', kind: 'length', group: 'layout', label: 'Row gap', container: true },
+  { name: 'columnGap', kind: 'length', group: 'layout', label: 'Column gap', container: true },
   {
     name: 'position',
     kind: 'keyword',
@@ -112,66 +116,66 @@ export const STYLE_PROPERTY_DEFS = [
     label: 'position',
     options: ['static', 'relative', 'absolute', 'fixed', 'sticky'],
   },
-  { name: 'width', kind: 'length', group: 'size', label: '幅' },
-  { name: 'height', kind: 'length', group: 'size', label: '高さ' },
-  { name: 'minWidth', kind: 'length', group: 'size', label: '最小幅' },
-  { name: 'maxWidth', kind: 'length', group: 'size', label: '最大幅' },
-  { name: 'minHeight', kind: 'length', group: 'size', label: '最小高さ' },
-  { name: 'maxHeight', kind: 'length', group: 'size', label: '最大高さ' },
-  { name: 'marginTop', kind: 'length', group: 'margin', label: '上' },
-  { name: 'marginRight', kind: 'length', group: 'margin', label: '右' },
-  { name: 'marginBottom', kind: 'length', group: 'margin', label: '下' },
-  { name: 'marginLeft', kind: 'length', group: 'margin', label: '左' },
-  { name: 'paddingTop', kind: 'length', group: 'padding', label: '上' },
-  { name: 'paddingRight', kind: 'length', group: 'padding', label: '右' },
-  { name: 'paddingBottom', kind: 'length', group: 'padding', label: '下' },
-  { name: 'paddingLeft', kind: 'length', group: 'padding', label: '左' },
-  { name: 'color', kind: 'color', group: 'text', label: '文字色' },
-  { name: 'fontSize', kind: 'length', group: 'text', label: 'サイズ' },
+  { name: 'width', kind: 'length', group: 'size', label: 'Width' },
+  { name: 'height', kind: 'length', group: 'size', label: 'Height' },
+  { name: 'minWidth', kind: 'length', group: 'size', label: 'Min width' },
+  { name: 'maxWidth', kind: 'length', group: 'size', label: 'Max width' },
+  { name: 'minHeight', kind: 'length', group: 'size', label: 'Min height' },
+  { name: 'maxHeight', kind: 'length', group: 'size', label: 'Max height' },
+  { name: 'marginTop', kind: 'length', group: 'margin', label: 'Top' },
+  { name: 'marginRight', kind: 'length', group: 'margin', label: 'Right' },
+  { name: 'marginBottom', kind: 'length', group: 'margin', label: 'Bottom' },
+  { name: 'marginLeft', kind: 'length', group: 'margin', label: 'Left' },
+  { name: 'paddingTop', kind: 'length', group: 'padding', label: 'Top' },
+  { name: 'paddingRight', kind: 'length', group: 'padding', label: 'Right' },
+  { name: 'paddingBottom', kind: 'length', group: 'padding', label: 'Bottom' },
+  { name: 'paddingLeft', kind: 'length', group: 'padding', label: 'Left' },
+  { name: 'color', kind: 'color', group: 'text', label: 'Color' },
+  { name: 'fontSize', kind: 'length', group: 'text', label: 'Size' },
   {
     name: 'fontWeight',
     kind: 'number',
     group: 'text',
-    label: '太さ',
+    label: 'Weight',
     options: ['normal', 'bold', '400', '500', '600', '700'],
   },
-  { name: 'lineHeight', kind: 'number', group: 'text', label: '行間' },
-  { name: 'letterSpacing', kind: 'length', group: 'text', label: '字間' },
+  { name: 'lineHeight', kind: 'number', group: 'text', label: 'Line height' },
+  { name: 'letterSpacing', kind: 'length', group: 'text', label: 'Letter spacing' },
   {
     name: 'textAlign',
     kind: 'keyword',
     group: 'text',
-    label: '揃え',
+    label: 'Align',
     options: ['left', 'center', 'right', 'justify'],
   },
   {
     name: 'fontStyle',
     kind: 'keyword',
     group: 'text',
-    label: '斜体',
+    label: 'Style',
     options: ['normal', 'italic'],
   },
   {
     name: 'textDecoration',
     kind: 'keyword',
     group: 'text',
-    label: '線',
+    label: 'Decoration',
     options: ['none', 'underline', 'line-through'],
   },
-  { name: 'fontFamily', kind: 'keyword', group: 'text', label: 'フォント' },
-  { name: 'backgroundColor', kind: 'color', group: 'box', label: '背景色' },
-  { name: 'borderRadius', kind: 'length', group: 'box', label: '角丸' },
-  { name: 'borderWidth', kind: 'length', group: 'box', label: '枠の太さ' },
-  { name: 'borderColor', kind: 'color', group: 'box', label: '枠の色' },
+  { name: 'fontFamily', kind: 'keyword', group: 'text', label: 'Font' },
+  { name: 'backgroundColor', kind: 'color', group: 'box', label: 'Background' },
+  { name: 'borderRadius', kind: 'length', group: 'box', label: 'Radius' },
+  { name: 'borderWidth', kind: 'length', group: 'box', label: 'Border width' },
+  { name: 'borderColor', kind: 'color', group: 'box', label: 'Border color' },
   {
     name: 'borderStyle',
     kind: 'keyword',
     group: 'box',
-    label: '枠線',
+    label: 'Border style',
     options: ['none', 'solid', 'dashed', 'dotted'],
   },
-  { name: 'opacity', kind: 'number', group: 'effects', label: '不透明度' },
-  { name: 'boxShadow', kind: 'keyword', group: 'effects', label: '影' },
+  { name: 'opacity', kind: 'number', group: 'effects', label: 'Opacity' },
+  { name: 'boxShadow', kind: 'keyword', group: 'effects', label: 'Shadow' },
   {
     name: 'overflow',
     kind: 'keyword',
@@ -185,24 +189,24 @@ export type StyleProperty = (typeof STYLE_PROPERTY_DEFS)[number]['name'];
 
 export const STYLE_PROPERTIES: StyleProperty[] = STYLE_PROPERTY_DEFS.map((def) => def.name);
 
-/** Story の `parameters.storyEditor.overrides` に保存する、要素 1 つ分の編集内容 */
+/** The edits for a single element, saved in a story's `parameters.storyEditor.overrides` */
 export interface ElementOverride {
-  /** story のルート要素からの相対セレクタ（`> div:nth-of-type(1)`）。portal は `body > ...` */
+  /** Selector relative to the story's root element (`> div:nth-of-type(1)`). Portals use `body > ...` */
   selector: string;
   tag: string;
   label: string;
-  /** JSX が書かれている位置（`src/Card.tsx:12:5`） */
+  /** Where the JSX is written (`src/Card.tsx:12:5`) */
   source?: string;
   hidden?: boolean;
-  /** 文言の上書き。子要素を持たない要素の文字列だけを置き換える */
+  /** Text override. Replaces the text only of elements that have no child elements */
   text?: string;
-  /** `text` で置き換える前の文言。元の文言が変わったときに適用しないための照合に使う */
+  /** The text before `text` replaced it. Used to skip the override when the original text has changed */
   textFrom?: string;
-  /** キーは camelCase の CSS プロパティ名。`STYLE_PROPERTY_DEFS` にないプロパティも書ける */
+  /** Keys are camelCase CSS property names. Properties not in `STYLE_PROPERTY_DEFS` can be written too */
   style?: Record<string, string>;
 }
 
-/** 編集対象の要素。override の先頭と同じ項目 */
+/** The element being edited. Same fields as the head of an override */
 export interface EditTarget {
   selector: string;
   tag: string;
@@ -210,10 +214,10 @@ export interface EditTarget {
   source?: string;
 }
 
-/** 1 回の操作で変わる内容。style の値が空文字ならそのプロパティを取り除く */
+/** What a single action changes. An empty style value removes that property */
 export interface EditPatch {
   hidden?: boolean;
-  /** `from` は置き換える前の文言 */
+  /** `from` is the text before the replacement */
   text?: { value: string; from: string };
   style?: Record<string, string>;
 }
@@ -222,26 +226,26 @@ export interface CommitEdit {
   storyId: string;
   target: EditTarget;
   patch: EditPatch;
-  /** 同じ値の操作が続く間は、元に戻す 1 ステップにまとめる */
+  /** Consecutive actions with the same value are merged into one undo step */
   coalesce?: string;
 }
 
-export type EditCommand = 'undo' | 'redo' | 'delete';
+export type EditCommand = 'undo' | 'redo' | 'delete' | 'copy' | 'paste';
 
-/** レイヤーツリーの 1 行。DOM の先行順で、深さを持つ */
+/** One row of the layer tree. In DOM pre-order, with a depth */
 export interface TreeNode {
   selector: string;
   tag: string;
   label: string;
   depth: number;
-  /** GUI の「削除」などで表示されていない */
+  /** Not displayed, for example because it was removed in the GUI ("Delete") */
   hidden: boolean;
 }
 
 export interface TreePayload {
   storyId: string;
   nodes: TreeNode[];
-  /** 上限を超えて省略した */
+  /** Omitted because the limit was exceeded */
   truncated: boolean;
 }
 
@@ -255,20 +259,22 @@ export interface ElementInfo {
   parentSelector?: string;
   tag: string;
   label: string;
-  /** 近い順の JSX 位置 */
+  /** JSX locations, nearest first */
   sources: string[];
   html: string;
   display: string;
-  /** GUI の上書きを除いた元の文言。子要素を持つ・文言がない・長すぎるなど、編集できない要素は null */
+  /** The original text without GUI overrides. null for elements that cannot be edited (has child elements, no text, too long, etc.) */
   text: string | null;
   computed: Record<StyleProperty, string>;
+  /** The React component that renders this element, when it is written in the project and can be copied */
+  component?: ComponentClip;
 }
 
 export interface OverridesStatus {
   storyId: string;
-  /** 対象の要素が見つからず適用していない override の selector */
+  /** Selectors of overrides that were not applied because the target element was not found */
   unmatched: string[];
-  /** 元の文言が変わったため、文言の上書きだけ適用していない override の selector */
+  /** Selectors of overrides whose text override alone was not applied because the original text changed */
   staleText: string[];
 }
 
@@ -286,6 +292,20 @@ export interface DuplicateRequest {
 export interface DuplicateResult {
   newStoryId: string;
   exportName: string;
+}
+
+export interface PasteRequest {
+  storyId: string;
+  importPath: string;
+  clip: ComponentClip;
+}
+
+export interface PasteResult {
+  name: string;
+  /** The story the component was added to */
+  exportName: string;
+  /** Props that were not copied */
+  omitted: string[];
 }
 
 export interface SaveRequest {

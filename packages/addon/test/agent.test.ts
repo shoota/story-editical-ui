@@ -20,7 +20,7 @@ const run = (config: AgentConfig, prompt = 'p', act?: (cancel: () => void) => vo
   });
 
 describe('agent', () => {
-  test('明示的に有効化しない限り無効で、既定ではコマンド実行系のツールを渡さない', () => {
+  test('is disabled unless explicitly enabled, and by default passes no command-running tools', () => {
     assert.equal(resolveAgentConfig(undefined), undefined);
     assert.equal(resolveAgentConfig(false), undefined);
     const { args } = resolveAgentConfig(true)!;
@@ -28,15 +28,15 @@ describe('agent', () => {
     assert.deepEqual(resolveAgentConfig({ command: 'other' })!.args, []);
   });
 
-  test('プロンプトは stdin で渡る', async () => {
+  test('passes the prompt through stdin', async () => {
     const events = await run(node('process.stdin.pipe(process.stdout)'), '--version; rm -rf x');
     assert.deepEqual(events, [
       { kind: 'log', text: '--version; rm -rf x' },
-      { kind: 'done', text: '完了しました' },
+      { kind: 'done', text: 'Done' },
     ]);
   });
 
-  test('異常終了・結果エラー・起動失敗は error になる', async () => {
+  test('an abnormal exit, a result error and a failed start all become error', async () => {
     for (const config of [
       node('process.exit(2)'),
       node('console.log(JSON.stringify({type:"result",is_error:true,result:"NG"}))'),
@@ -48,15 +48,15 @@ describe('agent', () => {
     }
   });
 
-  test('中止とタイムアウトで停止する', async () => {
+  test('stops on cancel and on timeout', async () => {
     const forever = 'setInterval(() => {}, 1000)';
     const cancelled = await run(node(forever), 'p', (cancel) => setTimeout(cancel, 100));
-    assert.deepEqual(cancelled.at(-1), { kind: 'error', text: 'キャンセルしました' });
+    assert.deepEqual(cancelled.at(-1), { kind: 'error', text: 'Cancelled' });
     const timedOut = await run(node(forever, 100));
-    assert.deepEqual(timedOut.at(-1), { kind: 'error', text: 'タイムアウトしました' });
+    assert.deepEqual(timedOut.at(-1), { kind: 'error', text: 'Timed out' });
   });
 
-  test('stream-json は本文とツール利用だけを表示する', () => {
+  test('stream-json shows only text and tool use', () => {
     const line = JSON.stringify({
       type: 'assistant',
       message: { content: [{ type: 'tool_use', name: 'Read', input: { file_path: 'a.ts' } }] },

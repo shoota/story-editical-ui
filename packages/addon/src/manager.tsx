@@ -23,14 +23,14 @@ addons.register(ADDON_ID, (api) => {
 
   addons.add(EDIT_TOOL_ID, {
     type: types.TOOL,
-    title: '編集モード',
+    title: 'Edit mode',
     match: ({ viewMode }) => viewMode === 'story',
     render: () => <EditModeTool />,
   });
 
   addons.add(TOOL_ID, {
     type: types.TOOL,
-    title: 'Story を左右で比較',
+    title: 'Compare stories side by side',
     match: ({ viewMode }) => viewMode === 'story',
     render: () => <CompareTool />,
   });

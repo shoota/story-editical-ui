@@ -8,8 +8,8 @@ import {
   STYLE_PROPERTY_DEFS,
 } from './protocol.ts';
 
-// 未保存の編集は sessionStorage に置く。同じタブ内の preview iframe（比較ペインを含む）が
-// `storage` イベントで追従でき、リロードしても残る
+// Unsaved edits live in sessionStorage. Preview iframes in the same tab (including the compare
+// pane) can follow them through the `storage` event, and they survive a reload
 export const DRAFT_KEY = 'story-editor:drafts';
 
 export type Drafts = Record<string, ElementOverride[]>;
@@ -25,7 +25,7 @@ export function parseDrafts(raw: string | null): Drafts {
 const KINDS = new Map<string, string>(STYLE_PROPERTY_DEFS.map((def) => [def.name, def.kind]));
 const ORDER = new Map<string, number>(STYLE_PROPERTIES.map((name, index) => [name, index]));
 
-/** length の単位のない数値は px とみなす（opacity や font-weight などはそのまま） */
+/** A bare number for a length property is treated as px (opacity, font-weight, etc. are left as is) */
 export function normalizeValue(property: string, value: string) {
   const trimmed = value.trim();
   const bare = /^-?(\d+|\d*\.\d+)$/.test(trimmed);
@@ -34,17 +34,17 @@ export function normalizeValue(property: string, value: string) {
     : trimmed;
 }
 
-/** camelCase の英字だけ。`--custom` や `-webkit-` で始まる名前は受け付けない */
+/** Letters in camelCase only. Names starting with `--custom` or `-webkit-` are not accepted */
 export const isStyleName = (name: string) => /^[a-z][a-zA-Z]*$/.test(name) && name.length <= 60;
 
-/** `font-size` のようなケバブケースの入力を、保存する camelCase にする */
+/** Turns kebab-case input such as `font-size` into the camelCase that gets saved */
 export const toCamelCase = (name: string) =>
   name.trim().replace(/-([a-z])/g, (_, char: string) => char.toUpperCase());
 
 export const toKebabCase = (property: string) =>
   property.replace(/[A-Z]/g, (char) => `-${char.toLowerCase()}`);
 
-// 値の中で呼んでよい CSS 関数。`url()` のように外部を読み込むものは入れない
+// CSS functions allowed inside a value. Anything that loads external resources, such as `url()`, is excluded
 const ALLOWED_FUNCTIONS = new Set(
   (
     'rgb rgba hsl hsla hwb lab lch oklab oklch color color-mix light-dark ' +
@@ -59,8 +59,9 @@ const ALLOWED_FUNCTIONS = new Set(
 );
 
 /**
- * 保存してよい CSS の値か。ブロックを閉じる文字・コメント・エスケープ・`@` を含まず、
- * 許可リストにない関数（`url()` `image-set()` `expression()` など）を呼ばない
+ * Whether a CSS value is safe to save. It must not contain characters that close a block,
+ * comments, escapes or `@`, and must not call functions outside the allowlist
+ * (`url()`, `image-set()`, `expression()`, etc.)
  */
 export function isSafeCssValue(value: string) {
   if (value.length > MAX_VALUE_LENGTH || /[;{}<>\\@]|\/\*|\*\//.test(value)) return false;
@@ -70,7 +71,7 @@ export function isSafeCssValue(value: string) {
   return true;
 }
 
-/** 有効な (プロパティ名, 値) の組。表にあるものを表の順に、続けて表にないものを名前順に並べる */
+/** Valid (property name, value) pairs. Properties in the table come first in table order, followed by the others sorted by name */
 export function styleEntries(style: Record<string, string> | undefined): [string, string][] {
   return Object.entries(style ?? {})
     .flatMap(([name, raw]): [string, string][] => {
@@ -82,7 +83,7 @@ export function styleEntries(style: Record<string, string> | undefined): [string
     );
 }
 
-/** 空の編集、空白だけの文言、元の文言と同じ文言への変更は取り除く */
+/** Removes empty edits, whitespace-only text, and text changes that match the original text */
 export function normalizeOverrides(overrides: ElementOverride[]): ElementOverride[] {
   return overrides.flatMap(({ style, hidden, text, textFrom, ...rest }) => {
     const entries = styleEntries(style);
@@ -99,7 +100,7 @@ export function normalizeOverrides(overrides: ElementOverride[]): ElementOverrid
   });
 }
 
-/** 要素 1 つ分の編集内容に、1 回の操作を反映する */
+/** Applies one action to the edits of a single element */
 export function applyPatch(current: ElementOverride, patch: EditPatch): ElementOverride {
   const { hidden, text, textFrom, ...rest } = current;
   const next: ElementOverride = { ...rest };
@@ -119,7 +120,7 @@ export function applyPatch(current: ElementOverride, patch: EditPatch): ElementO
   return next;
 }
 
-/** 編集内容の一覧に、1 回の操作を反映する。何も変わらない編集になった要素は一覧から外す */
+/** Applies one action to the list of edits. An element whose edits end up changing nothing is dropped from the list */
 export function updateOverrides(
   base: ElementOverride[],
   target: EditTarget,
@@ -136,7 +137,7 @@ export function updateOverrides(
   return list;
 }
 
-/** キーの順序に依存せず、2 つの編集内容が同じかを調べる */
+/** Checks whether two sets of edits are the same, regardless of key order */
 export function sameOverrides(a: ElementOverride[], b: ElementOverride[]) {
   const canonical = (list: ElementOverride[]) =>
     JSON.stringify(normalizeOverrides(list), (_, value) =>
@@ -164,7 +165,7 @@ export function toCssRule(
   return `${target} { ${declarations.join(' ')} }`;
 }
 
-/** `<input type="color">` に渡せる `#rrggbb` に変換する。読み取れない色は undefined */
+/** Converts a color to the `#rrggbb` form that `<input type="color">` accepts. Returns undefined for colors it cannot parse */
 export function colorToHex(color: string): string | undefined {
   const value = color.trim().toLowerCase();
   const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(value)?.[1];

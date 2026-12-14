@@ -104,22 +104,22 @@ export const Grid = styled.div<{ columns: number }>(({ columns }) => ({
   gap: 6,
 }));
 
-/** 入力中は自分の文字列を保ち、外からの変化はフォーカスがないときだけ取り込む */
+/** Keeps its own text while typing; external changes are picked up only when it is not focused. */
 export function ValueInput(props: {
   label: string;
-  /** 画面には短い label を出し、読み上げと操作には正式な名前を使う */
+  /** The screen shows the short label; screen readers and automation use the full name. */
   name: string;
   value: string;
   placeholder: string;
   onChange: (value: string) => void;
-  /** false を返した値は onChange に渡さず、入力欄に無効と表示する（入力途中の値を保存しない） */
+  /** A value for which this returns false is not passed to onChange and the input is marked invalid (partial input is never saved). */
   validate?: (value: string) => boolean;
   multiline?: boolean;
-  /** 入力の候補 */
+  /** Suggested values for the input. */
   options?: readonly string[];
-  /** 色の入力欄に、色を選ぶボタンを付ける */
+  /** Adds a color picker button to a color input. */
   swatch?: boolean;
-  /** 数値の入力欄で、↑↓キーで増減する幅。Shift で 10 倍、Alt で 1/10 */
+  /** Step for the Up/Down arrow keys in a numeric input. Shift multiplies by 10, Alt divides by 10. */
   step?: number;
 }) {
   const [text, setText] = useState(props.value);
@@ -136,7 +136,7 @@ export function ValueInput(props: {
     setInvalid(!valid);
     if (valid) props.onChange(value);
   };
-  /** ↑↓キーで、先頭の数値を増減する（単位は保つ）。空欄のときは現在の値から始める */
+  /** Up/Down arrows change the leading number (the unit is kept). An empty input starts from the current value. */
   const stepByKey = (event: React.KeyboardEvent) => {
     if (!props.step || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
     const match = /^(-?\d*\.?\d+)(.*)$/.exec((text.trim() || props.placeholder).trim());
@@ -175,7 +175,7 @@ export function ValueInput(props: {
           {props.swatch && (
             <input
               type="color"
-              aria-label={`${props.name}（色を選ぶ）`}
+              aria-label={`${props.name} (pick a color)`}
               value={colorToHex(text) ?? colorToHex(props.placeholder) ?? '#000000'}
               style={{ flex: 'none', width: 28, padding: 0 }}
               onChange={(event) => change(event.target.value)}

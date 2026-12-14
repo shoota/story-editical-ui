@@ -1,4 +1,4 @@
 import { addons } from 'storybook/manager-api';
 
-// 編集用のパネルは縦に長いので、右側に置く
+// The editing panel is tall, so put it on the right
 addons.setConfig({ layout: { panelPosition: 'right', rightPanelWidth: 420 } });

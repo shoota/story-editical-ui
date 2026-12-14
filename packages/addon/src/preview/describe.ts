@@ -6,12 +6,13 @@ import {
   SOURCE_ATTR,
   STYLE_PROPERTIES,
 } from '../shared/protocol.ts';
+import { describeComponent } from './component.ts';
 import { leafTextNodes, type Mount, originalText } from './apply.ts';
 
 export const isBoundary = (mount: Mount, node: Element | null) =>
   !node || node === mount.root || node === document.body;
 
-/** story のルートからの相対セレクタ。portal（ルートの外）は `body > ...` */
+/** Selector relative to the story's root. Portals (outside the root) use `body > ...` */
 export function selectorFor(element: Element, root: Element) {
   const parts: string[] = [];
   let node: Element | null = element;
@@ -24,7 +25,7 @@ export function selectorFor(element: Element, root: Element) {
   return `${node === root ? '' : 'body '}> ${parts.join(' > ')}`;
 }
 
-/** 近い順の JSX 位置 */
+/** JSX locations, nearest first */
 function sourcesOf(element: Element, mount: Mount) {
   const sources: string[] = [];
   for (let node: Element | null = element; !isBoundary(mount, node); node = node!.parentElement) {
@@ -34,7 +35,7 @@ function sourcesOf(element: Element, mount: Mount) {
   return sources;
 }
 
-/** パネルや一覧に出す名前（`h2.card-name "山田 花子"`） */
+/** The name shown in the panel and lists (`h2.card-name "Jane Smith"`) */
 export function labelFor(element: Element) {
   const classes = [...element.classList].slice(0, 2).map((name) => `.${name}`);
   const text = element.textContent?.replace(/\s+/g, ' ').trim() ?? '';
@@ -71,5 +72,6 @@ export function describe(element: Element, mount: Mount): ElementInfo {
     computed: Object.fromEntries(
       STYLE_PROPERTIES.map((p) => [p, style.getPropertyValue(toKebabCase(p))]),
     ) as ElementInfo['computed'],
+    component: describeComponent(element),
   };
 }

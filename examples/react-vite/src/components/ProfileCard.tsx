@@ -31,8 +31,8 @@ export function ProfileCard({ name, role, bio, tags, isNew = false }: ProfileCar
         ))}
       </ul>
       <footer className="card-actions">
-        <Button variant="primary">フォローする</Button>
-        <Button variant="secondary">メッセージ</Button>
+        <Button variant="primary">Follow</Button>
+        <Button variant="secondary">Message</Button>
       </footer>
     </article>
   );

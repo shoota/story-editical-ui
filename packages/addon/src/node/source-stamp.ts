@@ -5,8 +5,8 @@ import type { Plugin } from 'vite';
 import { SOURCE_ATTR } from '../shared/protocol.ts';
 
 /**
- * JSX の DOM 要素（小文字タグ）に `data-se-loc="file:line:column"` を付与する。
- * preview で選んだ DOM から、その JSX が書かれた場所を特定するために使う。
+ * Adds `data-se-loc="file:line:column"` to JSX DOM elements (lowercase tags).
+ * It is used to find where the JSX was written from a DOM element selected in the preview.
  */
 export function stampSource(code: string, filename: string, displayPath: string) {
   const { program, errors } = parseSync(filename, code);

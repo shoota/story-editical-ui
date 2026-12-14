@@ -17,7 +17,7 @@ function useStories(): StoryItem[] {
   return Object.values(index ?? {}).filter((entry) => entry.type === 'story') as StoryItem[];
 }
 
-/** 直前に複製した組があればそれを、なければ同じコンポーネントの別 Story を並べる */
+/** Compares the story with its latest copy if there is one, otherwise with another story of the same component. */
 export function openCompare(current: string, stories: { id: string }[]) {
   const { lastCopy } = getState();
   if (lastCopy && (current === lastCopy.source || current === lastCopy.copy)) {
@@ -39,10 +39,10 @@ export function CompareTool() {
       <Button
         variant="ghost"
         size="small"
-        ariaLabel="Story を左右で比較"
+        ariaLabel="Compare stories side by side"
         onClick={() => openCompare(storyId, stories)}
       >
-        左右比較
+        Compare
       </Button>
       {open && createPortal(<CompareView />, document.body)}
     </>
@@ -85,7 +85,7 @@ const Viewport = styled.div({ flex: 1, overflow: 'auto', display: 'flex' });
 const Frame = styled.iframe({ border: 0, background: '#fff', height: '100%', margin: '0 auto' });
 
 const WIDTHS = [
-  { label: 'ペインに合わせる', value: '100%' },
+  { label: 'Fit to pane', value: '100%' },
   { label: '375px', value: '375px' },
   { label: '768px', value: '768px' },
   { label: '1280px', value: '1280px' },
@@ -115,7 +115,7 @@ function CompareView() {
       const target = windows[1 - i];
       if (!source || !target) return () => {};
       const onScroll = () => {
-        // 追従した側の scroll イベントは、位置が一致するのでそこで止まる
+        // The follower's own scroll event stops here because the positions already match.
         if (Math.abs(target.scrollY - source.scrollY) < 1 && target.scrollX === source.scrollX) {
           return;
         }
@@ -130,7 +130,7 @@ function CompareView() {
   const titles = [...new Set(stories.map((s) => s.title))];
   const picker = (side: 'left' | 'right', value: string) => (
     <select
-      aria-label={side === 'left' ? '左の Story' : '右の Story'}
+      aria-label={side === 'left' ? 'Left story' : 'Right story'}
       value={value}
       onChange={(event) => setState({ compare: { left, right, [side]: event.target.value } })}
     >
@@ -149,18 +149,18 @@ function CompareView() {
   );
 
   return (
-    <Overlay role="dialog" aria-label="Story の左右比較">
+    <Overlay role="dialog" aria-label="Story comparison">
       <Header>
-        <strong>左右比較</strong>
+        <strong>Compare</strong>
         <Button
           size="small"
           ariaLabel={false}
           onClick={() => setState({ compare: { left: right, right: left } })}
         >
-          左右を入れ替え
+          Swap sides
         </Button>
         <label>
-          幅{' '}
+          Width{' '}
           <select value={width} onChange={(event) => setWidth(event.target.value)}>
             {WIDTHS.map((w) => (
               <option key={w.value} value={w.value}>
@@ -171,11 +171,11 @@ function CompareView() {
         </label>
         <label>
           <input type="checkbox" checked={sync} onChange={(e) => setSync(e.target.checked)} />
-          スクロール同期
+          Sync scroll
         </label>
         <span style={{ flex: 1 }} />
         <Button size="small" ariaLabel={false} onClick={close}>
-          閉じる
+          Close
         </Button>
       </Header>
       <Panes>
@@ -185,7 +185,7 @@ function CompareView() {
             <Pane key={side}>
               <Header>
                 {picker(side, id)}
-                {drafts[id] && <span>● 未保存の編集を反映中</span>}
+                {drafts[id] && <span>● Showing unsaved edits</span>}
                 <span style={{ flex: 1 }} />
                 <Button
                   size="small"
@@ -196,11 +196,11 @@ function CompareView() {
                     api.selectStory(id);
                   }}
                 >
-                  この Story を開く
+                  Open this story
                 </Button>
               </Header>
               <Viewport>
-                {/* data-is-storybook を付けない: manager がこの iframe を本体の preview と混同しないため */}
+                {/* No data-is-storybook, so the manager does not mistake this iframe for the main preview */}
                 <Frame
                   key={id}
                   ref={(frame) => {

@@ -13,48 +13,48 @@ import {
   type SaveRequest,
 } from '../shared/protocol.ts';
 
-/** ユーザーにそのまま表示してよいエラー */
+/** An error whose message can be shown to the user as is */
 export class StoryEditorError extends Error {}
 
 const STORY_FILE = /\.(stories|story)\.[cm]?[jt]sx?$/;
 const IDENTIFIER = /^[\p{ID_Start}$_][\p{ID_Continue}$‌‍]*$/u;
 
-/** client から受け取った importPath を、プロジェクト内の Story ファイルに限定して解決する */
+/** Resolves an importPath received from the client, restricting it to story files inside the project */
 export async function resolveStoryFile(
   importPath: unknown,
   cwd = process.cwd(),
   root = getProjectRoot(),
 ): Promise<string> {
   if (typeof importPath !== 'string' || !STORY_FILE.test(importPath)) {
-    throw new StoryEditorError('Story ファイル（*.stories.*）以外は編集できません');
+    throw new StoryEditorError('Only story files (*.stories.*) can be edited');
   }
   const file = await realpath(resolve(cwd, importPath)).catch(() => {
-    throw new StoryEditorError(`ファイルが見つかりません: ${importPath}`);
+    throw new StoryEditorError(`File not found: ${importPath}`);
   });
   const fromRoot = relative(await realpath(root), file);
   if (isAbsolute(fromRoot) || fromRoot.split(/[\\/]/)[0] === '..' || !STORY_FILE.test(file)) {
-    throw new StoryEditorError('プロジェクト外のファイルは編集できません');
+    throw new StoryEditorError('Files outside the project cannot be edited');
   }
   return file;
 }
 
-/** 文言は切り詰めない。切り詰めると、下書きと保存した内容が一致せず下書きが消えなくなる */
+/** Text is not truncated. A truncated text would differ from the draft, and the draft could never be cleared */
 function checkedText(value: unknown, name: string) {
-  if (typeof value !== 'string') throw new StoryEditorError(`${name} は文字列にしてください`);
+  if (typeof value !== 'string') throw new StoryEditorError(`${name} must be a string`);
   if (value.length > MAX_TEXT_LENGTH) {
-    throw new StoryEditorError(`${name} が長すぎます（${MAX_TEXT_LENGTH} 文字まで）`);
+    throw new StoryEditorError(`${name} is too long (max ${MAX_TEXT_LENGTH} characters)`);
   }
   return value;
 }
 
-/** client 由来の override を、保存してよい形に絞り込む */
+/** Narrows overrides that came from the client down to a form that is safe to save */
 export function sanitizeOverrides(input: unknown): ElementOverride[] {
-  if (!Array.isArray(input)) throw new StoryEditorError('overrides の形式が不正です');
+  if (!Array.isArray(input)) throw new StoryEditorError('Invalid overrides format');
   return input.map((item) => {
     const { selector, tag, label, source, hidden, text, textFrom, style } = (item ??
       {}) as ElementOverride;
     if (typeof selector !== 'string' || typeof tag !== 'string' || /[{}]/.test(selector)) {
-      throw new StoryEditorError('override の selector が不正です');
+      throw new StoryEditorError('Invalid override selector');
     }
     const result: ElementOverride = { selector, tag, label: String(label ?? tag) };
     if (typeof source === 'string') result.source = source;
@@ -63,35 +63,37 @@ export function sanitizeOverrides(input: unknown): ElementOverride[] {
       result.text = text;
       if (textFrom !== undefined) result.textFrom = checkedText(textFrom, 'textFrom');
     }
-    // 名前の形式・値の安全性の検査は styleEntries が行う（manager・preview と同じ基準）。
-    // 検査を通らない項目は保存しない
+    // styleEntries checks the name format and the safety of the value (same criteria as the
+    // manager and the preview). Entries that fail the check are not saved
     const entries = styleEntries(style && typeof style === 'object' ? style : undefined);
     if (entries.length > 0) result.style = Object.fromEntries(entries);
     return result;
   });
 }
 
-async function readStory(file: string, storyId: string) {
+export async function readStory(file: string, storyId: string) {
   const csf = (await readCsf(file, { makeTitle: (title) => title || 'story-editor' })).parse();
   const slug = storyId.split('--')[1];
   const story = slug ? csf.stories.find((item) => item.id.endsWith(`--${slug}`)) : undefined;
-  if (!story) throw new StoryEditorError(`Story が見つかりません: ${storyId}`);
+  if (!story) throw new StoryEditorError(`Story not found: ${storyId}`);
   return { csf, story };
 }
 
-function findObject(csf: CsfFile, exportName: string) {
+export function findObject(csf: CsfFile, exportName: string) {
   const found = csf.storyObject(exportName);
-  if (!found) throw new StoryEditorError(`${exportName} は自動編集できません`);
+  if (!found) throw new StoryEditorError(`${exportName} cannot be edited automatically`);
   if (!found.ok) {
-    throw new StoryEditorError(`${exportName} は自動編集できません: ${found.diagnostic.message}`);
+    throw new StoryEditorError(
+      `${exportName} cannot be edited automatically: ${found.diagnostic.message}`,
+    );
   }
   return found.object;
 }
 
 function writeOverrides(csf: CsfFile, exportName: string, overrides: ElementOverride[]) {
   const story = findObject(csf, exportName);
-  // `storyEditor.overrides` まで掘って set すると、spread 元に storyEditor が無い場合の
-  // コードが複雑になるので、`storyEditor` を丸ごと置き換える
+  // Setting down to `storyEditor.overrides` would complicate the case where the spread source has
+  // no storyEditor, so replace `storyEditor` as a whole
   const path = ['parameters', PARAM_KEY];
   const assign = (list: ElementOverride[]) => story.set(path, { overrides: list } as never);
 
@@ -101,7 +103,7 @@ function writeOverrides(csf: CsfFile, exportName: string, overrides: ElementOver
   } else if (story.inspect(path).kind !== 'missing') {
     result = story.remove(path);
     if (!result.ok) {
-      // spread 元から引き継いでいる場合は削除できないので、空配列で打ち消す
+      // It cannot be removed when inherited from a spread source, so cancel it with an empty array
       result = assign([]);
     } else {
       const value =
@@ -112,13 +114,13 @@ function writeOverrides(csf: CsfFile, exportName: string, overrides: ElementOver
     }
   }
   if (result && !result.ok) {
-    throw new StoryEditorError(`parameters を書き換えられません: ${result.diagnostic.message}`);
+    throw new StoryEditorError(`Cannot rewrite parameters: ${result.diagnostic.message}`);
   }
 }
 
 /**
- * Story の定義をそのまま複製して、新しい export としてファイル末尾に追加する。
- * 組み込みの SAVE_STORY は複製時に args を空にするため使わない。
+ * Duplicates a story's definition as is and appends it to the end of the file as a new export.
+ * The built-in SAVE_STORY is not used because it empties args when duplicating.
  */
 export function duplicateInCsf(
   csf: CsfFile,
@@ -127,19 +129,19 @@ export function duplicateInCsf(
   overrides?: ElementOverride[],
 ) {
   if (!IDENTIFIER.test(newName)) {
-    throw new StoryEditorError(`export 名として使えません: ${newName}`);
+    throw new StoryEditorError(`Cannot use as an export name: ${newName}`);
   }
   if (csf.editor.scopes.program.bindings.has(newName)) {
-    throw new StoryEditorError(`${newName} はこのファイルで使用済みです`);
+    throw new StoryEditorError(`${newName} is already used in this file`);
   }
   const slug = sanitize(storyNameFromExport(newName));
   if (csf.stories.some((item) => item.id.endsWith(`--${slug}`))) {
-    throw new StoryEditorError(`${newName} は既存の Story と ID が衝突します`);
+    throw new StoryEditorError(`${newName} collides with the ID of an existing story`);
   }
 
   const lookup = csf.storyObject(exportName);
   if (lookup && !lookup.ok && lookup.diagnostic.code === 'aliased-story') {
-    throw new StoryEditorError('別の Story の別名として定義されているため複製できません');
+    throw new StoryEditorError('Cannot duplicate: defined as an alias of another story');
   }
   const target = lookup?.ok ? lookup.object.target : lookup?.diagnostic.target;
   const node: any =
@@ -147,12 +149,14 @@ export function duplicateInCsf(
       ? csf.editor.scopes.program.bindings.get(target.localName)?.node
       : undefined;
   if (node?.type !== 'VariableDeclarator' || !node.init) {
-    throw new StoryEditorError('この書き方の Story は複製できません（const 定義のみ対応）');
+    throw new StoryEditorError(
+      'Cannot duplicate stories written this way (only const declarations are supported)',
+    );
   }
   const isFactory = csf.stories.find((item) => item.exportName === exportName)?.factory;
   const init: any = unwrapExpression(node.init);
   if (!isFactory && ['ArrowFunctionExpression', 'CallExpression'].includes(init.type)) {
-    throw new StoryEditorError('CSF2 形式の Story の複製は未対応です');
+    throw new StoryEditorError('Duplicating CSF2 stories is not supported');
   }
   const typeAnnotation = node.id.typeAnnotation ? csf.editor.source(node.id.typeAnnotation) : '';
 
@@ -176,10 +180,10 @@ export function duplicateInCsf(
     return true;
   });
   if (failure) throw failure;
-  if (!kept) throw new StoryEditorError(`${exportName} を複製できませんでした`);
+  if (!kept) throw new StoryEditorError(`Could not duplicate ${exportName}`);
 }
 
-async function save(file: string, csf: CsfFile) {
+export async function save(file: string, csf: CsfFile) {
   await writeFile(file, await formatFileContent(file, printCsf(csf).code));
 }
 

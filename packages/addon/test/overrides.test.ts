@@ -30,14 +30,14 @@ const base: ElementOverride = {
 };
 
 describe('normalizeValue', () => {
-  test('length だけ、単位のない数値を px とみなす', () => {
+  test('only length treats a bare number as px', () => {
     assert.equal(normalizeValue('marginTop', '40'), '40px');
     assert.equal(normalizeValue('fontSize', ' 18.5 '), '18.5px');
     assert.equal(normalizeValue('marginTop', '0'), '0');
     assert.equal(normalizeValue('marginTop', '2rem'), '2rem');
   });
 
-  test('opacity・font-weight・line-height の数値は単位を付けない', () => {
+  test('numbers for opacity, font-weight and line-height get no unit', () => {
     assert.equal(normalizeValue('opacity', '0.5'), '0.5');
     assert.equal(normalizeValue('fontWeight', '700'), '700');
     assert.equal(normalizeValue('lineHeight', '1.5'), '1.5');
@@ -46,24 +46,24 @@ describe('normalizeValue', () => {
 });
 
 describe('normalizeOverrides', () => {
-  test('文言だけの編集も残す', () => {
-    const list = [{ ...base, text: '新しい名前', textFrom: '山田 花子' }];
+  test('keeps text-only edits', () => {
+    const list = [{ ...base, text: 'New name', textFrom: 'Jane Cooper' }];
     assert.deepEqual(normalizeOverrides(list), list);
   });
 
-  test('空の編集と、元の文言と同じ文言への変更は取り除く', () => {
+  test('removes empty edits and changes to text identical to the original', () => {
     assert.deepEqual(normalizeOverrides([base]), []);
     assert.deepEqual(normalizeOverrides([{ ...base, text: '' }]), []);
     assert.deepEqual(normalizeOverrides([{ ...base, text: ' \n ', textFrom: 'A' }]), []);
     assert.deepEqual(normalizeOverrides([{ ...base, text: 'A', textFrom: 'A' }]), []);
-    // 文言が元に戻っても、スタイルの編集は残る
+    // Style edits remain even when the text is back to the original
     assert.deepEqual(
       normalizeOverrides([{ ...base, text: 'A', textFrom: 'A', style: { opacity: ' 0.5 ' } }]),
       [{ ...base, style: { opacity: '0.5' } }],
     );
   });
 
-  test('キーの順序に依存せず比較できる', () => {
+  test('compares equal regardless of key order', () => {
     const a = { ...base, text: 'B', textFrom: 'A', style: { color: 'red', opacity: '0.5' } };
     const b = { style: { opacity: '0.5', color: 'red' }, textFrom: 'A', text: 'B', ...base };
     assert.ok(sameOverrides([a], [b]));
@@ -74,7 +74,7 @@ describe('normalizeOverrides', () => {
 describe('toCssRule', () => {
   const always = () => true;
 
-  test('新しいプロパティも出力し、単位のない数値の扱いが正しい', () => {
+  test('outputs the newer properties too and handles bare numbers correctly', () => {
     const rule = toCssRule(
       'example--default',
       { ...base, style: { opacity: '0.5', fontWeight: '700', fontSize: '20', color: '#c92a2a' } },
@@ -87,7 +87,7 @@ describe('toCssRule', () => {
     assert.ok(rule.startsWith('[data-se-root="example--default"] > article'));
   });
 
-  test('ブラウザが解釈できない値は出力しない', () => {
+  test('does not output values the browser cannot interpret', () => {
     const rule = toCssRule(
       'x',
       { ...base, style: { color: 'not-a-color', opacity: '0.5' } },
@@ -97,33 +97,33 @@ describe('toCssRule', () => {
     assert.ok(rule.includes('opacity: 0.5'));
   });
 
-  test('文言だけの編集では CSS を出さない', () => {
+  test('outputs no CSS for text-only edits', () => {
     assert.equal(toCssRule('x', { ...base, text: 'B', textFrom: 'A' }, always), '');
   });
 });
 
 describe('sanitizeOverrides', () => {
-  test('normalize → sanitize → normalize で値が変わらない', () => {
+  test('values do not change through normalize → sanitize → normalize', () => {
     const style = {
       marginTop: '8px', // length
       color: '#c92a2a', // color
       opacity: '0.5', // number
       textAlign: 'center', // keyword
     } as const;
-    const once = normalizeOverrides([{ ...base, text: '新\n"名前"', textFrom: '山田', style }]);
+    const once = normalizeOverrides([{ ...base, text: 'New\n"name"', textFrom: 'Jane', style }]);
     const twice = normalizeOverrides(sanitizeOverrides(once));
     assert.deepEqual(twice, once);
     assert.deepEqual(sanitizeOverrides(once), once);
     assert.equal(Object.keys(once[0]!.style!).length, 4);
   });
 
-  test('編集できるプロパティは全部保存できる', () => {
+  test('can save every editable property', () => {
     const style = Object.fromEntries(STYLE_PROPERTIES.map((property) => [property, '1']));
     const [result] = sanitizeOverrides([{ ...base, style }]);
     assert.equal(Object.keys(result!.style!).length, STYLE_PROPERTIES.length);
   });
 
-  test('外部の取得や CSS の区切りになる値は保存しない', () => {
+  test('does not save values that fetch external resources or act as CSS delimiters', () => {
     const [result] = sanitizeOverrides([
       {
         ...base,
@@ -139,15 +139,15 @@ describe('sanitizeOverrides', () => {
     assert.deepEqual(result!.style, { color: 'red' });
   });
 
-  test('長すぎる文言は切り詰めずに拒否する', () => {
-    const ok = 'あ'.repeat(MAX_TEXT_LENGTH);
+  test('rejects text that is too long instead of truncating it (multibyte: accented é and a surrogate-pair emoji)', () => {
+    const ok = 'é'.repeat(MAX_TEXT_LENGTH);
     assert.equal(sanitizeOverrides([{ ...base, text: ok, textFrom: 'x' }])[0]!.text, ok);
-    assert.throws(() => sanitizeOverrides([{ ...base, text: `${ok}あ` }]), /長すぎます/);
-    assert.throws(() => sanitizeOverrides([{ ...base, text: 'a', textFrom: `${ok}あ` }]));
+    assert.throws(() => sanitizeOverrides([{ ...base, text: `${ok}é` }]), /too long/);
+    assert.throws(() => sanitizeOverrides([{ ...base, text: 'a', textFrom: `${ok}😀` }]));
     assert.throws(() => sanitizeOverrides([{ ...base, text: 123 as unknown as string }]));
   });
 
-  test('空の文言・空白だけの文言は上書きとして保存しない', () => {
+  test('does not save empty or whitespace-only text as an override', () => {
     for (const text of ['', '  ', '\n']) {
       const [result] = sanitizeOverrides([{ ...base, hidden: true, text, textFrom: 'A' }]);
       assert.equal(result!.text, undefined);
@@ -157,7 +157,7 @@ describe('sanitizeOverrides', () => {
 });
 
 describe('colorToHex', () => {
-  test('#rgb・#rrggbb・rgb() を #rrggbb にする', () => {
+  test('turns #rgb, #rrggbb and rgb() into #rrggbb', () => {
     assert.equal(colorToHex('#c92'), '#cc9922');
     assert.equal(colorToHex('#C92A2A'), '#c92a2a');
     assert.equal(colorToHex('rgb(201, 42, 42)'), '#c92a2a');
@@ -165,7 +165,7 @@ describe('colorToHex', () => {
     assert.equal(colorToHex('rgb(1 2 3 / 50%)'), '#010203');
   });
 
-  test('読み取れない色は undefined', () => {
+  test('colors that cannot be read give undefined', () => {
     assert.equal(colorToHex('red'), undefined);
     assert.equal(colorToHex('var(--x)'), undefined);
     assert.equal(colorToHex('rgb(300, 0, 0)'), undefined);
@@ -178,47 +178,47 @@ describe('prompt', () => {
     storyId: 'example-card--default',
     selector: base.selector,
     tag: 'h2',
-    label: 'h2.card-name "新しい名前"',
+    label: 'h2.card-name "New name"',
     sources: ['src/Card.tsx:12:5'],
-    html: '<h2 class="card-name" data-se-loc="src/Card.tsx:12:5">新しい名前</h2>',
+    html: '<h2 class="card-name" data-se-loc="src/Card.tsx:12:5">New name</h2>',
     display: 'block',
-    text: '山田 花子',
+    text: 'Jane Cooper',
     computed: {} as ElementInfo['computed'],
   };
   const edited: ElementOverride = {
     ...base,
-    text: '新しい名前',
-    textFrom: '山田 花子',
+    text: 'New name',
+    textFrom: 'Jane Cooper',
     style: { color: '#c92a2a', opacity: '0.5' },
   };
 
-  test('文言は「元 → 新」を明示する', () => {
+  test('text states "original → new" explicitly', () => {
     assert.equal(
       describeOverride(edited),
-      'color: #c92a2a, opacity: 0.5'.replace(/^/, '文言: "山田 花子" → "新しい名前", '),
+      'color: #c92a2a, opacity: 0.5'.replace(/^/, 'Text: "Jane Cooper" → "New name", '),
     );
   });
 
-  test('改行や引用符を含む文言も区切りが分かる', () => {
+  test('text containing newlines or quotes still has clear boundaries', () => {
     assert.equal(
       describeOverride({ ...base, text: 'a"b\nc', textFrom: 'x' }),
-      '文言: "x" → "a\\"b\\nc"',
+      'Text: "x" → "a\\"b\\nc"',
     );
   });
 
-  test('選択中の要素が編集済みなら、HTML に編集後の文言が入っていると伝える', () => {
+  test('when the selected element is already edited, says the HTML contains the edited text', () => {
     const prompt = buildPrompt({
       storyId: 'example-card--default',
       storyTitle: 'Example/Card / Default',
       importPath: './Card.stories.tsx',
-      instruction: '名前を目立たせて',
+      instruction: 'Make the name stand out',
       selection,
       overrides: [edited],
     });
-    assert.ok(prompt.includes('文言は GUI で編集済み'));
-    assert.ok(prompt.includes('元の文言: "山田 花子"'));
-    assert.ok(prompt.includes('文言: "山田 花子" → "新しい名前"'));
-    // ルールの説明には属性名が出るので、HTML に属性が残っていないことを `="` まで含めて確認する
+    assert.ok(prompt.includes('has already been edited in the GUI'));
+    assert.ok(prompt.includes('original text: "Jane Cooper"'));
+    assert.ok(prompt.includes('Text: "Jane Cooper" → "New name"'));
+    // The rules mention the attribute name, so check that no attribute is left in the HTML, including the `="`
     assert.ok(!prompt.includes('data-se-loc="'));
   });
 });
@@ -226,40 +226,40 @@ describe('prompt', () => {
 describe('applyPatch / updateOverrides', () => {
   const target = { selector: base.selector, tag: base.tag, label: base.label, source: base.source };
 
-  test('style は項目ごとに足され、空文字で取り除かれる', () => {
+  test('style is added per property and removed with an empty string', () => {
     const one = applyPatch(base, { style: { width: '120px', color: 'red' } });
     assert.deepEqual(one.style, { width: '120px', color: 'red' });
     const two = applyPatch(one, { style: { width: '' } });
     assert.deepEqual(normalizeOverrides([two])[0]!.style, { color: 'red' });
   });
 
-  test('文言は元の文言と同じか空白だけなら取り除く', () => {
-    const edited = applyPatch(base, { text: { value: '新', from: '旧' } });
-    assert.deepEqual([edited.text, edited.textFrom], ['新', '旧']);
-    const reverted = applyPatch(edited, { text: { value: '旧', from: '旧' } });
+  test('text is removed when it equals the original or is whitespace-only', () => {
+    const edited = applyPatch(base, { text: { value: 'New', from: 'Old' } });
+    assert.deepEqual([edited.text, edited.textFrom], ['New', 'Old']);
+    const reverted = applyPatch(edited, { text: { value: 'Old', from: 'Old' } });
     assert.equal(reverted.text, undefined);
-    assert.equal(applyPatch(edited, { text: { value: '  ', from: '旧' } }).text, undefined);
-    // 文言以外の操作では、文言は変わらない
-    assert.equal(applyPatch(edited, { style: { color: 'red' } }).text, '新');
+    assert.equal(applyPatch(edited, { text: { value: '  ', from: 'Old' } }).text, undefined);
+    // Actions other than text leave the text unchanged
+    assert.equal(applyPatch(edited, { style: { color: 'red' } }).text, 'New');
   });
 
-  test('hidden は true で付き、false で外れる', () => {
+  test('hidden is set by true and cleared by false', () => {
     const hidden = applyPatch(base, { hidden: true });
     assert.equal(hidden.hidden, true);
     assert.equal(applyPatch(hidden, { hidden: false }).hidden, undefined);
     assert.equal(applyPatch(hidden, { style: { color: 'red' } }).hidden, true);
   });
 
-  test('何も変わらない編集になった要素は一覧から外れる', () => {
+  test('an element whose edits end up changing nothing is dropped from the list', () => {
     const added = updateOverrides([], target, { style: { width: '10px' } });
     assert.equal(added.length, 1);
     assert.deepEqual(updateOverrides(added, target, { style: { width: '' } }), []);
-    // 変更のない操作で、空の要素を作らない
+    // An action that changes nothing does not create an empty element
     assert.deepEqual(updateOverrides([], target, { style: { width: '' } }), []);
     assert.deepEqual(updateOverrides([], target, { hidden: false }), []);
   });
 
-  test('既存の要素の編集は、順序と他の要素を保つ', () => {
+  test('editing an existing element keeps the order and the other elements', () => {
     const other = { ...base, selector: '> p:nth-of-type(1)', hidden: true };
     const list = updateOverrides([other], target, { style: { color: 'red' } });
     assert.deepEqual(
@@ -272,8 +272,8 @@ describe('applyPatch / updateOverrides', () => {
   });
 });
 
-describe('自由な CSS（表にないプロパティ）', () => {
-  test('プロパティ名は camelCase の英字だけ。カスタムプロパティやベンダー接頭辞は受け付けない', () => {
+describe('free-form CSS (properties not in the table)', () => {
+  test('property names are camelCase letters only; custom properties and vendor prefixes are not accepted', () => {
     assert.equal(isStyleName('flexGrow'), true);
     assert.equal(isStyleName('--brand'), false);
     assert.equal(isStyleName('-webkit-line-clamp'), false);
@@ -283,7 +283,7 @@ describe('自由な CSS（表にないプロパティ）', () => {
     assert.equal(toCamelCase(' flexGrow '), 'flexGrow');
   });
 
-  test('値は許可した関数だけ呼べる。外部を読み込む関数・区切り・コメントは拒否する', () => {
+  test('values may call only allowed functions; functions that load external resources, delimiters and comments are rejected', () => {
     for (const ok of [
       'red',
       '#c92a2a',
@@ -315,7 +315,7 @@ describe('自由な CSS（表にないプロパティ）', () => {
     }
   });
 
-  test('表にあるプロパティを表の順に、続けて表にないものを名前順に並べる', () => {
+  test('orders properties in the table by table order, followed by the others by name', () => {
     const entries = styleEntries({ zIndex: '3', flexGrow: '1', color: 'red', width: '10' });
     assert.deepEqual(entries, [
       ['width', '10px'],
@@ -325,7 +325,7 @@ describe('自由な CSS（表にないプロパティ）', () => {
     ]);
   });
 
-  test('不正な名前・値は style から落ち、同じ基準で CSS にも出ない', () => {
+  test('invalid names and values drop out of style, and by the same criteria do not appear in the CSS either', () => {
     const style = { flexGrow: '1', '--x': '1', 'a-b': '1', background: 'url(a.png)', color: '' };
     assert.deepEqual(styleEntries(style), [['flexGrow', '1']]);
     const rule = toCssRule('s1', { ...base, style }, () => true);
@@ -333,7 +333,7 @@ describe('自由な CSS（表にないプロパティ）', () => {
     assert.ok(!rule.includes('url') && !rule.includes('--x'));
   });
 
-  test('サーバーの検査後も、検査前と同じ内容になる（normalize → sanitize → normalize）', () => {
+  test('the content is the same after the server check as before it (normalize → sanitize → normalize)', () => {
     const input: ElementOverride[] = [
       { ...base, style: { flexGrow: '1', zIndex: '3', width: '120', background: 'url(a.png)' } },
     ];
@@ -342,7 +342,7 @@ describe('自由な CSS（表にないプロパティ）', () => {
     assert.deepEqual(once[0]!.style, { width: '120px', flexGrow: '1', zIndex: '3' });
   });
 
-  test('サーバーは表にないプロパティも保存し、危険な名前や値は落とす', () => {
+  test('the server also saves properties not in the table, and drops dangerous names and values', () => {
     const [result] = sanitizeOverrides([
       { ...base, style: { gap: '4px', '--evil': '1', filter: 'url(#x)', 'bad name': 'x' } },
     ]);

@@ -1,9 +1,9 @@
 import type { StorybookConfig } from '@storybook/react-vite';
 
-// AI agent は既定で無効。パネルの「実行」でファイルを書き換える agent が起動するため、
-// 使うときだけ環境変数で有効にする
-//   STORY_EDITOR_AGENT=claude        … Claude Code（`claude` コマンド）を使う
-//   STORY_EDITOR_AGENT_COMMAND=<cmd> … 別の AI agent CLI を使う（プロンプトは stdin で渡す）
+// The AI agent is disabled by default. "Run" in the panel starts an agent that rewrites files,
+// so enable it with an environment variable only when you want it:
+//   STORY_EDITOR_AGENT=claude        ... use Claude Code (the `claude` command)
+//   STORY_EDITOR_AGENT_COMMAND=<cmd> ... use another AI agent CLI (the prompt is passed on stdin)
 const agentCommand = process.env.STORY_EDITOR_AGENT_COMMAND;
 const useClaude = process.env.STORY_EDITOR_AGENT === 'claude';
 

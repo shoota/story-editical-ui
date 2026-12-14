@@ -11,18 +11,18 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {
   args: {
-    name: '山田 花子',
-    role: 'フロントエンドエンジニア',
-    bio: 'デザインシステムと Storybook の運用を担当しています。',
+    name: 'Jane Cooper',
+    role: 'Frontend Engineer',
+    bio: 'Maintains the design system and Storybook.',
     tags: ['React', 'TypeScript', 'Storybook'],
   },
 };
 
 export const NewMember: Story = {
-  name: '新メンバー',
+  name: 'New member',
   args: {
     ...Default.args,
-    name: '佐藤 次郎',
+    name: 'Alex Morgan',
     isNew: true,
   },
 };

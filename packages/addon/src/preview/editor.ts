@@ -33,7 +33,7 @@ interface Gesture {
   cancel: () => void;
 }
 
-/** canvas 上で編集できるのは、通常の story 表示（`#storybook-root`）だけ。docs や比較ペインでは使わない */
+/** Editing on the canvas works only in the regular story view (`#storybook-root`), not in docs or the compare pane */
 const isCanvas = (mount: Mount) => mount.root.id === 'storybook-root';
 
 const px = (value: string) => Number.parseFloat(value) || 0;
@@ -55,6 +55,8 @@ export function setupEditor(channel: Channel) {
   let gesture: Gesture | undefined;
   let inline: InlineEditor | undefined;
   let lastEmitted = 'null';
+  /** Whether the selected element has a component that can be copied (so the key is not taken otherwise) */
+  let canCopy = false;
   let lastTree = '';
   let treeTimer: ReturnType<typeof setTimeout> | undefined;
   let hoverElement: Element | undefined;
@@ -69,12 +71,12 @@ export function setupEditor(channel: Channel) {
 
   const placeSelection = () => {
     const target = selected();
-    // つまみは編集モード中だけ出す
+    // Handles are shown only in edit mode
     overlay.select(target?.element, Boolean(target) && editMode);
     placeHover();
   };
 
-  /** 選択中の要素には、ホバーの枠を重ねない */
+  /** Do not overlay the hover frame on the selected element */
   const placeHover = () => {
     const element =
       hoverElement?.isConnected && hoverElement !== selected()?.element ? hoverElement : undefined;
@@ -83,19 +85,20 @@ export function setupEditor(channel: Channel) {
 
   const refresh = () => {
     placeSelection();
-    // 操作中は情報を送らない（確定したあとにまとめて送る）
+    // Do not send info while an action is in progress (send it all at once after it is committed)
     if (gesture) return;
     const target = selected();
-    // HMR 中の一瞬など、要素が見つからないだけなら選択は維持する
+    // If the element is merely not found, such as for a moment during HMR, keep the selection
     if (selection && !target) return;
     const info = target ? describe(target.element, target.mount) : null;
+    canCopy = Boolean(info?.component);
     const serialized = JSON.stringify(info);
     if (serialized === lastEmitted) return;
     lastEmitted = serialized;
     channel.emit(EVENTS.ELEMENT_SELECTED, info);
   };
 
-  /** レイヤーツリー。変わったときだけ、操作の途中でないときに送る */
+  /** The layer tree. Sent only when it has changed and no action is in progress */
   const emitTree = (immediate = false) => {
     clearTimeout(treeTimer);
     treeTimer = setTimeout(
@@ -120,8 +123,8 @@ export function setupEditor(channel: Channel) {
   };
 
   const setEditMode = (enabled: boolean) => {
-    // 状態が変わらなくても現在の状態を返す。preview だけがリロードされて、
-    // manager の表示とずれたときに、次の操作で合わせ直せる
+    // Report the current state even when it has not changed. If only the preview was reloaded and
+    // is out of sync with the manager, the next action can bring them back in line
     if (enabled === editMode) {
       channel.emit(EVENTS.EDIT_MODE_CHANGED, { enabled });
       return;
@@ -141,7 +144,7 @@ export function setupEditor(channel: Channel) {
     placeHover();
   };
 
-  /** クリックされた要素が属する story を特定する。root の外（portal）は表示中の story とみなす */
+  /** Finds the story the clicked element belongs to. Anything outside the root (a portal) is treated as part of the displayed story */
   const locate = (target: EventTarget | null) => {
     if (!(target instanceof Element) || isOwnUi(target)) return undefined;
     const root = target.closest<HTMLElement>(`[${ROOT_ATTR}]`);
@@ -155,7 +158,7 @@ export function setupEditor(channel: Channel) {
     return { mount, element: target };
   };
 
-  /** 編集モード中は、story 自身のクリックなどを止める。編集用の UI への操作は通す */
+  /** In edit mode, blocks clicks and the like on the story itself. Interactions with the editing UI pass through */
   const swallow = (event: Event) => {
     if (!editMode || isOwnUi(event.target)) return false;
     event.preventDefault();
@@ -166,7 +169,7 @@ export function setupEditor(channel: Channel) {
   for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click', 'contextmenu']) {
     window.addEventListener(type, swallow, true);
   }
-  // ダブルクリックで、文言をその場で編集する（子要素を持たない要素だけ）
+  // Double-click edits the text in place (only for elements without child elements)
   window.addEventListener(
     'dblclick',
     (event) => {
@@ -176,7 +179,7 @@ export function setupEditor(channel: Channel) {
     },
     true,
   );
-  // disabled な要素は click が発火しないので pointerup で選択する
+  // Disabled elements do not fire click, so select on pointerup
   window.addEventListener(
     'pointerup',
     (event) => {
@@ -197,7 +200,7 @@ export function setupEditor(channel: Channel) {
     },
     true,
   );
-  // preview の外（パネルなど）にポインターが出たら、ホバーの枠を消す
+  // When the pointer leaves the preview (for the panel, etc.), remove the hover frame
   document.documentElement.addEventListener('mouseleave', () => hover(undefined));
 
   const command = (name: EditCommand) => channel.emit(EVENTS.EDIT_COMMAND, name);
@@ -220,6 +223,9 @@ export function setupEditor(channel: Channel) {
         });
       } else if (mod && key === 'z') act(() => command(event.shiftKey ? 'redo' : 'undo'));
       else if (mod && key === 'y') act(() => command('redo'));
+      else if (mod && key === 'c' && canCopy && !window.getSelection()?.toString()) {
+        act(() => command('copy'));
+      } else if (mod && key === 'v') act(() => command('paste'));
       else if ((event.key === 'Delete' || event.key === 'Backspace') && selection) {
         act(() => command('delete'));
       }
@@ -230,7 +236,7 @@ export function setupEditor(channel: Channel) {
   window.addEventListener('scroll', placeSelection, true);
   window.addEventListener('resize', placeSelection);
 
-  // ---- 文言のその場編集 --------------------------------------------------------------------
+  // ---- In-place text editing ---------------------------------------------------------------
   const startInline = (mount: Mount, element: Element) => {
     const nodes = leafTextNodes(element, mount);
     if (!nodes) return;
@@ -243,7 +249,7 @@ export function setupEditor(channel: Channel) {
       element,
       container: overlay.container,
       value: shown,
-      // 要素自身の文字を透明にして、重ねた入力欄の文字だけを見せる
+      // Make the element's own text transparent so only the overlaid input's text shows
       onStart: () =>
         setLive(
           mount,
@@ -271,7 +277,7 @@ export function setupEditor(channel: Channel) {
     gesture = { cancel: () => editor.close(false) };
   };
 
-  // ---- リサイズ ----------------------------------------------------------------------------
+  // ---- Resize ------------------------------------------------------------------------------
   const commit = (mount: Mount, element: Element, patch: EditPatch) =>
     channel.emit(EVENTS.COMMIT_EDIT, {
       storyId: mount.storyId,
@@ -287,7 +293,7 @@ export function setupEditor(channel: Channel) {
     const handle = event.currentTarget as HTMLElement;
     const computed = getComputedStyle(element);
     const rect = element.getBoundingClientRect();
-    // width / height は content-box のとき内側の大きさなので、padding と border を除く
+    // width / height is the inner size under content-box, so exclude padding and border
     const border = computed.boxSizing === 'border-box';
     const extraWidth = border
       ? 0
@@ -307,7 +313,7 @@ export function setupEditor(channel: Channel) {
       width: rect.width - extraWidth,
       height: rect.height - extraHeight,
     };
-    // インライン要素は width / height が効かないので、inline-block にして確実に大きさを変える
+    // width / height have no effect on inline elements, so switch to inline-block to make sure the size changes
     const inline = computed.display === 'inline';
     const info = targetFor(element, mount);
     let style: Record<string, string> = {};
@@ -340,7 +346,7 @@ export function setupEditor(channel: Channel) {
       if (changed) {
         commit(mount, element, { style });
         releaseLive(mount);
-        // 下書きが届かなかった場合は live を外すので、選択の枠も合わせる
+        // If the draft never arrives, live is removed, so bring the selection frame back in line too
         setTimeout(refresh, 1600);
       } else {
         mount.gesture = false;
@@ -364,7 +370,7 @@ export function setupEditor(channel: Channel) {
     handle.addEventListener('pointerdown', (event) => startResize(name as HandleName, event));
   }
 
-  // ---- manager との連携 --------------------------------------------------------------------
+  // ---- Integration with the manager --------------------------------------------------------
   channel.on(EVENTS.SET_EDIT_MODE, ({ enabled }: { enabled: boolean }) => setEditMode(enabled));
   channel.on(EVENTS.SELECT_ELEMENT, (next: Selection | null) => select(next ?? undefined));
   channel.on(EVENTS.REQUEST_TREE, () => emitTree(true));
@@ -385,8 +391,8 @@ export function setupEditor(channel: Channel) {
     emitTree();
   });
 
-  // 別の story に切り替わったときや、docs 表示になったときは編集モードを抜ける。
-  // 同じ story の再描画（HMR など）では抜けない
+  // Leave edit mode when switching to a different story or to the docs view.
+  // Re-rendering the same story (HMR, etc.) does not leave it
   onMounted((mount) => {
     inline?.close(false);
     if (editMode && (!isCanvas(mount) || mount.storyId !== editStory)) setEditMode(false);

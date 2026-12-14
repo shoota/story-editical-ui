@@ -1,7 +1,7 @@
 import { DRAFT_KEY, parseDrafts, toCssRule } from '../shared/overrides.ts';
 import { type ElementOverride, ROOT_ATTR, SOURCE_ATTR } from '../shared/protocol.ts';
 
-/** 文言を上書きした Text ノード 1 つ分。元の文字列を覚えておき、取り消したときに戻す */
+/** One Text node whose text was overridden. Remembers the original string so it can be restored on undo */
 interface TextState {
   original: string;
   applied: string;
@@ -13,15 +13,16 @@ export interface Mount {
   saved: ElementOverride[];
   style: HTMLStyleElement;
   /**
-   * ドラッグ中など、確定前の見た目を出す一時的なスタイル。要素の属性やインライン style は触らない。
-   * 確定した編集が下書きとして届いたら（`storage` イベント）取り除く
+   * Temporary style that shows the not-yet-committed look, for example while dragging. It does not
+   * touch element attributes or inline styles.
+   * It is removed once the committed edit arrives as a draft (the `storage` event)
    */
   live: HTMLStyleElement;
-  /** ドラッグなどの操作中は、live を取り除かない */
+  /** While an action such as a drag is in progress, live is not removed */
   gesture: boolean;
   liveTimer?: ReturnType<typeof setTimeout>;
   texts: Map<Text, TextState>;
-  /** 文言を上書きする要素の Text ノード。これ以外の文字列の更新では再適用しない */
+  /** Text nodes of the elements whose text is overridden. Other text updates do not trigger a re-apply */
   watched: Set<Node>;
   status?: string;
   dispose: () => void;
@@ -45,13 +46,13 @@ export const onMounted = (next: (mount: Mount) => void) => {
   mountedListener = next;
 };
 
-/** 確定前の見た目を出す。undefined で取り除く */
+/** Shows the not-yet-committed look. Pass an empty string to remove it */
 export function setLive(mount: Mount, css: string) {
   clearTimeout(mount.liveTimer);
   if (mount.live.textContent !== css) mount.live.textContent = css;
 }
 
-/** 操作が終わったあと、確定した編集が下書きとして届くまで live を残す。届かなかった場合のために期限を付ける */
+/** After an action ends, keeps live until the committed edit arrives as a draft. A deadline covers the case where it never arrives */
 export function releaseLive(mount: Mount, afterMs = 1500) {
   mount.gesture = false;
   clearTimeout(mount.liveTimer);
@@ -70,7 +71,7 @@ export function findElement(root: HTMLElement, selector: string): Element | null
 
 const sourceFile = (source: string) => source.replace(/:\d+:\d+$/, '');
 
-/** 構造が変わって別の要素を指すようになった override は適用しない */
+/** Does not apply an override that now points to a different element because the structure changed */
 function matches(element: Element, override: ElementOverride) {
   if (element.localName !== override.tag) return false;
   const actual = element.getAttribute(SOURCE_ATTR);
@@ -78,7 +79,7 @@ function matches(element: Element, override: ElementOverride) {
   return sourceFile(actual) === sourceFile(override.source);
 }
 
-/** GUI の上書きを除いた、元の文言。上書き後に誰かが書き換えたノードは、その値を元の文言とみなす */
+/** The original text without GUI overrides. A node that someone rewrote after the override is treated as having that value as its original text */
 export function originalText(mount: Mount, nodes: Text[]) {
   return nodes
     .map((node) => {
@@ -89,9 +90,9 @@ export function originalText(mount: Mount, nodes: Text[]) {
 }
 
 /**
- * 子要素を持たず、文字列だけを持つ要素の Text ノード。
- * 子要素と文字列が混ざった要素や、文言のない要素は編集できないので null。
- * 編集できるかは、上書き後の値ではなく元の文言で決める（空白だけの文言を入れても判定が変わらない）
+ * The Text nodes of an element that has no child elements and only text.
+ * Returns null for elements that mix child elements and text, or that have no text, since they cannot be edited.
+ * Whether an element is editable is decided by the original text, not the overridden value (entering whitespace-only text does not change the result)
  */
 export function leafTextNodes(element: Element, mount: Mount): Text[] | null {
   const nodes: Text[] = [];
@@ -103,9 +104,9 @@ export function leafTextNodes(element: Element, mount: Mount): Text[] | null {
 }
 
 /**
- * 文言は Text.data だけを書き換える。React が保持しているノードそのものは置き換えないので、
- * 再描画や unmount を壊さない。React が同じノードの文字列を変えた場合は、元の文言が変わったと
- * みなして上書きをやめる（`apply` の照合）
+ * Text is overridden by rewriting only Text.data. The nodes React holds are never replaced, so
+ * re-rendering and unmounting keep working. If React changes the text of the same node, the
+ * original text is considered changed and the override is dropped (the check in `apply`)
  */
 function applyTexts(mount: Mount, desired: Map<Text, string>) {
   for (const [node, state] of mount.texts) {
@@ -138,7 +139,7 @@ function apply(mount: Mount) {
       if (override.text) {
         const nodes = leafTextNodes(element, mount);
         nodes?.forEach((node) => watched.add(node));
-        // 元の文言が違う要素に上書きすると、別の文章を壊してしまうので適用しない
+        // Overriding an element whose original text differs would clobber unrelated text, so skip it
         if (
           nodes &&
           (override.textFrom === undefined || originalText(mount, nodes) === override.textFrom)
@@ -180,19 +181,19 @@ window.addEventListener('storage', (event) => {
 
 export function mountStory(root: HTMLElement, storyId: string, saved: ElementOverride[]) {
   mounts.get(root)?.dispose();
-  // docs ページから外れた root を掃除する
+  // Clean up roots that are no longer on the docs page
   for (const mount of mounts.values()) if (!mount.root.isConnected) mount.dispose();
 
   const style = document.createElement('style');
   style.dataset.storyEditor = storyId;
   const live = document.createElement('style');
   live.dataset.storyEditorLive = storyId;
-  // 同じ詳細度の `!important` どうしでは後ろが勝つので、live は style の後に置く
+  // Between `!important` rules of the same specificity the later one wins, so live goes after style
   document.head.append(style, live);
   root.setAttribute(ROOT_ATTR, storyId);
 
-  // 描画は beforeEach の後に起きるので、DOM の変化を見て適用し直す。portal も拾うため body を監視する。
-  // 文言の上書きは自分の書き込みでも通知が来るが、値が同じなら何も書かないので繰り返さない
+  // Rendering happens after beforeEach, so watch DOM changes and re-apply. The body is observed to catch portals too.
+  // A text override also triggers notifications for its own writes, but nothing is written when the value is the same, so it does not loop
   const observer = new MutationObserver((records) => {
     const relevant = records.some((r) => r.type !== 'characterData' || mount.watched.has(r.target));
     if (relevant) apply(mount);

@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import type { Channel } from 'storybook/internal/channels';
 import { PREVIEW_INITIALIZED } from 'storybook/internal/core-events';
 import { addons, type useStorybookApi } from 'storybook/manager-api';
+import { type ComponentClip, parseClip } from '../shared/component.ts';
 import {
   DRAFT_KEY,
   type Drafts,
@@ -20,6 +21,7 @@ import {
   EVENTS,
   type OverridesStatus,
   PARAM_KEY,
+  type PasteResult,
   type ResponsePayload,
   type StoryEditorParameters,
   type TreePayload,
@@ -31,30 +33,46 @@ interface AgentState {
   jobId?: string;
   running: boolean;
   lines: { kind: AgentEvent['kind']; text: string }[];
-  /** 「ソースに反映」が成功したら下書きを破棄する story */
+  /** The story whose draft is discarded once "Apply edits to source" succeeds. */
   discardOnDone?: string;
-  /** 破棄した下書き。agent が反映しきれていない場合に戻せるようにする */
+  /** The discarded draft, kept so it can be restored if the agent did not apply everything. */
   discarded?: { storyId: string; overrides: ElementOverride[] };
 }
 
 interface State {
-  /** canvas 上で直接編集するモード。preview が持つ状態を写している */
+  /** Mode for editing directly on the canvas. Mirrors the state held by the preview. */
   editMode: boolean;
   selection?: ElementInfo;
-  /** story ごとのレイヤーツリー。比較ペインなど別の preview から届いても、表示中の story の分を上書きしない */
+  /** Layer tree per story. A tree from another preview (e.g. a compare pane) never overwrites the one for the displayed story. */
   trees: Record<string, TreePayload>;
-  /** story ごとの、元に戻せる回数ややり直せる回数 */
+  /** Number of available undo and redo steps per story. */
   history: Record<string, { undo: number; redo: number }>;
   unmatched: Record<string, string[]>;
   staleText: Record<string, string[]>;
   drafts: Drafts;
   agent: AgentState;
+  /** The component copied with "Copy component". It stays while the user moves to other stories. */
+  clip?: ComponentClip;
+  paste: { running: boolean; status?: { text: string; tone?: 'error' } };
   lastCopy?: { source: string; copy: string };
   compare?: { left: string; right: string };
 }
 
+const CLIP_KEY = 'story-editor:clip';
+
+function readClip(): ComponentClip | undefined {
+  try {
+    const clip = parseClip(JSON.parse(sessionStorage.getItem(CLIP_KEY) ?? 'null'));
+    return typeof clip === 'string' ? undefined : clip;
+  } catch {
+    return undefined;
+  }
+}
+
 let state: State = {
   editMode: false,
+  clip: readClip(),
+  paste: { running: false },
   trees: {},
   history: {},
   unmatched: {},
@@ -83,20 +101,20 @@ export function writeDraft(storyId: string, overrides: ElementOverride[] | null)
   const drafts = { ...state.drafts };
   if (overrides) drafts[storyId] = overrides;
   else delete drafts[storyId];
-  // preview iframe 側は storage イベントで反映する
+  // The preview iframe picks this up through the storage event
   sessionStorage.setItem(DRAFT_KEY, JSON.stringify(drafts));
   setState({ drafts });
 }
 
-// ---- 編集と、元に戻す・やり直す --------------------------------------------------------------
-// 下書きを書くのは manager だけ。パネルの入力も canvas 上の操作も、ここを通して履歴に積む
+// ---- Editing, undo and redo ------------------------------------------------------------------
+// Only the manager writes drafts. Panel input and canvas actions both go through here and are pushed onto the history.
 
 let api: StorybookApi | undefined;
 
 const savedOf = (storyId: string) =>
   (api?.getParameters(storyId, PARAM_KEY) as StoryEditorParameters | undefined)?.overrides ?? [];
 
-/** 画面に出ている編集内容。下書きがなければ Story に保存済みの内容 */
+/** The edits currently shown: the draft, or the edits saved in the story if there is no draft. */
 const effective = (storyId: string) => state.drafts[storyId] ?? savedOf(storyId);
 
 interface History {
@@ -107,7 +125,7 @@ interface History {
 }
 const histories = new Map<string, History>();
 const MAX_HISTORY = 100;
-/** 同じ項目の入力が、この間隔以内に続くあいだは 1 ステップにまとめる */
+/** Input to the same field within this interval is merged into one step. */
 const COALESCE_MS = 1000;
 
 function historyOf(storyId: string) {
@@ -123,7 +141,7 @@ const publishHistory = (storyId: string) => {
   });
 };
 
-/** 保存済みと同じ内容になったら、下書きは持たない */
+/** If the result matches what is saved, no draft is kept. */
 function setEffective(storyId: string, list: ElementOverride[]) {
   writeDraft(storyId, sameOverrides(list, savedOf(storyId)) ? null : list);
 }
@@ -162,12 +180,12 @@ export function removeOverride(storyId: string, selector: string) {
   );
 }
 
-/** 未保存の編集を破棄する。元に戻せるよう、履歴に積む */
+/** Discards unsaved edits. This is pushed onto the history so it can be undone. */
 export function discardDraft(storyId: string) {
   if (state.drafts[storyId]) commitList(storyId, savedOf(storyId));
 }
 
-/** 編集内容を別の Story に移したときなど、この Story の履歴が意味を失ったとき */
+/** For when this story's history becomes meaningless, e.g. after its edits were moved to another story. */
 export function resetHistory(storyId: string) {
   histories.delete(storyId);
   publishHistory(storyId);
@@ -205,8 +223,49 @@ function runCommand(command: EditCommand) {
   if (!storyId) return;
   if (command === 'undo') undo(storyId);
   else if (command === 'redo') redo(storyId);
+  else if (command === 'copy') copyComponent();
+  else if (command === 'paste') void pasteClip();
   else if (state.selection?.storyId === storyId) {
     editElement(storyId, selectionTarget(state.selection), { hidden: true });
+  }
+}
+
+/** Copy the component that renders the selected element */
+export function copyComponent(info: ElementInfo | undefined = state.selection) {
+  const clip = info?.component;
+  if (!clip) return;
+  sessionStorage.setItem(CLIP_KEY, JSON.stringify(clip));
+  setState({ clip, paste: { running: false } });
+}
+
+export function clearClip() {
+  sessionStorage.removeItem(CLIP_KEY);
+  setState({ clip: undefined, paste: { running: false } });
+}
+
+/** Add the copied component to the end of what the current story renders. Writes the story file */
+export async function pasteClip() {
+  const entry = api?.getCurrentStoryData();
+  const { clip, paste } = state;
+  if (!clip || paste.running || entry?.type !== 'story') return;
+  setState({ paste: { running: true } });
+  try {
+    const result = await request<PasteResult>(EVENTS.PASTE_REQUEST, {
+      storyId: entry.id,
+      importPath: entry.importPath,
+      clip,
+    });
+    const skipped = result.omitted.length > 0 ? ` (without ${result.omitted.join(', ')})` : '';
+    setState({
+      paste: {
+        running: false,
+        status: { text: `Pasted <${result.name}> into ${result.exportName}${skipped}` },
+      },
+    });
+  } catch (error) {
+    setState({
+      paste: { running: false, status: { text: (error as Error).message, tone: 'error' } },
+    });
   }
 }
 
@@ -219,7 +278,7 @@ export const setEditMode = (enabled: boolean) =>
 
 export function connect(channel: Channel, storybookApi: StorybookApi) {
   api = storybookApi;
-  // 編集モード中に manager 側へフォーカスがあるときのキー操作。入力欄の中では、その入力欄の操作を優先する
+  // Key handling while the manager has focus in edit mode. Inside an input, the input's own keys take priority.
   window.addEventListener(
     'keydown',
     (event) => {
@@ -239,6 +298,15 @@ export function connect(channel: Channel, storybookApi: StorybookApi) {
         );
       } else if (mod && key === 'z') act(() => runCommand(event.shiftKey ? 'redo' : 'undo'));
       else if (mod && key === 'y') act(() => runCommand('redo'));
+      // A text selection in the panel or the sidebar keeps the browser's own copy
+      else if (
+        mod &&
+        key === 'c' &&
+        state.selection?.component &&
+        !window.getSelection()?.toString()
+      ) {
+        act(() => runCommand('copy'));
+      } else if (mod && key === 'v' && state.clip) act(() => runCommand('paste'));
       else if ((event.key === 'Delete' || event.key === 'Backspace') && state.selection) {
         act(() => runCommand('delete'));
       }
@@ -248,7 +316,7 @@ export function connect(channel: Channel, storybookApi: StorybookApi) {
   channel.on(EVENTS.EDIT_MODE_CHANGED, ({ enabled }: { enabled: boolean }) =>
     setState({ editMode: enabled }),
   );
-  // preview がリロードされたら、編集モードも選択も初期状態に戻っている
+  // A reloaded preview is back to its initial state: edit mode off, nothing selected
   channel.on(PREVIEW_INITIALIZED, () => setState({ editMode: false, selection: undefined }));
   channel.on(EVENTS.COMMIT_EDIT, ({ storyId, target, patch, coalesce }: CommitEdit) =>
     editElement(storyId, target, patch, coalesce),
@@ -289,7 +357,7 @@ export function connect(channel: Channel, storybookApi: StorybookApi) {
   });
 }
 
-/** dev server に処理を依頼して応答を待つ */
+/** Asks the dev server to do something and waits for the response. */
 export function request<T>(event: string, payload: object = {}, timeoutMs = 20_000): Promise<T> {
   const channel = addons.getChannel();
   const requestId = createId();
@@ -306,7 +374,7 @@ export function request<T>(event: string, payload: object = {}, timeoutMs = 20_0
     };
     const timer = setTimeout(() => {
       cleanup();
-      reject(new Error('dev server から応答がありません'));
+      reject(new Error('No response from the dev server'));
     }, timeoutMs);
     channel.on(EVENTS.RESPONSE, onResponse);
     channel.emit(event, { ...payload, requestId });

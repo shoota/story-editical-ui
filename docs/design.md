@@ -1,50 +1,51 @@
-# Story Editor アドオン 検討・設計
+# Story Editor Addon: Investigation and Design
 
-対象は Storybook 11.0.1（2026-12-01 リリース）と React + Vite。
+Targets Storybook 11.0.1 (released 2026-12-01) with React + Vite.
 
-## 1. 結論
+## 1. Conclusion
 
-MVP の機能はすべて Storybook のアドオン機構で実装でき、PoC で動作を確認した。
-続けて、優先度の高い追加機能として文言の編集とスタイルの変更を実装した（§3.7）。
+All MVP features can be implemented with Storybook's addon mechanism, and the PoC confirmed that they work.
+Next, as high-priority additions, we implemented text editing and style changes (§3.7).
 
-| 機能 | 方式 | 主な制約 |
+| Feature | Approach | Main limitations |
 | --- | --- | --- |
-| Story を複製して追加 | dev server で Story ファイルを AST 編集し、末尾に export を追加 | CSF2 形式と `function` 宣言の Story は対象外 |
-| canvas 上での直接編集 | 編集モードで要素を選び、つまみのドラッグで大きさを変え、ダブルクリックで文言をその場で編集する（§3.8） | 並べ替えと margin / padding のドラッグは未実装 |
-| レイヤー | preview の DOM を深さ付きの一覧にして、選択・ホバー・非表示の要素の復元に使う | 上限 300 要素。portal は含めない |
-| 元に戻す・やり直す | manager が操作ごとに履歴を持つ（ボタン、Cmd/Ctrl+Z、Delete キー） | 履歴はリロードで消える |
-| 要素の削除 | Story 単位の非破壊な上書き（`display: none`） | ソースの JSX は消えない |
-| 要素の余白変更 | 同上（margin / padding / gap） | 同上 |
-| 文言の編集 | 同上（テキストノードの値だけを書き換える） | 子要素を持たない要素のみ。`input` の value / placeholder や `alt` は対象外 |
-| スタイルの変更 | 同上（レイアウト、サイズ、文字、背景・枠、効果の専用入力欄と、任意の CSS の追加） | 余白と同じく、ソースは変わらない。`--*` とベンダー接頭辞は不可 |
-| AI agent への指示 | 選択要素の JSX 位置などを添えて、dev server がヘッドレス CLI を起動 | 実 agent での編集結果は未検証 |
-| Story の左右比較 | manager 上のオーバーレイに preview iframe を 2 つ表示 | Controls で変えた args は引き継がない |
+| Duplicate a story and add it | The dev server edits the story file's AST and appends an export at the end | CSF2-format stories and stories declared with `function` are not supported |
+| Direct editing on the canvas | In edit mode, select an element, drag the handles to resize it, and double-click to edit its text in place (§3.8) | Reordering and dragging margin / padding are not implemented |
+| Copy a component to another story | Find the React component from the fiber tree, and paste it as JSX at the end of the other story's `render` with an import (§3.9) | Dev server only. Props that are not plain data (functions, elements) are not copied. GUI edits are not carried over. No undo |
+| Layers | Turn the preview's DOM into a depth-annotated list, used for selecting, hovering, and restoring hidden elements | Up to 300 elements. Portals are not included |
+| Undo / redo | The manager keeps a history per operation (buttons, Cmd/Ctrl+Z, Delete key) | History is lost on reload |
+| Delete an element | A non-destructive per-story override (`display: none`) | The JSX in the source is not removed |
+| Change an element's spacing | Same (margin / padding / gap) | Same |
+| Edit text | Same (rewrite only the value of the text node) | Only elements without child elements. `input` value / placeholder and `alt` are not supported |
+| Change styles | Same (dedicated inputs for layout, size, text, background & border, and effects, plus arbitrary CSS) | As with spacing, the source does not change. `--*` and vendor prefixes are not allowed |
+| Instructions for the AI agent | The dev server starts a headless CLI, attaching the selected element's JSX location and more | Edits by a real agent are not verified |
+| Side-by-side story comparison | Show two preview iframes in an overlay on the manager | Args changed in Controls are not carried over |
 
-## 2. 構成
+## 2. Architecture
 
 ```
-manager（パネル / 比較ビュー） ── postMessage ──▶ preview（要素ピッカー / 上書きの適用）
-        │                                              ▲
-        │ WebSocket（server channel）                   │ HMR
-        ▼                                              │
-dev server preset（Story ファイル編集 / agent 起動） ──▶ ソースファイル
+manager (panel / comparison view) ──── postMessage ────▶ preview (element picker / applying overrides)
+        │                                                ▲
+        │ WebSocket (server channel)                     │ HMR
+        ▼                                                │
+dev server preset (story file edits / agent launch) ───▶ source files
 ```
 
-| 層 | Storybook の拡張点 | ファイル |
+| Layer | Storybook extension point | Files |
 | --- | --- | --- |
-| manager | `addons.register`（panel / tool） | `packages/addon/src/manager*` |
-| preview | `beforeEach` アノテーション | `packages/addon/src/preview*` |
+| manager | `addons.register` (panel / tool) | `packages/addon/src/manager*` |
+| preview | `beforeEach` annotation | `packages/addon/src/preview*` |
 | server | `experimental_serverChannel`, `viteFinal` | `packages/addon/src/preset.ts`, `node/` |
 
-`experimental_` の付く API に依存しているため、Storybook の更新で壊れる可能性がある。
+Because it depends on `experimental_` APIs, it may break when Storybook is updated.
 
-## 3. 設計判断
+## 3. Design decisions
 
-### 3.1 削除と余白は「Story 単位の上書き」にする
+### 3.1 Deletion and spacing use "per-story overrides"
 
-画面に見える要素の多くは、Story ではなくコンポーネントの JSX に書かれている。
-JSX を直接書き換えると同じコンポーネントを使うすべての Story が変わり、
-「複製 → 編集 → 元と比較」で差が出なくなる。そのため編集内容は Story に持たせる。
+Most elements visible on screen are written in the component's JSX, not in the story.
+Editing the JSX directly would change every story that uses the same component,
+so "duplicate → edit → compare with the original" would show no difference. Edits are therefore stored in the story.
 
 ```ts
 export const DefaultCopy: Story = {
@@ -65,232 +66,275 @@ export const DefaultCopy: Story = {
 };
 ```
 
-- 利点: 元の Story に影響しない。`.map()` で生成した要素やライブラリ内の DOM も編集できる。差分としてレビューでき、static build でも再現する。
-- 代償: 実装コードは変わらない。ソースへの反映は「編集内容をソースに反映」で agent に依頼する。
-- 見送った案: AST で JSX を直接書き換える（上記の理由と、式で組み立てた style などを安全に扱えないため）。
+- Pros: does not affect the original story. Elements generated by `.map()` and DOM inside libraries can be edited too. The diff can be reviewed, and it is reproduced in a static build.
+- Cost: the implementation code does not change. To apply edits to the source, ask the agent with "Apply edits to source".
+- Rejected alternative: rewriting the JSX directly through the AST (for the reasons above, and because values such as styles built from expressions cannot be handled safely).
 
-### 3.2 要素の特定
+### 3.2 Identifying elements
 
-- 適用には、Story のルートからの `nth-of-type` セレクタを使う。CSS として注入するので、React の再描画で消えない。
-- 適用前にタグ名と JSX のファイルを照合し、合わなければ適用せずパネルに警告する。
-- 同じファイル内で同じタグの兄弟要素が増減すると、別の要素を指す可能性は残る。
+- Overrides are applied with `nth-of-type` selectors starting from the story's root. Because they are injected as CSS, React re-renders do not remove them.
+- Before applying, the tag name is checked against the JSX file; if they do not match, the override is not applied and the panel shows a warning.
+- If sibling elements with the same tag in the same file are added or removed, an override may still point at a different element.
 
-### 3.3 JSX の位置
+### 3.3 JSX location
 
-dev server の Vite plugin が、DOM 要素の JSX に `data-se-loc="file:line:column"` を付ける。
-React の内部構造には依存しない。パネルからエディタで開く操作と、agent へのプロンプトに使う。
-static build には付かない。
+The dev server's Vite plugin adds `data-se-loc="file:line:column"` to the JSX of DOM elements.
+It does not depend on React internals. It is used for opening a location in the editor from the panel and for the prompt to the agent.
+It is not added in static builds.
 
-### 3.4 Story の複製
+### 3.4 Duplicating stories
 
-組み込みの「Create new story」（`SAVE_STORY_REQUEST`）は、複製時に `args` を空にしてから
-渡された値だけを書くため、忠実な複製には使えない。同じ `storybook/internal/csf-tools` を使い、
-定義をそのまま複製する。`name` は引き継がず、spread で継承した `parameters` は保つ。
+The built-in "Create new story" (`SAVE_STORY_REQUEST`) empties `args` when duplicating and then
+writes only the values it is given, so it cannot be used for a faithful duplicate. Instead, we use the same `storybook/internal/csf-tools`
+to duplicate the definition as is. `name` is not carried over, and `parameters` inherited through spread are kept.
 
-### 3.5 下書き
+### 3.5 Drafts
 
-未保存の編集は `sessionStorage` に置く。本体の preview と比較ペインが `storage` イベントで追従し、
-リロードしても残る。保存内容が `parameters` に届いた時点で下書きを消す。
+Unsaved edits are kept in `sessionStorage`. The main preview and the comparison panes follow them through the `storage` event,
+and they survive a reload. The draft is cleared once the saved content reaches `parameters`.
 
-### 3.6 比較ビュー
+### 3.6 Comparison view
 
-`iframe.html?id=…` を 2 つ並べる。`data-is-storybook` を付けないことで、manager が本体の preview と
-混同しないようにする。その代わり、開くとコンソールに
-「not a registered preview iframe」の警告が出る。
+Two `iframe.html?id=…` are placed side by side. Omitting `data-is-storybook` keeps the manager from confusing them with the main preview.
+As a trade-off, opening it prints a
+"not a registered preview iframe" warning to the console.
 
-### 3.7 文言の編集とスタイルの変更
+### 3.7 Text editing and style changes
 
-どちらも §3.1 と同じ Story 単位の上書きで、`ElementOverride` に `text` / `textFrom` と `style` のキーを足した。
+Both are per-story overrides like §3.1; the keys `text` / `textFrom` and `style` were added to `ElementOverride`.
 
 ```ts
 {
   selector: '> article:nth-of-type(1) > header:nth-of-type(1) > div:nth-of-type(2) > h2:nth-of-type(1)',
   tag: 'h2',
-  text: '新メンバー',
-  textFrom: '山田 花子',
+  text: 'New member',
+  textFrom: 'Jane Cooper',
   style: { color: '#c92a2a', fontSize: '28px', fontWeight: '700' },
 }
 ```
 
-**スタイル**
+**Style**
 
-- `style` は camelCase のプロパティ名から値への辞書。`shared/protocol.ts` の表（`STYLE_PROPERTY_DEFS`）にあるプロパティは専用の入力欄・候補・単位の補完（数値だけなら px）を受ける。表にないプロパティも「CSS を追加」で書ける。表の既存のキーは変えない。
-- 表の種別で値の扱いを分ける。`length` は単位のない数値を px とみなし、`opacity`・`font-weight`・`line-height` の数値はそのまま使う（すべて px にすると無効な値になり、黙って捨てられる）。
-- **名前と値の検査は `shared/overrides.ts` の `styleEntries` 1 か所で行い、manager・preview・dev server・プロンプトが同じ基準を使う。**
-  - 名前: camelCase の英字だけ（`/^[a-z][a-zA-Z]*$/`）。`--*`（カスタムプロパティ）と `-webkit-` などのベンダー接頭辞は受け付けない。
-  - 値: 200 文字以下。`; { } < > \ @` とコメント（`/* */`）を含まない。値の中で呼べる関数は許可リスト（色、`calc` などの数式、グラデーション、transform、filter、`var`）だけで、`url()`・`image-set()`・`expression()` など外部を読み込むものは呼べない。拒否リストでなく許可リストにしたのは、`url/**/(` やエスケープのような抜け道を残さないため。
-  - 上に加えて、manager は `CSS.supports` で通る値だけを下書きに入れる（入力途中の `#c9` などは保存しない）。preview も適用前に同じ確認をする。
-- 閉じた一覧だった以前の方式（保存できるのは表のプロパティだけ）から、開いた方式（名前と値の形式で絞る）に変えた。表にないプロパティの値は、単位の補完を受けない。
+- `style` is a dictionary from camelCase property names to values. Properties in the table in `shared/protocol.ts` (`STYLE_PROPERTY_DEFS`) get dedicated inputs, suggestions, and unit completion (a bare number becomes px). Properties not in the table can also be written with "Add CSS". Existing keys in the table are not changed.
+- The table's kind decides how a value is handled. For `length`, a unitless number is treated as px; numbers for `opacity`, `font-weight`, and `line-height` are used as is (making them all px would produce an invalid value, which is silently dropped).
+- **Names and values are validated in one place, `styleEntries` in `shared/overrides.ts`, and the manager, preview, dev server, and prompt all use the same criteria.**
+  - Name: camelCase letters only (`/^[a-z][a-zA-Z]*$/`). `--*` (custom properties) and vendor prefixes such as `-webkit-` are not accepted.
+  - Value: at most 200 characters. It must not contain `; { } < > \ @` or comments (`/* */`). Functions that can be called inside a value are limited to an allowlist (colors, math such as `calc`, gradients, transform, filter, `var`); functions that load external resources, such as `url()`, `image-set()`, and `expression()`, cannot be called. We chose an allowlist over a denylist so that no loopholes such as `url/**/(` or escapes remain.
+  - In addition, the manager puts only values that pass `CSS.supports` into the draft (in-progress input such as `#c9` is not saved). The preview performs the same check before applying.
+- We moved from the earlier closed-list approach (only properties in the table could be saved) to an open approach (restrict by the format of names and values). Values of properties not in the table get no unit completion.
 
-**文言**
+**Text**
 
-- `Text.data` だけを書き換える。React が持っているノードを置き換えないので、再描画や unmount を壊さない。元の文字列は覚えておき、上書きを取り消すと戻す。
-- 編集できるのは、子要素を持たず文字列だけを持つ要素。文字列が複数のノードに分かれている場合（`Hi, {name}!`）は、先頭のノードに全文を入れ、残りを空にする。
-- **元の文言との照合:** 上書きは、要素の元の文言が `textFrom` と一致するときだけ適用する。セレクタが別の要素を指すようになった場合や、args の変更で元の文言が変わった場合に、別の文章を上書きしないため。適用しないときはパネルに警告を出す（スタイルの上書きは引き続き適用する）。
-- パネルが扱う「元の文言」は、上書き中でも上書き前の文言。agent へのプロンプトには「元の文言 → 新しい文言」を書く。描画された HTML と要素名の抜粋は編集後の文言を含むため、そのことも添える。
-- **args との関係:** 画面の文言の多くは args から来る。上書きは args を書き換えない。React が同じ Text ノードの値を変えると、元の文言が変わったとみなして上書きを外し、警告を出す（`nodeValue` の直接の書き換えで確認した。実際の Controls での確認は未実施）。「上書きではなく args に書き込む」方式は、次に決めること（§8）。
-- play 関数がテキストで要素を探す Story では、編集後の文言が見える。
+- Only `Text.data` is rewritten. The nodes React holds are not replaced, so re-rendering and unmounting are not broken. The original string is remembered and restored when the override is reverted.
+- Editable elements are those that have no child elements and hold only a string. If the string is split across multiple nodes (`Hi, {name}!`), the full text goes into the first node and the rest are emptied.
+- **Matching against the original text:** an override is applied only when the element's original text matches `textFrom`. This prevents overwriting a different text when the selector comes to point at a different element or when an args change alters the original text. When it is not applied, the panel shows a warning (style overrides are still applied).
+- The "original text" the panel works with is the text before the override, even while the override is active. The prompt to the agent states "original text → new text". Because the rendered HTML and the element-name excerpt contain the edited text, the prompt says so as well.
+- **Relation to args:** most on-screen text comes from args. Overrides do not rewrite args. When React changes the value of the same Text node, the original text is considered changed, so the override is dropped and a warning is shown (verified by rewriting `nodeValue` directly; not yet verified with actual Controls). The approach of "writing to args instead of overriding" is the next thing to decide (§8).
+- In a story whose play function looks up elements by text, the edited text is what is visible.
 
-### 3.8 canvas 上での直接編集（編集モード）
+### 3.8 Direct editing on the canvas (edit mode)
 
-2026-12-12 に、方針を「Figma や Chrome DevTools のように、画面上で直接操作して HTML の見た目を編集し、保存する」に定めた。コンポーネントの実装（args や Props）に関わる部分は別の機能として切り出す（§8）。AI agent 連携は拡張しない。
+On 2026-12-12, the direction was set to: "edit the look of the HTML by operating directly on screen and save it, like Figma or Chrome DevTools". The parts that concern the component's implementation (args and Props) are split out as a separate feature (§8). AI agent integration is not extended.
 
-**編集モード**
+**Edit mode**
 
-- ツールバーの「✎ 編集」（パネルのボタンも同じ）で入る。常時オンで、Esc で選択解除 → もう一度 Esc で終了する。オフにすると Story のボタンがまた押せる。
-- オン中は preview が window の capture 段階で `pointerdown` / `mousedown` / `mouseup` / `click` / `contextmenu` を止め、`pointerup` で選択する（disabled な要素は `click` が出ないため）。編集用の UI（`data-se-ui`）への操作は止めない。
-- 別の Story に切り替えたとき、docs 表示になったときはオフに戻る。同じ Story の再描画（保存に伴う HMR を含む）ではオフに戻らない。比較ペインには manager の channel が届かないので、編集モードにならない。
-- preview だけがリロードされたとき、manager は `previewInitialized` で編集モードと選択を初期状態に戻す。preview は、状態が変わらない切り替えの要求にも現在の状態を返し、表示のずれを直せるようにする。
-- つまみは編集モード中だけ出る。ポインターが preview の外に出たら、ホバーの枠は消える。
+- Enter it with "✎ Edit" in the toolbar (the panel's "Edit mode" toggle does the same). It stays on until turned off; Esc deselects, and a second Esc exits. Turning it off makes the story's buttons clickable again.
+- While it is on, the preview stops `pointerdown` / `mousedown` / `mouseup` / `click` / `contextmenu` in the window's capture phase and selects on `pointerup` (because disabled elements do not fire `click`). Interactions with the editing UI (`data-se-ui`) are not stopped.
+- It returns to off when you switch to another story or when the docs view is shown. Re-rendering the same story (including HMR caused by saving) does not turn it off. The comparison panes do not receive the manager's channel, so they never enter edit mode.
+- When only the preview is reloaded, the manager resets edit mode and the selection to their initial state on `previewInitialized`. The preview also replies with its current state to a toggle request that would not change the state, so that display drift can be corrected.
+- The handles appear only in edit mode. When the pointer leaves the preview, the hover outline disappears.
 
-**preview が守ること**
+**What the preview guarantees**
 
-- Story の要素に、属性・インライン style・子要素を書かない。ホバー・選択・つまみ・ラベルは `<html>` の直下（body の外）に置く。
-- ドラッグ中の見た目は、2 つ目の `<style>`（`live`）の一時的なルールで出し、確定したら manager に 1 回だけ通知する。`live` は確定した編集が下書きとして届いたとき（`storage` イベント）に外す。届かなかった場合は 1.5 秒で外す。
-- 文言のその場編集は、要素の上に重ねた `<textarea>` で行う。React が持つ要素に `contenteditable` は付けない。編集中は要素自身の文字を `live` で透明にして、入力欄が同じ書式で重なる。Enter か別の要素のクリックで確定、Esc で取り消し。空白だけの文言は上書きとして扱わない（取り消しと同じ）。
-- インライン要素（`display: inline`）は width / height が効かないので、リサイズのときに `display: inline-block` を一緒に書く。
-- 操作中（ドラッグ、文言の編集中）は、選択情報とレイヤーツリーの送信を止める。
+- It never writes attributes, inline styles, or child elements on the story's elements. The hover outline, selection, handles, and labels are placed directly under `<html>` (outside body).
+- The appearance during a drag comes from temporary rules in a second `<style>` (`live`); once the drag is committed, the manager is notified just once. `live` is removed when the committed edit arrives as a draft (the `storage` event). If it does not arrive, it is removed after 1.5 seconds.
+- In-place text editing uses a `<textarea>` overlaid on the element. `contenteditable` is never set on elements React holds. During editing, the element's own text is made transparent through `live`, so the input overlays it with the same formatting. Enter or a click on another element commits; Esc cancels. Whitespace-only text is not treated as an override (same as canceling).
+- Inline elements (`display: inline`) ignore width / height, so resizing also writes `display: inline-block`.
+- During an operation (dragging, editing text), sending the selection info and the layer tree is paused.
 
-**manager が書き手を 1 つにする**
+**The manager is the single writer**
 
-- 下書きを書くのは manager だけ。パネルの入力も canvas 上の操作も、`store.ts` の `editElement` を通る（preview は `COMMIT_EDIT` で「要素・変更内容」を送るだけ）。
-- 履歴は Story ごとに「操作前の編集内容」のスタックで持つ。1 回のドラッグ・1 回の文言の確定が 1 ステップ。同じ項目の入力が 1 秒以内に続く間は 1 ステップにまとめる。変更がない操作は積まない。保存済みと同じ内容に戻ったら下書きを持たない。
-- 保存したあとに元に戻すと、保存前の状態が未保存の下書きとして現れ、もう一度保存すると保存した変更が取り消される。リロードで履歴は消える。
-- 「未保存分を破棄」も履歴に積むので、元に戻せる。未保存の編集を複製先に移したときは、元の Story の履歴を消す（意味を失うため）。
-- キー操作: Cmd/Ctrl+Z（元に戻す）、Cmd/Ctrl+Shift+Z か Ctrl+Y（やり直す）、Delete / Backspace（選択中の要素を削除）。フォーカスが preview にあるときも manager にあるときも効く。manager では入力欄の中を除く（入力欄の元に戻すを優先する）。
+- Only the manager writes the draft. Both panel inputs and canvas operations go through `editElement` in `store.ts` (the preview only sends "element, change" through `COMMIT_EDIT`).
+- History is kept per story as a stack of "edits before the operation". One drag or one text commit is one step. While input to the same field continues within 1 second, it is merged into one step. Operations that change nothing are not pushed. If the content returns to what is saved, no draft is kept.
+- If you undo after saving, the pre-save state appears as an unsaved draft, and saving again reverts the change that was saved. History is lost on reload.
+- "Discard unsaved" is also pushed onto the history, so it can be undone. When unsaved edits are moved to the copy, the original story's history is cleared (it would lose its meaning).
+- Keys: Cmd/Ctrl+Z (undo), Cmd/Ctrl+Shift+Z or Ctrl+Y (redo), Delete / Backspace (delete the selected element). They work whether the focus is in the preview or in the manager. In the manager, they are ignored inside input fields (the input's own undo takes priority).
 
-**レイヤー**
+**Layers**
 
-- preview が story の DOM を深さ付きの一覧にして manager に送る（変化があったときだけ。上限 300 要素）。行のクリックで選択、ホバーで canvas に枠が出る。`display: none` の要素は薄く表示し、選択して「削除を取り消す」で戻せる。
+- The preview turns the story's DOM into a depth-annotated list and sends it to the manager (only when it changes; up to 300 elements). Clicking a row selects it, and hovering draws an outline on the canvas. Elements with `display: none` are shown dimmed, and selecting one and using "Undo delete" restores it.
 
-**インスペクタ**
+**Inspector**
 
-- レイアウト（display、flex の向き・折り返し・揃え、gap、position）、サイズ（幅・高さと最小・最大）、margin、padding、文字、背景・枠、効果（不透明度、影、overflow）の入力欄と、「CSS を追加」。flex の項目は flex / grid のコンテナにだけ出す。長さと数値の入力は ↑↓キーで増減できる（Shift で 10 倍、Alt で 1/10）。
+- Inputs for layout (display, flex direction / wrap / alignment, gap, position), size (width, height, and min / max), margin, padding, text, background & border, and effects (opacity, shadow, overflow), plus "Add CSS". The flex fields are shown only for flex / grid containers. Length and number inputs can be incremented with the ↑↓ keys (10x with Shift, 1/10 with Alt).
+
+### 3.9 Copying a component to another story
+
+Select an element on the canvas, copy the React component that renders it, open another story, and paste it there.
+This is the one editing feature that changes source code (the story file), so it works differently from the per-story overrides: what is written is JSX, not CSS.
+
+**Copy**
+
+- The preview finds the component from React's fiber tree (`preview/component.ts`): the nearest component above the selected element, so selecting a `<button>` inside `Button` copies `Button`, and selecting a heading inside `ProfileCard` copies `ProfileCard`. React's internals are not a public API, so any surprise ends in "no component", never in an exception.
+- "Nearest" follows the React tree, not who wrote the element. A heading that `ProfileCard` passes to a `Card` as `children` gives `Card` (its `children` are listed as not copied); use "Select parent" to reach `ProfileCard`.
+- The source file comes from the `data-se-loc` stamp on the first DOM element the component renders. The search stops, and nothing is copyable, at the first component that cannot be pasted elsewhere: one without a usable name (`memo(() => …)` or `forwardRef(() => …)` with no `displayName` and no named function), one that is not written in the project (libraries, Storybook's own wrappers), and a story's own render function. Moving on to a component further up would copy something the user did not point at.
+- `ElementInfo.component` carries `{ name, file, props, omitted }`. Props are kept only when they are plain data (strings, numbers, booleans, null, arrays and plain objects, at most 8 levels and 10,000 characters of JSON). Functions, React elements, DOM nodes, class instances and the like are not copied; their names are in `omitted` and shown in the panel.
+- The manager holds the clip (`story-editor:clip` in `sessionStorage`), so it survives switching stories and reloading the manager. Keys: Cmd/Ctrl+C in edit mode with an element selected.
+
+**Paste**
+
+- `PASTE_REQUEST` goes to the dev server, which (`node/paste.ts`):
+  1. validates the clip again (`parseClip`): a PascalCase identifier, a relative source path with no `..`, and JSON-only props;
+  2. resolves the file inside the project (not `node_modules`, a source extension) and checks, by parsing it, that it exports that name (named or default);
+  3. adds the import to the story file (an existing import of the same module is reused; if the name is taken by something else, the new import is aliased, e.g. `Button2`);
+  4. gives the story a `render` that returns what it rendered before, followed by the pasted component, and writes the file. A second paste appends to the same fragment.
+- "What it rendered before" is the story's own `render`; if it has none, the meta's `render` is copied into the story (so other stories are not changed); if neither exists, `<meta.component {...args} />`.
+- The JSX is generated from the props: strings become attributes or text, and anything that JSX would read as syntax (`"`, `&`, `{`, `<`, newlines) becomes a JSON expression such as `{"a & b"}`.
+- Existing overrides keep working, because the pasted component is added after the story's own output and `nth-of-type` selectors count from the start (checked in the browser: a width override set before pasting is still applied afterwards).
+- A story that inherits from another one, `{ ...Default, args: {…} }`, is resolved through the spread. When the spread cannot be followed (a call, an import that cannot be read), the paste is refused with a message.
+- Keys: Cmd/Ctrl+V in edit mode. The panel has "Component clipboard" with the JSX that will be pasted. Cmd/Ctrl+C copies the component only when one is selected and no text is selected in the page; otherwise the browser's own copy is left alone.
+
+**Not done**
+
+- GUI edits (overrides) on the elements of the source story are not carried over; the pasted component starts from its props.
+- Only the end of the story's output is a target. Pasting into a particular element would change the component's own JSX and so every story that uses it.
+- There is no undo in the editor: it is a file write, so use version control.
+- The story file must be `.tsx` / `.jsx`, and `render` must be a single expression or a single `return`; anything else is refused with a message and the file is left as it was.
 
 ## 4. AI agent
 
-- 既定のコマンドは `claude --print`。使えるツールは `Read,Edit,Write,Glob,Grep` に限り、MCP は読み込まない。
-- プロンプトは stdin で渡し、Story、選択要素の JSX 位置と HTML、GUI で行った編集、指示、ルールを含める。
-- 同時実行は 1 件。中止でき、10 分でタイムアウトする。
-- `options.agent.command` で別の CLI に差し替えられる（stdin でプロンプトを受け取るもの）。
+- The default command is `claude --print`. The available tools are limited to `Read,Edit,Write,Glob,Grep`, and MCP is not loaded.
+- The prompt is passed on stdin and includes the story, the selected element's JSX location and HTML, the edits made in the GUI, the instruction, and rules.
+- Only one run at a time. It can be stopped and times out after 10 minutes.
+- `options.agent.command` can swap in another CLI (one that takes the prompt on stdin).
 
-## 5. セキュリティ
+## 5. Security
 
-- ファイル操作と agent は `storybook dev` でのみ動く。
-- WebSocket は Storybook 本体の token と origin の検証を通る（別 origin は 403、token なしは 401 を確認）。
-- agent はアドオンの既定では無効で、`.storybook/main.ts` で有効にした場合だけ動く。`examples/react-vite` も既定は無効で、環境変数 `STORY_EDITOR_AGENT=claude` を付けたときだけ有効になる。
-- Story ファイル操作は、symlink を解決したうえでプロジェクト内の `*.stories.*` に限る。
+- File operations and the agent run only under `storybook dev`.
+- The WebSocket goes through Storybook's own token and origin validation (a different origin got 403 and a missing token got 401).
+- The agent is disabled by default in the addon and runs only when enabled in `.storybook/main.ts`. `examples/react-vite` is also disabled by default and is enabled only when the environment variable `STORY_EDITOR_AGENT=claude` is set.
+- Story file operations are limited to `*.stories.*` inside the project, after resolving symlinks.
 
-残るリスク:
+Remaining risks:
 
-- dev server の画面を開ける人は agent を実行できる。`--host 127.0.0.1` で起動すること。
-- preview で動くコードも同じ channel にイベントを送れる。信頼できないコードを表示する Storybook では agent を無効にする。
-- agent の実行には、利用者の Claude Code の設定（hooks や許可ルール）が適用される。
+- Anyone who can open the dev server's page can run the agent. Start it with `--host 127.0.0.1`.
+- Code running in the preview can also send events to the same channel. Disable the agent in a Storybook that displays untrusted code.
+- Running the agent applies the user's Claude Code settings (hooks and permission rules).
 
-## 6. 検証結果
+## 6. Verification results
 
-環境: macOS、Node.js 26.14.0、npm 11.21.3、Storybook 11.0.1、Vite 8.4.1、React 19.3.1。
+Environment: macOS, Node.js 26.14.0, npm 11.21.3, Storybook 11.0.1, Vite 8.4.1, React 19.3.1.
 
-| 確認内容 | 方法 | 結果 |
+| What was checked | Method | Result |
 | --- | --- | --- |
-| 型チェック、単体テスト 45 件 | `npm run typecheck`, `npm test` | 成功 |
-| 複製（args 保持、未使用名の提案、使用済み名の拒否） | ブラウザ操作 | 成功 |
-| 削除、余白変更、保存、リロード後の再現、元の Story が不変 | ブラウザ操作 | 成功 |
-| 下書き付きの複製、上書きの取り消しと保存、下書きの破棄 | ブラウザ操作 | 成功 |
-| 左右比較、下書きの反映、スクロール同期 | ブラウザ操作 | 成功 |
-| 選択中のクリック抑止、Esc で中止、構造不一致の警告 | ブラウザ操作 | 成功 |
-| agent の実行、ログ表示、中止、下書きの復元、プロンプトのコピー | ブラウザ操作（agent はスタブ） | 成功 |
-| 保存済みの上書きが static build でも適用される（文言・スタイルの追加前） | `storybook build` | 成功 |
-| 文言の編集、スタイルの変更（色・サイズ・太さ・不透明度）、色の選択、取り消し | ブラウザ操作 | 成功 |
-| 入力途中の値が下書きに入らない、文言だけ・不透明度だけの編集でも保存後に「未保存」が消える | ブラウザ操作 | 成功 |
-| リロード後の再現、Story の切り替え（エラーなし）、元の Story が不変、左右比較 | ブラウザ操作 | 成功 |
-| 元の文言が変わったときの停止と復帰、複数の文字列に分かれた要素、子要素を持つ要素の案内 | ノードの値を直接書き換える、DOM に要素を足す | 成功 |
+| Type check, 69 unit tests | `npm run typecheck`, `npm test` | Pass |
+| Duplication (args kept, unused name suggested, used name rejected) | Browser interaction | Pass |
+| Deletion, spacing changes, saving, reproduction after reload, original story unchanged | Browser interaction | Pass |
+| Duplication with a draft, reverting and saving overrides, discarding the draft | Browser interaction | Pass |
+| Side-by-side comparison, draft reflected, scroll sync | Browser interaction | Pass |
+| Click suppression while selecting, Esc to cancel, structure mismatch warning | Browser interaction | Pass |
+| Running the agent, log display, stop, restoring the draft, copying the prompt | Browser interaction (agent stubbed) | Pass |
+| Saved overrides are applied in a static build too (before text and style were added) | `storybook build` | Pass |
+| Text editing, style changes (color, size, weight, opacity), color picking, reverting | Browser interaction | Pass |
+| In-progress values do not enter the draft; the "● Unsaved" marker disappears after saving even for text-only or opacity-only edits | Browser interaction | Pass |
+| Reproduction after reload, switching stories (no errors), original story unchanged, side-by-side comparison | Browser interaction | Pass |
+| Suspension and recovery when the original text changes, elements whose string is split across several nodes, guidance for elements with children | Rewriting a node's value directly, adding an element to the DOM | Pass |
 
-2026-12-12 の canvas 上の直接編集（§3.8）。ブラウザ操作は `e2e/flows/` のスクリプトで、再実行できる（Playwright MCP の `browser_run_code_unsafe` に `filename` で渡す）。
+Direct editing on the canvas on 2026-12-12 (§3.8). The browser interactions are scripts in `e2e/flows/` and can be re-run (pass them to Playwright MCP's `browser_run_code_unsafe` via `filename`).
 
-| 確認内容 | スクリプト | 結果 |
+| What was checked | Script | Result |
 | --- | --- | --- |
-| 編集モードのオン・オフ、オン中は Story のクリックが止まりオフで戻る、ホバーのラベル、クリックで選択 | `01-edit-resize.js` | 成功 |
-| つまみのドラッグでリサイズ（確定は 1 回、要素の属性・インライン style は書かない、live が外れる） | 同上 | 成功 |
-| 元に戻す・やり直す（ボタン、Cmd/Ctrl+Z、Ctrl+Y。フォーカスが manager でも preview でも）、1 回のドラッグが 1 ステップ | 同上 | 成功 |
-| Delete で削除し Undo で戻る、Esc で選択解除 → 編集モード終了、Story の切り替えで編集モードが切れる | 同上 | 成功 |
-| インライン要素（`display: inline`）のリサイズが inline-block になり、大きさが変わる。選択中の要素にホバー枠が重ならない | `02-inline-resize.js` | 成功 |
-| レイヤーの一覧、ホバーで canvas に枠、クリックで選択 | `03-text-layers-css.js` | 成功 |
-| 文言のその場編集（Enter で確定、Esc で取り消し、別の要素のクリックで確定、Storybook のショートカット文字を入力しても URL が変わらない） | 同上 | 成功 |
-| 削除 → レイヤーで「非表示」と分かる → 選択して元に戻す | 同上 | 成功 |
-| 自由な CSS の追加・削除、`url()` と `--*` の拒否、flex の項目はコンテナにだけ出る | 同上 | 成功 |
-| flex-direction の変更、無効な値の表示、↑↓キーの増減、影（関数を含む値）、`url()` を含む値の拒否 | `05-inspector.js` | 成功 |
-| 複製（canvas 上の未保存の編集を引き継ぐ）、保存、リロード後の再現（履歴は空）、元の Story が不変、左右比較（比較ペインは編集モードにならない） | `04-save-reload-compare.js` | 成功 |
-| 保存してもリロードせず編集を続けられる（HMR 後も編集モードのまま）、保存後の Undo / Redo、「未保存分を破棄」の Undo | `06-save-continue-sync.js` | 成功 |
-| 比較を開いて閉じてもレイヤーが今の Story のまま、preview だけのリロード後に manager の表示が初期化される、編集モードを切るとつまみが消える、ホバー枠がパネルへ出ると消える | 同上 | 成功 |
-| 静的ビルド（`storybook build`）が通る | `npm run build-storybook -w example-react-vite` | 成功 |
+| Edit mode on / off, story clicks are blocked while on and restored when off, hover label, click to select | `01-edit-resize.js` | Pass |
+| Resize by dragging a handle (committed once, no attributes or inline style written on the element, live is removed) | Same | Pass |
+| Undo / redo (buttons, Cmd/Ctrl+Z, Ctrl+Y; with the focus in either the manager or the preview), one drag is one step | Same | Pass |
+| Delete removes and Undo restores, Esc deselects and then exits edit mode, switching stories turns edit mode off | Same | Pass |
+| Resizing an inline element (`display: inline`) switches it to inline-block and changes its size. The hover outline does not overlap the selected element | `02-inline-resize.js` | Pass |
+| Layers list, hover draws an outline on the canvas, click selects | `03-text-layers-css.js` | Pass |
+| In-place text editing (Enter commits, Esc cancels, clicking another element commits, typing Storybook shortcut characters does not change the URL) | Same | Pass |
+| Delete → shown as "(hidden)" in Layers → select it and undo the delete | Same | Pass |
+| Adding and removing arbitrary CSS, rejection of `url()` and `--*`, flex fields appear only for containers | Same | Pass |
+| Changing flex-direction, display of invalid values, ↑↓ key increments, shadow (a value containing functions), rejection of values containing `url()` | `05-inspector.js` | Pass |
+| Duplication (carrying over unsaved edits made on the canvas), saving, reproduction after reload (history is empty), original story unchanged, side-by-side comparison (the comparison panes do not enter edit mode) | `04-save-reload-compare.js` | Pass |
+| Editing continues after saving without a reload (edit mode stays on after HMR), Undo / Redo after saving, Undo of "Discard unsaved" | `06-save-continue-sync.js` | Pass |
+| Layers stay on the current story after opening and closing the comparison, the manager's display is reset after a preview-only reload, the handles disappear when edit mode is turned off, the hover outline disappears when the pointer moves out into the panel | Same | Pass |
+| After switching to an English-only UI and sample, flows 01–06 give the same results as before | Same | Pass |
+| Copy a component: selecting a `<button>` names `Button`, selecting a heading names `ProfileCard`; the clip survives switching stories without a reload | `07-copy-paste-component.js` | Pass |
+| Paste with the button and with Cmd/Ctrl+V: the import and a `render` are written to the story file, the story re-renders, edit mode stays on, and a second paste appends to the same fragment | Same | Pass |
+| Paste a whole `ProfileCard` (array and boolean props) and select an element inside it; the story it was copied from is unchanged; the clipboard can be cleared | Same | Pass |
+| An override set before pasting still applies afterwards; Cmd/Ctrl+C keeps the browser's copy while text is selected and copies the component otherwise | Same | Pass |
+| `memo`, `forwardRef`, class and default-exported components are named correctly; a function prop is listed as not copied; a heading passed as `children` names the wrapper (`Card`); an anonymous `memo` is not copyable (temporary stories, removed afterwards) | Browser interaction | Pass |
+| The static build (`storybook build`) succeeds | `npm run build-storybook -w example-react-vite` | Pass |
 
-未検証:
+Not verified:
 
-- 実際の `claude` による実行。意図せず 1 回だけ実行された結果、`acceptEdits` と `--permission-prompts none` の組み合わせで Edit が通ることは確認した（2026-12-03）。次の 2 点は未確認
-  - 実際の `stream-json` の出力がログに正しく整形されるか（テストは手書きの JSON を使用）
-  - 実行が完了として表示されるか
-- 実際の Controls による args の更新と文言の上書きの組み合わせ（React の更新と同じ操作である `nodeValue` の書き換えで代用した）
-- docs ページでの編集モード（パネルとツールバーは story 表示のときだけ出るため、操作できない構成）。ビルドしたものでの編集（編集は dev server 前提）
-- 実際の Controls による args の更新とレイヤーツリー・文言のその場編集の組み合わせ
-- Safari / Firefox（確認は Chromium のみ）
-- 既存プロジェクトへの導入、monorepo の別パッケージにある Story
-- webpack builder、React 以外の renderer、Storybook 10 以前
-- docs ページ、portal（モーダルなど）内の要素、ダークテーマ
-- JSX 位置のクリックでエディタを開く操作
+- Execution with a real `claude`. Because it was run once unintentionally, we confirmed that Edit goes through with the combination of `acceptEdits` and `--permission-prompts none` (2026-12-03). The next two points are unconfirmed
+  - Whether the real `stream-json` output is formatted correctly in the log (the tests use hand-written JSON)
+  - Whether the run is shown as completed
+- Combining an args update through the real Controls with a text override (substituted by rewriting `nodeValue`, the same operation React performs on an update)
+- Edit mode on docs pages (the panel and toolbar appear only in story view, so it cannot be operated in that setup). Editing in a built Storybook (editing requires the dev server)
+- Combining an args update through the real Controls with the layer tree and in-place text editing
+- Pasting (not copying) a `memo` / `forwardRef` / class / default-exported component, or one whose props include elements, in the browser (the copy side was checked in the browser with temporary stories; the paste side is covered by unit tests only)
+- Pasting into a story whose `render` comes from the meta, from a local helper (`render: Template`) or a `render(args) {}` method, or a story that spreads another one (unit tests only)
+- Safari / Firefox (only Chromium was checked)
+- Adopting it in an existing project, stories in another package of a monorepo
+- The webpack builder, renderers other than React, Storybook 10 and earlier
+- Docs pages, elements inside portals (modals and the like), the dark theme
+- Opening the editor by clicking a JSX location
 
-## 7. 既知の制約
+## 7. Known limitations
 
-- ビルド工程がなく TypeScript ソースを直接公開している。配布には build の追加が必要。
-- 未知の prop を受け付けないレンダラー（react-three-fiber など）を使う場合は `sourceStamp: false` を指定する。
-- 「編集内容をソースに反映」後、保存済みの上書きの削除は agent に任せている。残った場合はパネルから取り消す。
-- 文言は、子要素を持たない要素だけ編集できる。`input` の value / placeholder、`alt`、疑似要素の文字列は対象外。
-- 文言の上限は 2000 文字。長すぎる場合は切り詰めずに拒否する。空にした文言は、上書きの取り消しとして扱う。
-- リサイズのつまみは右・下・右下の 3 つ。左・上の辺は、通常のフローでは見た目が動かないため付けていない。
-- リサイズは `width` / `height` を px で書く（`%` や `auto` には戻らない）。取り消すときは、入力欄を空にするか元に戻す。
-- 要素の並べ替え、margin / padding のドラッグ、複数選択、位置の移動（`position` を使ったドラッグ配置）は未実装。
-- レイヤーは story の root 配下だけ（portal は含めない）。上限は 300 要素。
-- 履歴はリロードで消える。保存済みの内容を超えてさかのぼれない。
-- 編集モード中は、story 内のキー操作（Tab でのフォーカス移動後の Enter など）は止めていない。
+- There is no build step, and the TypeScript sources are published directly. Distribution requires adding a build.
+- When using a renderer that does not accept unknown props (such as react-three-fiber), specify `sourceStamp: false`.
+- After "Apply edits to source", removing the saved overrides is left to the agent. If any remain, revert them from the panel.
+- Text can be edited only on elements without child elements. `input` value / placeholder, `alt`, and pseudo-element strings are not supported.
+- Text is limited to 2000 characters. Text that is too long is rejected, not truncated. Emptied text is treated as reverting the override.
+- There are three resize handles: right, bottom, and bottom-right. The left and top edges are not provided because they do not visibly move anything in normal flow.
+- Resizing writes `width` / `height` in px (it does not go back to `%` or `auto`). To revert, empty the input or restore the original value.
+- Reordering elements, dragging margin / padding, multi-select, and moving position (drag placement using `position`) are not implemented.
+- Layers cover only what is under the story's root (portals are not included). The limit is 300 elements.
+- History is lost on reload. It cannot go back beyond what is saved.
+- Pasting a component rewrites the story file and cannot be undone in the editor. Only the end of a story's output can be a target (§3.9).
+- In edit mode, key operations inside the story (such as Enter after moving focus with Tab) are not blocked.
 
-## 8. 次の機能：args・Props への反映（別機能として切り出す）
+## 8. Next feature: reflecting into args and Props (split out as a separate feature)
 
-2026-12-12 の方針で、コンポーネントの実装に関わる部分は、この編集機能と切り離した別の機能にする。AI agent に任せることもできるので、このアドオンで支える必要性は高くない。
+Under the 2026-12-12 direction, the parts that concern the component's implementation become a separate feature, decoupled from this editing feature. An AI agent can also handle them, so there is little need for this addon to support them.
 
-**境界**
+**Boundary**
 
-- この編集機能の出力は「Story に保存した上書き」（`parameters.storyEditor.overrides`）と、その中の `source`（JSX の位置）・`textFrom`（元の文言）・`style`。別機能はこれを入力にする。
-- 別機能は、上書きを読んで args・Props・コンポーネントのソースに落とし込み、落とし込んだ上書きを外す。編集機能は、その過程を知らなくてよい。
-- 既存の「編集内容をソースに反映」（agent）は、その最初の形として残してある。
+- The output of this editing feature is the "overrides saved in the story" (`parameters.storyEditor.overrides`) and, inside them, `source` (JSX location), `textFrom` (original text), and `style`. The separate feature takes these as its input.
+- The separate feature reads the overrides, folds them into args, Props, and the component source, and removes the overrides it has folded in. The editing feature does not need to know about that process.
+- The existing "Apply edits to source" (agent) is kept as its first form.
 
-**決めること**
+**To decide**
 
-- 文言の上書きを、画面の文言が args と完全に一致するときは args に書き込む方式にするか（一致しない場合は上書きのまま）。
-- スタイルの変更を、className・CSS ファイル・インライン style・デザイントークンのどこに書くか。
-- args の編集（Controls の値を Story に保存する）。
+- Whether to write a text override to args when the on-screen text exactly matches an arg (and keep it as an override when it does not).
+- Where to write style changes: className, a CSS file, inline style, or design tokens.
+- Editing args (saving Controls values into the story).
 
-**その他の候補**
+**Other candidates**
 
-1. 要素の並べ替え（flex / grid の中は CSS `order`）、margin / padding のドラッグ、位置の移動
-2. 要素の追加、Story の名前変更・削除
-3. 要素の特定の安定化（JSX の位置を使った照合の強化）
-4. 比較の拡張（重ね合わせ、差分の強調、args の引き継ぎ）
-5. デザイントークンからの値の選択
-6. 配布の整備（build、導入手順、対応する Storybook のバージョン方針）
+1. Reordering elements (CSS `order` inside flex / grid), dragging margin / padding, moving position
+2. Adding elements, renaming and deleting stories
+3. Stabilizing element identification (stronger matching that uses the JSX location)
+4. Extending comparison (overlay, diff highlighting, carrying over args)
+5. Picking values from design tokens
+6. Distribution setup (build, adoption steps, supported Storybook version policy)
 
-## 9. 編集機能の完了条件（2026-12-12 の `/goal`）
+## 9. Completion criteria for the editing feature (`/goal` on 2026-12-12)
 
-方針: Figma や Chrome DevTools のように、画面上で直接操作して HTML の見た目を編集し、保存できるようにする。args 化・Props 化は別の機能として切り出し、ここには含めない。AI agent 連携は拡張しない。
+Direction: let users edit the look of the HTML by operating directly on screen and save it, like Figma or Chrome DevTools. Turning edits into args / Props is split out as a separate feature and is not included here. AI agent integration is not extended.
 
-ブラウザで確認できた項目にだけ ✓ を付ける（確認の内容は §6、スクリプトは `e2e/flows/`）。
+Only items confirmed in the browser get a ✓ (see §6 for what was checked and `e2e/flows/` for the scripts).
 
-- [x] 編集モードを常時オンにでき、オフにすると Story のボタンがまた押せる
-- [x] クリックで選択でき、ホバー中の要素に名前と大きさのラベルが出る
-- [x] レイヤー（DOM のツリー）から選択・ホバーでき、非表示の要素も選択して元に戻せる
-- [x] ダブルクリックで文言をその場で編集できる
-- [x] ドラッグでリサイズできる（インライン要素でも何も起きないことがない）
-- [x] インスペクタで、レイアウト（flex / grid）・サイズ・余白・文字・背景・枠・効果を編集できる
-- [x] 自由な CSS を追加できる（DevTools の「プロパティを追加」）
-- [x] Undo / Redo と Delete キーが使え、1 回の操作が 1 ステップになる
-- [x] 保存 → リロード → 左右比較が、これまでどおり動く
-- [ ] （余裕があれば）flex / grid の中での並べ替え（CSS `order`）、margin / padding のドラッグ … 未実装（§7）
+- [x] Edit mode can be left on, and turning it off makes the story's buttons clickable again
+- [x] Clicking selects an element, and a label with its name and size appears on the hovered element
+- [x] Elements can be selected and hovered from Layers (the DOM tree), and hidden elements can also be selected and restored
+- [x] Double-clicking edits text in place
+- [x] Dragging resizes an element (inline elements never end up doing nothing)
+- [x] The inspector edits layout (flex / grid), size, spacing, text, background, border, and effects
+- [x] Arbitrary CSS can be added (DevTools' "Add property")
+- [x] Undo / Redo and the Delete key work, and one operation is one step
+- [x] Save → reload → side-by-side comparison keep working as before
+- [x] A component can be copied from one story and pasted into another (§3.9)
+- [ ] (If time permits) reordering inside flex / grid (CSS `order`), dragging margin / padding … not implemented (§7)

@@ -4,6 +4,7 @@ import type { Options } from 'storybook/internal/types';
 import type { InlineConfig } from 'vite';
 import { type AgentOption, resolveAgentConfig, runAgent } from './node/agent.ts';
 import { sourceStampPlugin } from './node/source-stamp.ts';
+import { pasteComponent } from './node/paste.ts';
 import {
   duplicateStory,
   resolveStoryFile,
@@ -15,6 +16,7 @@ import {
   type AgentRunRequest,
   type DuplicateRequest,
   EVENTS,
+  type PasteRequest,
   type ResponsePayload,
   type SaveRequest,
   type ServerInfo,
@@ -22,7 +24,7 @@ import {
 
 interface AddonOptions {
   agent?: AgentOption;
-  /** `data-se-loc` の埋め込みを無効にする場合は false */
+  /** Set to false to disable embedding `data-se-loc` */
   sourceStamp?: boolean;
 }
 
@@ -40,7 +42,7 @@ export const experimental_serverChannel = async (
 
   if (agent && !['localhost', '127.0.0.1', '::1'].includes(options.host ?? '')) {
     logger.warn(
-      '[story-editor] AI agent が有効です。dev server にアクセスできる人は agent を実行できるため、`--host 127.0.0.1` の指定を推奨します。',
+      '[story-editor] The AI agent is enabled. Anyone who can reach the dev server can run it, so `--host 127.0.0.1` is recommended.',
     );
   }
 
@@ -56,16 +58,14 @@ export const experimental_serverChannel = async (
           requestId,
           ok: false,
           error:
-            error instanceof StoryEditorError
-              ? error.message
-              : '失敗しました。ターミナルのログを確認してください',
+            error instanceof StoryEditorError ? error.message : 'Failed. Check the terminal log',
         };
       }
       channel.emit(EVENTS.RESPONSE, response);
     });
   };
 
-  // 同じファイルへの読み込みと書き込みが交差しないように直列化する
+  // Serialize requests so that reads and writes of the same file do not interleave
   let queue: Promise<unknown> = Promise.resolve();
   const serialize = <T>(task: () => Promise<T>) => {
     const next = queue.then(task, task);
@@ -81,15 +81,19 @@ export const experimental_serverChannel = async (
     serialize(async () => duplicateStory(await resolveStoryFile(request.importPath), request)),
   );
 
+  handle<PasteRequest>(EVENTS.PASTE_REQUEST, (request) =>
+    serialize(async () => pasteComponent(await resolveStoryFile(request.importPath), request)),
+  );
+
   handle<SaveRequest>(EVENTS.SAVE_REQUEST, (request) =>
     serialize(async () => saveOverrides(await resolveStoryFile(request.importPath), request)),
   );
 
   handle<AgentRunRequest>(EVENTS.AGENT_RUN, async ({ jobId, prompt }) => {
-    if (!agent) throw new StoryEditorError('AI agent は無効です（addon の options.agent）');
-    if (job) throw new StoryEditorError('別の agent が実行中です');
+    if (!agent) throw new StoryEditorError('The agent is disabled (addon option "agent")');
+    if (job) throw new StoryEditorError('Another agent is running');
     if (typeof prompt !== 'string' || !prompt.trim()) {
-      throw new StoryEditorError('指示が空です');
+      throw new StoryEditorError('The instruction is empty');
     }
     const run = runAgent(agent, prompt, process.cwd(), (kind, text) => {
       if (kind !== 'log') job = undefined;

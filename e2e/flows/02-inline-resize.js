@@ -3,7 +3,7 @@ async (page) => {
   const errors = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 200)));
   const frame = page.frameLocator('#storybook-preview-iframe');
-  const tool = page.getByRole('button', { name: '編集モード（ツールバー）' });
+  const tool = page.getByRole('button', { name: 'Edit mode (toolbar)' });
   const drafts = () => page.evaluate(() => sessionStorage.getItem('story-editor:drafts'));
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('http://127.0.0.1:6006/?path=/story/example-profilecard--default', { timeout: 60000 });
@@ -12,7 +12,7 @@ async (page) => {
   await frame.locator('.card').waitFor({ timeout: 60000 });
   await page.waitForTimeout(1200);
 
-  // 本物のインライン要素（story の外から足す）。構造は p の中の span
+  // A real inline element (added from outside the story): a span inside a p
   await frame.locator('.card p').first().evaluate((p) => {
     const s = document.createElement('span');
     s.id = 'inl';
@@ -42,7 +42,7 @@ async (page) => {
   const d = JSON.parse(await drafts());
   out.style = Object.values(d)[0]?.[0]?.style;
 
-  // 選択中の要素にはホバー枠を重ねない。リサイズ後に古い枠が残らない
+  // No hover box over the selected element, and no stale box is left after resizing
   await page.mouse.move(x - 10, y - 10);
   await page.waitForTimeout(200);
   out.hoverBoxShown = await frame.locator('[data-se-ui] > div').evaluateAll(

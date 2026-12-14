@@ -3,7 +3,7 @@ async (page) => {
   const errors = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 200)));
   const frame = page.frameLocator('#storybook-preview-iframe');
-  const tool = page.getByRole('button', { name: '編集モード（ツールバー）' });
+  const tool = page.getByRole('button', { name: 'Edit mode (toolbar)' });
   const panel = page.getByRole('tabpanel', { name: 'Story Editor' });
   const header = frame.locator('.card-header');
   const cs = (prop) => header.evaluate((e, p) => getComputedStyle(e)[p], prop);
@@ -16,10 +16,10 @@ async (page) => {
   await page.getByRole('tab', { name: 'Story Editor' }).click();
   await tool.click();
   await page.waitForTimeout(400);
-  await panel.getByRole('tree', { name: 'レイヤー' }).getByRole('treeitem', { name: /header\.card-header/ }).click();
+  await panel.getByRole('tree', { name: 'Layers' }).getByRole('treeitem', { name: /header\.card-header/ }).click();
   await page.waitForTimeout(500);
 
-  // レイアウト: flex-direction を変える（候補から選ぶ入力）
+  // Layout: change flex-direction (an input with suggested values)
   out.before = { dir: await cs('flexDirection'), gap: await cs('columnGap') };
   const dir = panel.getByLabel('flex-direction', { exact: true });
   await dir.fill('column');
@@ -32,7 +32,7 @@ async (page) => {
   })();
   await dir.fill('column');
 
-  // ↑↓キーで増減（空欄のときは現在の値から。Shift で 10 倍）
+  // Up/Down arrows change the value (an empty input starts from the current value; Shift is 10x)
   const gap = panel.getByLabel('column-gap', { exact: true });
   await gap.focus();
   await page.keyboard.press('ArrowUp');
@@ -47,14 +47,14 @@ async (page) => {
   await page.waitForTimeout(300);
   out.padUp = await cs('paddingTop');
 
-  // 効果: 不透明度は 0.1 刻み
+  // Effects: opacity changes in steps of 0.1
   const op = panel.getByLabel('opacity', { exact: true });
   await op.focus();
   await page.keyboard.press('ArrowDown');
   await page.waitForTimeout(300);
   out.opacityDown = { value: await op.inputValue(), applied: await cs('opacity') };
 
-  // 影（値に関数を含む）と、url() を含む値の拒否
+  // Shadow (a value containing a function), and rejection of a value containing url()
   const shadow = panel.getByLabel('box-shadow', { exact: true });
   await shadow.fill('0 2px 8px rgba(0, 0, 0, 0.3)');
   await page.waitForTimeout(400);
@@ -63,7 +63,7 @@ async (page) => {
   out.badShadow = await shadow.getAttribute('aria-invalid');
   await shadow.blur();
 
-  // 変更が 1 つの要素の override にまとまり、Undo で入力ごとに戻る
+  // The changes are grouped into one override for the element, and Undo reverts input by input
   const draft = JSON.parse(await page.evaluate(() => sessionStorage.getItem('story-editor:drafts')));
   const list = Object.values(draft)[0];
   out.overrides = list.length;

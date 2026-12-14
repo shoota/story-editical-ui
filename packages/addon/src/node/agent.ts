@@ -3,14 +3,14 @@ import { createInterface } from 'node:readline';
 
 export interface AgentConfig {
   command: string;
-  /** プロンプトは引数ではなく stdin で渡す */
+  /** The prompt is passed through stdin, not as an argument */
   args: string[];
   timeoutMs: number;
 }
 
 export type AgentOption = boolean | Partial<AgentConfig> | undefined;
 
-/** Claude Code をヘッドレスで実行する既定値。ファイルの読み書きと検索だけを許可する */
+/** Defaults for running Claude Code headless. Only file reading, writing and searching are allowed */
 const DEFAULT_CONFIG: AgentConfig = {
   command: 'claude',
   args: [
@@ -29,7 +29,7 @@ const DEFAULT_CONFIG: AgentConfig = {
   timeoutMs: 10 * 60 * 1000,
 };
 
-/** 明示的に有効化されたときだけ設定を返す */
+/** Returns a config only when the agent is explicitly enabled */
 export function resolveAgentConfig(option: AgentOption): AgentConfig | undefined {
   if (!option) return undefined;
   if (option === true) return DEFAULT_CONFIG;
@@ -51,7 +51,7 @@ export function runAgent(config: AgentConfig, prompt: string, cwd: string, emit:
     reason = message;
     child.kill('SIGTERM');
   };
-  const timer = setTimeout(() => stop('タイムアウトしました'), config.timeoutMs);
+  const timer = setTimeout(() => stop('Timed out'), config.timeoutMs);
   const finish = (kind: 'done' | 'error', text: string) => {
     if (finished) return;
     finished = true;
@@ -68,20 +68,20 @@ export function runAgent(config: AgentConfig, prompt: string, cwd: string, emit:
     stderr = (stderr + chunk).slice(-2000);
   });
   child.on('error', (error) =>
-    finish('error', `${config.command} を起動できません: ${error.message}`),
+    finish('error', `Could not start ${config.command}: ${error.message}`),
   );
   child.on('close', (code) => {
     if (reason) finish('error', reason);
-    else if (code === 0 && !failedResult) finish('done', '完了しました');
-    else finish('error', stderr.trim() || `agent が失敗しました（exit code ${code}）`);
+    else if (code === 0 && !failedResult) finish('done', 'Done');
+    else finish('error', stderr.trim() || `The agent failed (exit code ${code})`);
   });
   child.stdin.on('error', () => {});
   child.stdin.end(prompt);
 
-  return { cancel: () => stop('キャンセルしました') };
+  return { cancel: () => stop('Cancelled') };
 }
 
-/** Claude Code の stream-json は要約し、それ以外の出力はそのまま表示する */
+/** Summarizes Claude Code's stream-json and shows any other output as is */
 export function formatLine(line: string): { text: string; failed: boolean } {
   let event: any;
   try {

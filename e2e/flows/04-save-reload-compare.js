@@ -1,18 +1,18 @@
-// Story ファイルを書き換える。実行後は `git checkout -- examples/react-vite/src` で戻す
+// Rewrites story files. After running, restore them with `git checkout -- examples/react-vite/src`
 async (page) => {
   const out = {};
   const errors = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 200)));
   const frame = page.frameLocator('#storybook-preview-iframe');
-  const tool = page.getByRole('button', { name: '編集モード（ツールバー）' });
+  const tool = page.getByRole('button', { name: 'Edit mode (toolbar)' });
   const panel = page.getByRole('tabpanel', { name: 'Story Editor' });
   const base = 'http://127.0.0.1:6006/?path=/story/';
-  const heading = () => panel.getByRole('heading', { name: /編集内容/ }).textContent();
+  const heading = () => panel.getByRole('heading', { name: /Edits/ }).textContent();
   const inlineEdit = async (sel, value) => {
     const b = await frame.locator(sel).boundingBox();
     await page.mouse.dblclick(b.x + 5, b.y + 5);
     await page.waitForTimeout(300);
-    await frame.getByRole('textbox', { name: '文言をその場で編集' }).fill(value);
+    await frame.getByRole('textbox', { name: 'Edit text in place' }).fill(value);
     await page.keyboard.press('Enter');
     await page.waitForTimeout(600);
   };
@@ -34,8 +34,8 @@ async (page) => {
   await tool.click();
   await page.waitForTimeout(400);
 
-  // 未保存の編集（canvas 上の操作）を作り、複製先に移す
-  await inlineEdit('.card-role', '編集した役職');
+  // Create unsaved edits (actions on the canvas) and move them to the copy
+  await inlineEdit('.card-role', 'Edited role');
   const h = await frame.locator('[data-se-handle="e"]').boundingBox().catch(() => null);
   const name = await frame.locator('.card-name').boundingBox();
   await page.mouse.click(name.x + 5, name.y + 5);
@@ -48,7 +48,7 @@ async (page) => {
   await page.waitForTimeout(600);
   out.unsavedHeading = await heading();
 
-  await panel.getByRole('button', { name: '複製して追加' }).click();
+  await panel.getByRole('button', { name: 'Duplicate and add' }).click();
   await page.waitForFunction(() => location.search.includes('default-copy'), null, { timeout: 30000 });
   await frame.locator('.card').waitFor({ timeout: 60000 });
   await page.waitForTimeout(2000);
@@ -59,37 +59,37 @@ async (page) => {
   };
   out.copyHeading = await heading();
 
-  // コピーでさらに編集して保存
+  // Edit the copy further and save it
   await page.getByRole('tab', { name: 'Story Editor' }).click().catch(() => {});
   await tool.click();
   await page.waitForTimeout(400);
-  await inlineEdit('.card-name', '保存した名前');
+  await inlineEdit('.card-name', 'Saved name');
   out.beforeSave = await heading();
-  await panel.getByRole('button', { name: 'この Story に保存' }).click();
-  await panel.getByText('Story ファイルに保存しました').waitFor({ timeout: 20000 });
+  await panel.getByRole('button', { name: 'Save to this story' }).click();
+  await panel.getByText('Saved to the story file').waitFor({ timeout: 20000 });
   await page.waitForTimeout(2500);
   out.afterSave = await heading();
 
-  // リロード（下書きなし）しても、保存した内容が残る。履歴はリセットされる
+  // After a reload (no draft), the saved content remains. The history is reset
   await open('example-profilecard--default-copy', true);
   out.reloaded = {
     name: await frame.locator('.card-name').evaluate((e) => e.textContent),
     role: await frame.locator('.card-role').evaluate((e) => e.textContent),
     heading: await heading(),
-    undoDisabled: await panel.getByRole('button', { name: '元に戻す', exact: true }).isDisabled(),
+    undoDisabled: await panel.getByRole('button', { name: 'Undo', exact: true }).isDisabled(),
   };
 
-  // 元の Story は変わらない
+  // The original story is unchanged
   await open('example-profilecard--default', false);
   out.original = {
     name: await frame.locator('.card-name').evaluate((e) => e.textContent),
     role: await frame.locator('.card-role').evaluate((e) => e.textContent),
   };
 
-  // 左右比較
-  await page.getByRole('button', { name: '左右比較' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Story の左右比較' });
-  await dialog.getByLabel('右の Story').selectOption('example-profilecard--default-copy');
+  // Side-by-side comparison
+  await page.getByRole('button', { name: 'Compare stories side by side' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Story comparison' });
+  await dialog.getByLabel('Right story').selectOption('example-profilecard--default-copy');
   await page.waitForTimeout(2500);
   const left = page.frameLocator('iframe[title^="left"]');
   const right = page.frameLocator('iframe[title^="right"]');

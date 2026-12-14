@@ -1,4 +1,4 @@
-/** 編集中の目印（ホバー、選択、リサイズのつまみ）。body の外に置き、story の DOM には触らない */
+/** Markers shown while editing (hover, selection, resize handles). Placed outside body so the story's DOM is left untouched */
 
 export const UI_ATTR = 'data-se-ui';
 
@@ -28,7 +28,7 @@ export function createOverlay() {
   const container = document.createElement('div');
   container.setAttribute(UI_ATTR, '');
   container.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483647;';
-  // `html[data-se-editing]` の cursor 指定の対象外にするため、つまみもこの中に置く
+  // The handles live inside this container too, so they are exempt from the cursor rule on `html[data-se-editing]`
   document.documentElement.append(container);
 
   const box = (border: string, background: string) =>
@@ -68,7 +68,7 @@ export function createOverlay() {
   return {
     container,
     handles,
-    /** ホバー中の要素。名前と大きさのラベルを付ける */
+    /** The hovered element. Gets a label with its name and size */
     hover(element: Element | undefined, name = '') {
       const rect = rectOf(element);
       if (!rect) {
@@ -84,7 +84,7 @@ export function createOverlay() {
         top: `${rect.top >= 20 ? rect.top - 20 : rect.top + 2}px`,
       });
     },
-    /** 選択中の要素。つまみは `resizable` のときだけ出す */
+    /** The selected element. Handles are shown only when `resizable` */
     select(element: Element | undefined, resizable = true) {
       const rect = rectOf(element);
       if (!rect) {

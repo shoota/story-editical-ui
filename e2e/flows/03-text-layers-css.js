@@ -3,7 +3,7 @@ async (page) => {
   const errors = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 200)));
   const frame = page.frameLocator('#storybook-preview-iframe');
-  const tool = page.getByRole('button', { name: '編集モード（ツールバー）' });
+  const tool = page.getByRole('button', { name: 'Edit mode (toolbar)' });
   const drafts = async () => JSON.parse((await page.evaluate(() => sessionStorage.getItem('story-editor:drafts'))) || '{}');
   const name = frame.locator('.card-name');
   const text = () => name.evaluate((e) => e.textContent);
@@ -25,8 +25,8 @@ async (page) => {
   await tool.click();
   await page.waitForTimeout(500);
 
-  // (1) レイヤー: 一覧が出て、行のクリックで選択でき、ホバーで canvas に枠が出る
-  const tree = panel.getByRole('tree', { name: 'レイヤー' });
+  // (1) Layers: the list shows up, clicking a row selects it, and hovering shows a box on the canvas
+  const tree = panel.getByRole('tree', { name: 'Layers' });
   out.layerRows = await tree.getByRole('treeitem').count();
   const row = tree.getByRole('treeitem', { name: /h2\.card-name/ });
   await row.hover();
@@ -37,41 +37,41 @@ async (page) => {
   out.selectedFromTree = await row.getAttribute('aria-selected');
   out.propertiesTitle = await panel.locator('strong').first().textContent();
 
-  // (2) 文言をその場で編集: ダブルクリック → 入力 → Enter
+  // (2) Edit text in place: double-click, type, press Enter
   const url0 = page.url();
   const nb = await name.boundingBox();
   await page.mouse.dblclick(nb.x + 5, nb.y + 5);
   await page.waitForTimeout(400);
-  const inline = frame.getByRole('textbox', { name: '文言をその場で編集' });
+  const inline = frame.getByRole('textbox', { name: 'Edit text in place' });
   out.inlineValue = await inline.inputValue();
   out.coverTextTransparent = await name.evaluate((e) => getComputedStyle(e).color);
   await inline.fill('');
-  await page.keyboard.type('sfda/ 新メンバー');   // Storybook のショートカット文字を含む
+  await page.keyboard.type('sfda/ new member');   // Contains Storybook shortcut letters
   await page.keyboard.press('Enter');
   await page.waitForTimeout(600);
   out.afterEnter = { text: await text(), color: await name.evaluate((e) => getComputedStyle(e).color), urlSame: page.url() === url0 };
   const d1 = Object.values(await drafts())[0];
   out.draftText = d1?.[0] && { text: d1[0].text, textFrom: d1[0].textFrom };
-  out.inputsGone = await frame.getByRole('textbox', { name: '文言をその場で編集' }).count();
+  out.inputsGone = await frame.getByRole('textbox', { name: 'Edit text in place' }).count();
 
-  // (3) Esc で取り消し。変更されない
+  // (3) Esc cancels; nothing changes
   await page.mouse.dblclick(nb.x + 5, nb.y + 5);
   await page.waitForTimeout(300);
-  await frame.getByRole('textbox', { name: '文言をその場で編集' }).fill('捨てる文言');
+  await frame.getByRole('textbox', { name: 'Edit text in place' }).fill('Discarded text');
   await page.keyboard.press('Escape');
   await page.waitForTimeout(500);
   out.afterEsc = { text: await text(), editing: await frame.locator('html').evaluate((h) => h.hasAttribute('data-se-editing')) };
 
-  // (4) 別の要素をクリックすると確定する（blur 相当）
+  // (4) Clicking another element commits the edit (same as blur)
   await page.mouse.dblclick(nb.x + 5, nb.y + 5);
   await page.waitForTimeout(300);
-  await frame.getByRole('textbox', { name: '文言をその場で編集' }).fill('確定する文言');
+  await frame.getByRole('textbox', { name: 'Edit text in place' }).fill('Committed text');
   const role = await frame.locator('.card-role').boundingBox();
   await page.mouse.click(role.x + 4, role.y + 4);
   await page.waitForTimeout(700);
   out.afterClickAway = { text: await text(), selected: await panel.locator('strong').first().textContent() };
 
-  // (5) Undo で元の文言に戻る（1 回の確定が 1 ステップ）
+  // (5) Undo restores the original text (one commit is one step)
   await page.keyboard.press('Control+z');
   await page.waitForTimeout(400);
   out.undoOnce = await text();
@@ -79,38 +79,38 @@ async (page) => {
   await page.waitForTimeout(400);
   out.undoTwice = await text();
 
-  // (6) 要素を削除 → レイヤーで非表示と分かる → ツリーから選択 → 削除を取り消す
+  // (6) Delete an element; the layers show it as hidden; select it from the tree and undo the delete
   await row.click();
   await page.waitForTimeout(400);
-  await panel.getByRole('button', { name: '要素を削除' }).click();
+  await panel.getByRole('button', { name: 'Delete element' }).click();
   await page.waitForTimeout(500);
   out.hiddenDisplay = await display();
   out.rowText = await tree.getByRole('treeitem', { name: /h2\.card-name/ }).textContent();
   await tree.getByRole('treeitem', { name: /h2\.card-name/ }).click();
   await page.waitForTimeout(400);
-  await panel.getByRole('button', { name: '削除を取り消す' }).click();
+  await panel.getByRole('button', { name: 'Undo delete' }).click();
   await page.waitForTimeout(500);
   out.restoredDisplay = await display();
 
-  // (7) 自由な CSS
-  await panel.getByRole('textbox', { name: '追加する CSS のプロパティ名' }).fill('z-index');
-  await panel.getByRole('textbox', { name: '追加する CSS の値' }).fill('url(https://example.com/x.png)');
-  out.unsafeAddDisabled = await panel.getByRole('button', { name: 'CSS を追加' }).isDisabled();
-  await panel.getByRole('textbox', { name: '追加する CSS の値' }).fill('5');
-  out.safeAddDisabled = await panel.getByRole('button', { name: 'CSS を追加' }).isDisabled();
-  await panel.getByRole('button', { name: 'CSS を追加' }).click();
+  // (7) Free-form CSS
+  await panel.getByRole('textbox', { name: 'CSS property name to add' }).fill('z-index');
+  await panel.getByRole('textbox', { name: 'CSS value to add' }).fill('url(https://example.com/x.png)');
+  out.unsafeAddDisabled = await panel.getByRole('button', { name: 'Add CSS' }).isDisabled();
+  await panel.getByRole('textbox', { name: 'CSS value to add' }).fill('5');
+  out.safeAddDisabled = await panel.getByRole('button', { name: 'Add CSS' }).isDisabled();
+  await panel.getByRole('button', { name: 'Add CSS' }).click();
   await page.waitForTimeout(500);
   out.customApplied = await name.evaluate((e) => getComputedStyle(e).zIndex);
   out.customRowValue = await panel.getByRole('textbox', { name: 'z-index', exact: true }).last().inputValue();
   out.customDraft = (Object.values(await drafts())[0] ?? []).find((o) => o.style?.zIndex)?.style;
-  await panel.getByRole('button', { name: 'z-index を削除' }).click();
+  await panel.getByRole('button', { name: 'Remove z-index' }).click();
   await page.waitForTimeout(400);
   out.customRemoved = await name.evaluate((e) => getComputedStyle(e).zIndex);
-  await panel.getByRole('textbox', { name: '追加する CSS のプロパティ名' }).fill('--brand');
-  await panel.getByRole('textbox', { name: '追加する CSS の値' }).fill('red');
-  out.customPropertyAddDisabled = await panel.getByRole('button', { name: 'CSS を追加' }).isDisabled();
+  await panel.getByRole('textbox', { name: 'CSS property name to add' }).fill('--brand');
+  await panel.getByRole('textbox', { name: 'CSS value to add' }).fill('red');
+  out.customPropertyAddDisabled = await panel.getByRole('button', { name: 'Add CSS' }).isDisabled();
 
-  // (8) flex / grid のコンテナだけに、向きなどの入力が出る
+  // (8) Only flex / grid containers show inputs such as direction
   const flexFields = () => panel.getByLabel('flex-direction', { exact: true }).count();
   out.flexFieldsOnHeading = await flexFields();
   await tree.getByRole('treeitem', { name: /header\.card-header/ }).click();

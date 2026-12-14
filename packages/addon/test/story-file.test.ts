@@ -25,29 +25,29 @@ const source = `type Story = { args?: object; name?: string; parameters?: object
 export default { title: 'Example/Card' };
 
 export const Default: Story = {
-  name: '標準',
-  args: { name: '山田', tags: ['a'] },
+  name: 'Standard',
+  args: { name: 'Jane', tags: ['a'] },
 };
 `;
 
 describe('duplicateInCsf', () => {
-  test('args と型注釈を保ったまま複製し、name は引き継がない', () => {
+  test('duplicates while keeping args and the type annotation, and does not carry over name', () => {
     const csf = load(source);
     duplicateInCsf(csf, 'Default', 'DefaultCopy');
     const output = printCsf(csf).code;
-    assert.ok(output.startsWith(source), '元のコードは変更しない');
-    assert.match(output, /export const DefaultCopy: Story = \{\s+args: \{ name: '山田'/);
+    assert.ok(output.startsWith(source), 'does not change the original code');
+    assert.match(output, /export const DefaultCopy: Story = \{\s+args: \{ name: 'Jane'/);
     assert.equal(load(output).stories.length, 2);
-    assert.doesNotMatch(output.slice(source.length), /標準/);
+    assert.doesNotMatch(output.slice(source.length), /Standard/);
   });
 
-  test('override を parameters に書き込む', () => {
+  test('writes the override into parameters', () => {
     const csf = load(source);
     duplicateInCsf(csf, 'Default', 'DefaultCopy', [override]);
     assert.match(printCsf(csf).code, /DefaultCopy[\s\S]*storyEditor: \{ overrides: \[/);
   });
 
-  test('spread で引き継いだ parameters を失わない', () => {
+  test('does not lose parameters inherited through a spread', () => {
     const csf = load(`import { Base } from './base';
 export default { title: 'A/B' };
 export const Default = { ...Base };
@@ -56,7 +56,7 @@ export const Default = { ...Base };
     assert.match(printCsf(csf).code, /\.\.\.Base\.parameters, storyEditor/);
   });
 
-  test('CSF factories の Story も複製できる', () => {
+  test('duplicates CSF factories stories too', () => {
     const csf = load(`import preview from '../.storybook/preview';
 const meta = preview.meta({ title: 'A/B' });
 export const Default = meta.story({ args: { a: 1 } });
@@ -67,7 +67,7 @@ export const Default = meta.story({ args: { a: 1 } });
     assert.equal(load(output).stories.length, 2);
   });
 
-  test('client 由来の文字列はコードとして解釈されない', () => {
+  test('strings from the client are not interpreted as code', () => {
     const label = `'\n}; throw new Error("x"); // \` \${1} \\`;
     const csf = load(source);
     duplicateInCsf(csf, 'Default', 'DefaultCopy', [{ ...override, label }]);
@@ -77,7 +77,7 @@ export const Default = meta.story({ args: { a: 1 } });
     assert.equal(saved[0].label, label);
   });
 
-  test('使用済みの名前・不正な名前・CSF2 は拒否し、ファイルを変えない', () => {
+  test('rejects used names, invalid names and CSF2, and leaves the file unchanged', () => {
     for (const [code, name] of [
       [source, 'Default'],
       [source, '1abc'],
@@ -85,7 +85,7 @@ export const Default = meta.story({ args: { a: 1 } });
       [`export default { title: 'A' };\nexport const Default = T.bind({});\n`, 'Copy'],
     ] as const) {
       const csf = load(code);
-      assert.throws(() => duplicateInCsf(csf, 'Default', name), `${name} は拒否される`);
+      assert.throws(() => duplicateInCsf(csf, 'Default', name), `${name} is rejected`);
       assert.equal(printCsf(csf).code, code);
     }
   });
@@ -99,7 +99,7 @@ describe('file operations', () => {
     return { dir, file };
   };
 
-  test('複製した Story の ID を返し、保存と削除ができる', async () => {
+  test('returns the ID of the duplicated story, and can save and remove overrides', async () => {
     const { file } = await setup();
     const result = await duplicateStory(file, {
       storyId: 'example-card--default',
@@ -117,7 +117,7 @@ describe('file operations', () => {
     assert.doesNotMatch(cleared, /storyEditor|parameters: \{/);
   });
 
-  test('プロジェクト外・Story 以外・symlink 経由の脱出は拒否する', async () => {
+  test('rejects files outside the project, non-story files and escapes through symlinks', async () => {
     const { dir } = await setup();
     const outside = await setup();
     await symlink(outside.file, join(dir, 'Link.stories.ts'));
@@ -129,11 +129,11 @@ describe('file operations', () => {
     }
   });
 
-  test('CSS を壊す値は保存しない', () => {
+  test('does not save values that break the CSS', () => {
     const [result] = sanitizeOverrides([
       { ...override, style: { marginTop: '1px } body {', marginLeft: '4px', color: 'red' } },
     ]);
-    // color は編集できるプロパティなので残り、CSS を壊す marginTop だけが落ちる
+    // color is an editable property so it stays; only marginTop, which breaks the CSS, is dropped
     assert.deepEqual(result!.style, { marginLeft: '4px', color: 'red' });
     assert.throws(() => sanitizeOverrides([{ ...override, selector: '> a {}' }]));
   });
