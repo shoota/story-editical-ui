@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import type { Channel } from 'storybook/internal/channels';
 import { logger } from 'storybook/internal/node-logger';
 import type { Options } from 'storybook/internal/types';
@@ -5,6 +6,7 @@ import type { InlineConfig } from 'vite';
 import { type AgentOption, resolveAgentConfig, runAgent } from './node/agent.ts';
 import { sourceStampPlugin } from './node/source-stamp.ts';
 import { pasteComponent } from './node/paste.ts';
+import { createScreen } from './node/screen.ts';
 import { resolveFeatures } from './shared/features.ts';
 import {
   duplicateStory,
@@ -17,6 +19,7 @@ import {
   type AgentRunRequest,
   type DuplicateRequest,
   EVENTS,
+  type NewScreenRequest,
   type PasteRequest,
   type ResponsePayload,
   type SaveRequest,
@@ -34,6 +37,17 @@ interface AddonOptions {
 export const viteFinal = async (config: InlineConfig, options: Options & AddonOptions) => {
   if (options.configType !== 'DEVELOPMENT' || options.sourceStamp === false) return config;
   return { ...config, plugins: [sourceStampPlugin(process.cwd()), ...(config.plugins ?? [])] };
+};
+
+/**
+ * The part of the preview that renders design pages needs React (it is a decorator that builds
+ * elements), so it is added only for a React framework. The rest of the addon does not depend on it
+ */
+export const previewAnnotations = async (entry: string[] = [], options: Options) => {
+  const framework = await options.presets.apply<unknown>('framework');
+  const name = typeof framework === 'string' ? framework : (framework as { name?: string })?.name;
+  if (typeof name !== 'string' || !/react/.test(name)) return entry;
+  return [...entry, fileURLToPath(new URL('./preview-react.ts', import.meta.url))];
 };
 
 export const experimental_serverChannel = async (
@@ -92,7 +106,18 @@ export const experimental_serverChannel = async (
   );
 
   handle<SaveRequest>(EVENTS.SAVE_REQUEST, (request) =>
-    serialize(async () => saveOverrides(await resolveStoryFile(request.importPath), request)),
+    serialize(async () =>
+      saveOverrides(await resolveStoryFile(request.importPath), request, features.design),
+    ),
+  );
+
+  handle<NewScreenRequest>(EVENTS.NEW_SCREEN_REQUEST, (request) =>
+    serialize(async () => {
+      if (!features.design) {
+        throw new StoryEditorError('Design pages are turned off (addon option "features")');
+      }
+      return createScreen(await resolveStoryFile(request.importPath), request);
+    }),
   );
 
   handle<AgentRunRequest>(EVENTS.AGENT_RUN, async ({ jobId, prompt }) => {

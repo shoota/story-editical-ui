@@ -19,6 +19,8 @@ export const EVENTS = {
   REQUEST_TREE: `${ADDON_ID}/request-tree`,
   /** Starts collecting the catalogs that are named (`{ tokens, classes }`) and sends them; sends them again when already started */
   REQUEST_CATALOGS: `${ADDON_ID}/request-catalogs`,
+  /** Asks the preview to turn a story of the design system into a node that can be inserted */
+  DESIGN_DESCRIBE: `${ADDON_ID}/design-describe`,
   // preview -> manager
   EDIT_MODE_CHANGED: `${ADDON_ID}/edit-mode-changed`,
   ELEMENT_SELECTED: `${ADDON_ID}/element-selected`,
@@ -30,6 +32,8 @@ export const EVENTS = {
   TREE: `${ADDON_ID}/tree`,
   TOKENS: `${ADDON_ID}/tokens`,
   CLASSES: `${ADDON_ID}/classes`,
+  /** The answer to `DESIGN_DESCRIBE`: a node to insert, or why there is none */
+  DESIGN_DESCRIBED: `${ADDON_ID}/design-described`,
   /**
    * The editor has set up its handlers. The preview announces itself because the manager's first
    * requests (sent when the preview initializes) can arrive before the first story has rendered
@@ -40,6 +44,7 @@ export const EVENTS = {
   DUPLICATE_REQUEST: `${ADDON_ID}/duplicate-request`,
   SAVE_REQUEST: `${ADDON_ID}/save-request`,
   PASTE_REQUEST: `${ADDON_ID}/paste-request`,
+  NEW_SCREEN_REQUEST: `${ADDON_ID}/new-screen-request`,
   AGENT_RUN: `${ADDON_ID}/agent-run`,
   AGENT_CANCEL: `${ADDON_ID}/agent-cancel`,
   // server -> manager
@@ -279,6 +284,8 @@ export interface TreePayload {
 
 export interface StoryEditorParameters {
   overrides?: ElementOverride[];
+  /** The document of a design page. Checked with `sanitizeDesign` before anything uses it */
+  design?: unknown;
 }
 
 export interface ElementInfo {
@@ -300,7 +307,19 @@ export interface ElementInfo {
   missingTokens?: string[];
   /** The classes the component rendered on this element: the GUI's additions are left out, its removals put back */
   classes: string[];
+  /** On a design page, the id of the node this element belongs to (the nearest one above it) */
+  node?: string;
 }
+
+export interface DesignDescribeRequest {
+  requestId: string;
+  /** The story of the design system whose component is to be inserted */
+  story: string;
+}
+
+export type DesignDescribed =
+  | { requestId: string; ok: true; node: unknown; dropped: string[] }
+  | { requestId: string; ok: false; error: string };
 
 export interface OverridesStatus {
   storyId: string;
@@ -320,6 +339,8 @@ export interface DuplicateRequest {
   importPath: string;
   newName: string;
   overrides?: ElementOverride[];
+  /** The document of the page being duplicated, when it has unsaved changes to it */
+  design?: unknown;
 }
 
 export interface DuplicateResult {
@@ -345,6 +366,21 @@ export interface SaveRequest {
   storyId: string;
   importPath: string;
   overrides: ElementOverride[];
+  /** The document of a design page. Left out, what the story file holds stays as it is */
+  design?: unknown;
+}
+
+export interface NewScreenRequest {
+  /** A story file next to which the new file is written (and whose project it belongs to) */
+  importPath: string;
+  /** The component name, as in `Checkout`. It names the file and the title */
+  name: string;
+}
+
+export interface NewScreenResult {
+  storyId: string;
+  /** The file that was written, relative to the project */
+  file: string;
 }
 
 export interface AgentRunRequest {

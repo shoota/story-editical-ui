@@ -65,7 +65,7 @@ async (page) => {
 
   // The changes are grouped into one override for the element, and Undo reverts input by input
   const draft = JSON.parse(await page.evaluate(() => sessionStorage.getItem('story-editor:drafts')));
-  const list = Object.values(draft)[0];
+  const list = Object.values(draft)[0]?.overrides;
   out.overrides = list.length;
   out.style = list[0].style;
   out.consoleErrors = errors;

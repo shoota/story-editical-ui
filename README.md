@@ -30,6 +30,7 @@ Open the **Story Editor** panel (the example puts it on the right).
 | Change layout, color, size, spacing | Enter values in "Properties" in the panel (a length given as just a number is px, colors can also be picked with the color button, ↑↓ keys increment). For properties not listed, use "Add CSS" |
 | Use a design token | Next to a color, spacing, radius, shadow or font field, click the ◆ button and pick a token. It saves `var(--name)`, so the value follows theme changes. Only tokens of the right type are listed (see [Tokens](docs/design.md#310-design-tokens)) |
 | Add or remove CSS classes | Select an element and use "Classes" in the panel: click × on a class to take it away (↺ restores it), or "+ Add class" to search the classes found in the page's stylesheets (or type a name). The canvas follows, undo restores the exact original `class` attribute, and saving writes `classes: { add, remove }` (see [Classes](docs/design.md#311-classes)) |
+| Build a screen from the design system | Use "New screen" in the panel to start a design page next to the open story, then add stories of your design system ("+ Primary") and elements into the page, select and delete them, and save. The page is a document in `parameters.storyEditor.design`; every component keeps its own markup (see [Design pages](docs/design.md#312-design-pages)) |
 | Copy a component to another story | In edit mode, select an element, click "Copy component" (or press Cmd/Ctrl+C), open another story, and click "Paste into this story" (or press Cmd/Ctrl+V). The component is added after what that story renders, and the story file is rewritten (dev server only) |
 | Save edits | "Save to this story" (writes to `parameters.storyEditor` in the story file) |
 | Ask the AI | Write an instruction and click "Run". If an element is selected, its location is passed too |
@@ -53,9 +54,9 @@ addons: [
       // To use another CLI: { command: 'my-agent', args: [], timeoutMs: 600000 }
       // To stop embedding JSX locations
       // sourceStamp: false,
-      // Core features (tokens, classes) are on by default and can be switched off. Optional
+      // Core features (tokens, classes, design) are on by default and can be switched off. Optional
       // features (none yet) are off until listed here.
-      // features: { tokens: false, classes: false },
+      // features: { tokens: false, classes: false, design: false },
     },
   },
 ],

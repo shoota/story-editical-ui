@@ -81,6 +81,12 @@ export function releaseLive(mount: Mount, afterMs = 1500) {
   mount.liveTimer = setTimeout(() => setLive(mount, ''), afterMs);
 }
 
+let beforeApply: (root: HTMLElement) => void = () => {};
+/** A hook that runs before overrides are looked up, for markup the editor itself adds to the page */
+export const onBeforeApply = (next: (root: HTMLElement) => void) => {
+  beforeApply = next;
+};
+
 export function findElement(root: HTMLElement, selector: string): Element | null {
   try {
     return selector.startsWith('body')
@@ -245,7 +251,8 @@ function restoreAttribute(element: Element, state: ClassState) {
 }
 
 function apply(mount: Mount) {
-  const overrides = parseDrafts(readStorage())[mount.storyId] ?? mount.saved;
+  beforeApply(mount.root);
+  const overrides = parseDrafts(readStorage())[mount.storyId]?.overrides ?? mount.saved;
   const unmatched: string[] = [];
   const staleText: string[] = [];
   const desired = new Map<Text, string>();

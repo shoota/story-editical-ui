@@ -50,7 +50,7 @@ async (page) => {
   await page.keyboard.press('Enter');
   await page.waitForTimeout(600);
   out.afterEnter = { text: await text(), color: await name.evaluate((e) => getComputedStyle(e).color), urlSame: page.url() === url0 };
-  const d1 = Object.values(await drafts())[0];
+  const d1 = Object.values(await drafts())[0]?.overrides;
   out.draftText = d1?.[0] && { text: d1[0].text, textFrom: d1[0].textFrom };
   out.inputsGone = await frame.getByRole('textbox', { name: 'Edit text in place' }).count();
 
@@ -102,7 +102,7 @@ async (page) => {
   await page.waitForTimeout(500);
   out.customApplied = await name.evaluate((e) => getComputedStyle(e).zIndex);
   out.customRowValue = await panel.getByRole('textbox', { name: 'z-index', exact: true }).last().inputValue();
-  out.customDraft = (Object.values(await drafts())[0] ?? []).find((o) => o.style?.zIndex)?.style;
+  out.customDraft = (Object.values(await drafts())[0]?.overrides ?? []).find((o) => o.style?.zIndex)?.style;
   await panel.getByRole('button', { name: 'Remove z-index' }).click();
   await page.waitForTimeout(400);
   out.customRemoved = await name.evaluate((e) => getComputedStyle(e).zIndex);

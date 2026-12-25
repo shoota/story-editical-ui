@@ -7,15 +7,27 @@ import { defaultFeatures, type Features, resolveFeatures } from '../shared/featu
 import { type ClassCatalog, cleanElementClasses, parseClassCatalog } from '../shared/classes.ts';
 import { parseCatalog, type TokenCatalog } from '../shared/tokens.ts';
 import {
+  appendNode,
+  type DesignDoc,
+  isNodeId,
+  nodeSelector,
+  parseDesign,
+  removeNode,
+  sanitizeDesign,
+  selectorNode,
+} from '../shared/design.ts';
+import {
   DRAFT_KEY,
+  type Draft,
   type Drafts,
   parseDrafts,
-  sameOverrides,
+  sameDraft,
   updateOverrides,
 } from '../shared/overrides.ts';
 import {
   type AgentEvent,
   type CommitEdit,
+  type DesignDescribed,
   type EditCommand,
   type EditPatch,
   type EditTarget,
@@ -40,7 +52,7 @@ interface AgentState {
   /** The story whose draft is discarded once "Apply edits to source" succeeds. */
   discardOnDone?: string;
   /** The discarded draft, kept so it can be restored if the agent did not apply everything. */
-  discarded?: { storyId: string; overrides: ElementOverride[] };
+  discarded?: { storyId: string; draft: Draft };
 }
 
 interface State {
@@ -110,9 +122,9 @@ export const getState = () => state;
 export const useStore = <T>(select: (current: State) => T) =>
   useSyncExternalStore(subscribe, () => select(state));
 
-export function writeDraft(storyId: string, overrides: ElementOverride[] | null) {
+export function writeDraft(storyId: string, draft: Draft | null) {
   const drafts = { ...state.drafts };
-  if (overrides) drafts[storyId] = overrides;
+  if (draft) drafts[storyId] = draft;
   else delete drafts[storyId];
   // The preview iframe picks this up through the storage event
   sessionStorage.setItem(DRAFT_KEY, JSON.stringify(drafts));
@@ -124,15 +136,27 @@ export function writeDraft(storyId: string, overrides: ElementOverride[] | null)
 
 let api: StorybookApi | undefined;
 
-const savedOf = (storyId: string) =>
-  (api?.getParameters(storyId, PARAM_KEY) as StoryEditorParameters | undefined)?.overrides ?? [];
+const parametersOf = (storyId: string) =>
+  api?.getParameters(storyId, PARAM_KEY) as StoryEditorParameters | undefined;
 
-/** The edits currently shown: the draft, or the edits saved in the story if there is no draft. */
-const effective = (storyId: string) => state.drafts[storyId] ?? savedOf(storyId);
+/** The document saved in the story. A document that is not valid counts as no document */
+export const savedDesignOf = (storyId: string) => {
+  const design = parametersOf(storyId)?.design;
+  return design === undefined ? undefined : parseDesign(design);
+};
+
+/** What the story file holds */
+export const savedDraftOf = (storyId: string): Draft => {
+  const design = savedDesignOf(storyId);
+  return { overrides: parametersOf(storyId)?.overrides ?? [], ...(design ? { design } : {}) };
+};
+
+/** The edits currently shown: the draft, or what is saved in the story if there is no draft. */
+export const effective = (storyId: string): Draft => state.drafts[storyId] ?? savedDraftOf(storyId);
 
 interface History {
-  past: ElementOverride[][];
-  future: ElementOverride[][];
+  past: Draft[];
+  future: Draft[];
   key?: string;
   at: number;
 }
@@ -155,13 +179,18 @@ const publishHistory = (storyId: string) => {
 };
 
 /** If the result matches what is saved, no draft is kept. */
-function setEffective(storyId: string, list: ElementOverride[]) {
-  writeDraft(storyId, sameOverrides(list, savedOf(storyId)) ? null : list);
+function setEffective(storyId: string, next: Draft) {
+  writeDraft(storyId, sameDraft(next, savedDraftOf(storyId)) ? null : next);
 }
 
 export function commitList(storyId: string, next: ElementOverride[], coalesce?: string) {
+  commitDraft(storyId, { ...effective(storyId), overrides: next }, coalesce);
+}
+
+/** One undo step over the overrides and the document together */
+export function commitDraft(storyId: string, next: Draft, coalesce?: string) {
   const before = effective(storyId);
-  if (sameOverrides(before, next)) return;
+  if (sameDraft(before, next)) return;
   const history = historyOf(storyId);
   const now = Date.now();
   const merge =
@@ -183,19 +212,19 @@ export function editElement(
   patch: EditPatch,
   coalesce?: string,
 ) {
-  commitList(storyId, updateOverrides(effective(storyId), target, patch), coalesce);
+  commitList(storyId, updateOverrides(effective(storyId).overrides, target, patch), coalesce);
 }
 
 export function removeOverride(storyId: string, selector: string) {
   commitList(
     storyId,
-    effective(storyId).filter((override) => override.selector !== selector),
+    effective(storyId).overrides.filter((override) => override.selector !== selector),
   );
 }
 
 /** Discards unsaved edits. This is pushed onto the history so it can be undone. */
 export function discardDraft(storyId: string) {
-  if (state.drafts[storyId]) commitList(storyId, savedOf(storyId));
+  if (state.drafts[storyId]) commitDraft(storyId, savedDraftOf(storyId));
 }
 
 /** For when this story's history becomes meaningless, e.g. after its edits were moved to another story. */
@@ -239,8 +268,81 @@ function runCommand(command: EditCommand) {
   else if (command === 'copy') copyComponent();
   else if (command === 'paste') void pasteClip();
   else if (state.selection?.storyId === storyId) {
-    editElement(storyId, selectionTarget(state.selection), { hidden: true });
+    const { selection } = state;
+    // On a design page the element of a node is the node: deleting it takes it out of the page
+    // (and can be undone), rather than hiding what it renders
+    if (selection.node && selection.selector === nodeSelector(selection.node)) {
+      deleteDesignNode(storyId, selection.node);
+    } else {
+      editElement(storyId, selectionTarget(selection), { hidden: true });
+    }
   }
+}
+
+// ---- Design pages ----------------------------------------------------------------------------
+
+/**
+ * Adds a node (from `DESIGN_DESCRIBED`, so from the preview: not trusted) as the last child of
+ * `parentId`, or at the end of the page. Returns why it could not be done, if it could not
+ */
+export function insertDesignNode(
+  storyId: string,
+  parentId: string | undefined,
+  candidate: unknown,
+): string | undefined {
+  const current = effective(storyId);
+  if (!current.design) return 'This story is not a design page';
+  const checked = sanitizeDesign({ version: 1, nodes: [candidate] });
+  if (!checked.ok) return checked.error;
+  const result = appendNode(current.design, parentId, checked.doc.nodes[0]!);
+  if ('error' in result) return result.error;
+  commitDraft(storyId, { ...current, design: result.doc });
+  return undefined;
+}
+
+/** Takes a node out of the page with what is under it, and the edits that were made to them */
+export function deleteDesignNode(storyId: string, id: string) {
+  const current = effective(storyId);
+  if (!current.design) return;
+  const { doc, removed } = removeNode(current.design, id);
+  if (removed.length === 0) return;
+  const gone = new Set(removed);
+  const overrides = current.overrides.filter((override) => {
+    const node = selectorNode(override.selector);
+    return !node || !gone.has(node);
+  });
+  commitDraft(storyId, { overrides, design: doc });
+}
+
+/** Asks the preview to describe a story of the design system as a node that can be inserted */
+export function describeStory(story: string, timeoutMs = 10_000) {
+  const channel = addons.getChannel();
+  const requestId = createId();
+  return new Promise<{ node: unknown; dropped: string[] }>((resolve, reject) => {
+    const done = () => {
+      clearTimeout(timer);
+      channel.off(EVENTS.DESIGN_DESCRIBED, onAnswer);
+    };
+    // Anything in the preview can send this event: only the shape is trusted here
+    const onAnswer = (answer: DesignDescribed) => {
+      if (answer?.requestId !== requestId) return;
+      done();
+      if (answer.ok) {
+        const dropped = Array.isArray(answer.dropped)
+          ? answer.dropped.filter((name): name is string => typeof name === 'string').slice(0, 50)
+          : [];
+        resolve({ node: answer.node, dropped });
+      } else {
+        reject(new Error(typeof answer.error === 'string' ? answer.error.slice(0, 200) : 'Failed'));
+      }
+    };
+    const timer = setTimeout(() => {
+      done();
+      reject(new Error('No answer from the preview'));
+    }, timeoutMs);
+    channel.on(EVENTS.DESIGN_DESCRIBED, onAnswer);
+    channel.emit(EVENTS.DESIGN_DESCRIBE, { requestId, story });
+  });
 }
 
 /** Copy the component that renders the selected element */
@@ -359,7 +461,13 @@ export function connect(channel: Channel, storybookApi: StorybookApi) {
   );
   channel.on(EVENTS.ELEMENT_SELECTED, (info: ElementInfo | null) =>
     setState({
-      selection: info ? { ...info, classes: cleanElementClasses(info.classes) } : undefined,
+      selection: info
+        ? {
+            ...info,
+            classes: cleanElementClasses(info.classes),
+            node: isNodeId(info.node) ? info.node : undefined,
+          }
+        : undefined,
     }),
   );
   channel.on(EVENTS.OVERRIDES_STATUS, ({ storyId, unmatched, staleText }: OverridesStatus) =>
@@ -374,9 +482,9 @@ export function connect(channel: Channel, storybookApi: StorybookApi) {
     let { discarded } = agent;
     const target = agent.discardOnDone;
     if (kind === 'done' && target) {
-      const overrides = state.drafts[target];
-      if (overrides) {
-        discarded = { storyId: target, overrides };
+      const draft = state.drafts[target];
+      if (draft) {
+        discarded = { storyId: target, draft };
         writeDraft(target, null);
       }
     }
@@ -428,3 +536,14 @@ export function request<T>(event: string, payload: object = {}, timeoutMs = 20_0
 
 export const createId = () =>
   `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+/** Waits for something that happens elsewhere, such as the story list picking up a new file */
+export async function waitUntil(condition: () => boolean, timeoutMs = 15_000) {
+  const deadline = Date.now() + timeoutMs;
+  while (!condition()) {
+    if (Date.now() > deadline) {
+      throw new Error('The file was updated, but the story list has not picked it up');
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+}

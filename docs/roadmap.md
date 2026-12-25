@@ -36,6 +36,8 @@ Why the document is data rather than JSX that the addon edits in place: structur
 
 ## 4. Design pages
 
+Decisions made at M3, after checking the Storybook runtime (the spike is recorded in §4.7). They replace what this section said before.
+
 ### 4.1 Document
 
 ```ts
@@ -45,47 +47,51 @@ interface DesignDoc {
 }
 
 type DesignNode = {
-  id: string; // stable within the document, e.g. "n7"
+  id: string; // stable within the document: "n" and digits, e.g. "n7"
   name?: string; // label in the layers panel
-  className?: string[]; // existing classes, applied as is
-  style?: Record<string, string>; // same validation as overrides (`styleEntries`)
 } & (
-  | { kind: 'component'; component: string; props?: Props; children?: DesignNode[] }
+  | { kind: 'component'; story: string; props?: Props; children?: DesignNode[] }
   | { kind: 'element'; tag: AllowedTag; attrs?: Attrs; children?: DesignNode[] }
-  | { kind: 'text'; text: string | { arg: string } }
+  | { kind: 'text'; text: string }
 );
 
-type Props = Record<string, Json | { arg: string }>; // a prop bound to a story arg uses { arg }
+type Props = Record<string, Json>; // plain data only
 ```
 
-- `component` is the id of a Storybook component entry (the CSF `meta.id`, for example `example-button`). The design system's own stories are the palette (§4.3).
-- `element` covers layout wrappers and plain HTML (`div`, `section`, `ul`, `p`, `h1`–`h6`, `img`, and so on; the allowlist is in §10).
-- A prop or text that is `{ arg: 'label' }` reads its value from the story's args, so it shows up in Controls (§4.4).
+- **Structure only.** A node has no `style` or `className`. Visual edits (style, classes, text, hidden) are overrides, exactly as on any story, and they are anchored to the node (§4.2). One mechanism, one validation path, and the M1 and M2 editors work unchanged.
+- **`story`, not a component id.** A component node names a story of the design system (for example `example-button--primary`). The index holds only story entries, so a component id would be a derived prefix, and a meta without `component` could not be resolved. The renderer loads that story, takes its `component` and `initialArgs`, and merges the node's `props` over them. Palette entries are stories, so a story is also a preset.
+- `element` covers layout wrappers and plain HTML (the allowlist is in §10). Text is a node of its own, so a container can hold text and components in any order.
+- A prop bound to a story arg (`{ arg }`) is M5, not M3.
 
 ### 4.2 Rendering
 
-A global preview decorator replaces the story's output when `parameters.storyEditor.design` is present. The decorator runs inside the normal story pipeline, so the project's global decorators (theme providers, CSS imports) still wrap the result. Components are resolved at render time from the component entries of the Storybook index. Nothing in the document is evaluated as code: text is rendered as text, props are plain data, and styles are applied through the same validated path as overrides.
+A global preview decorator replaces the story's output when the story has a document (the saved `parameters.storyEditor.design` or a draft). A story without a document is returned untouched and costs nothing. Resolution of stories is asynchronous, so the decorator is synchronous and reads a cache in one adapter module that holds the only reference to the story store. The addon's `loaders` fill the cache for the story that is being rendered (loaders run again on every render, including after an args update); the editor fills it before an insert is committed; a node whose story is not in the cache yet, or cannot be loaded, renders a visible placeholder, never an exception, and the renderer asks again when the cache changes. The project's global decorators still wrap the result.
 
-Each rendered node gets `data-se-node="<id>"`, which is how the canvas maps a click to a node and a node to the layers panel.
+**No wrapper elements.** A wrapper around a component would change `>`, `:first-child` and `nth-of-type` in the design system's CSS, which contradicts "what is designed is what ships". Each node is rendered inside a marker component that renders no DOM. After layout, the marker stamps `data-se-node="<id>"` on the first element its output contains (an `element` node carries it as an attribute directly). The canvas maps a click to a node with `closest('[data-se-node]')`, and a node to its element with a query. A component that renders several root elements, or none, is selected through its first element or not at all.
+
+**Overrides on a design page are anchored to a node id**, not to a position, because deleting a node shifts every `nth-of-type` after it and the override would land on the wrong sibling without any check noticing. The selector of an element is `[data-se-node="n3"]` for the node's own element, and `[data-se-node="n3"] > span:nth-of-type(1) > …` for an element inside a component (the path is relative to the node's element, so it does not depend on the document's structure). The server's strict selector shape, the preview's `findElement`, the selector builder and the layers tree all accept this form.
+
+Nothing in the document is evaluated as code: text is rendered as text, props are plain data. React only: the decorator is added only when the framework is React.
 
 ### 4.3 Palette (using the design system's own stories)
 
-The palette lists every component entry in the Storybook index, grouped by the title hierarchy. A component's stories are its presets: inserting "Button / Primary" creates a `component` node with that story's args as props. Props that the GUI offers for editing come from `argTypes` (docgen and Controls inference), so a design system with good stories needs no extra configuration. Components whose stories use a custom `render` for compound structures (for example tabs with children) can still be inserted as the story itself in a later step ("embed story", an idea tracked in §9).
+The palette lists every story in the Storybook index, grouped by title. Inserting "Button / Primary" creates a `component` node with that story's `initialArgs` as `props`. Args that are not plain JSON (functions, elements, class instances) are dropped, as component paste does. A string `children` stays a prop. Layout presets (container, row, column, heading, paragraph, image) insert `element` nodes. The content of an insert originates in the preview (only the preview can load a story's args), so the manager treats it as untrusted and runs `sanitizeDesign` on it.
 
 ### 4.4 Text, props and Controls
 
-- Editing text in place edits the node's literal text.
-- A bound text or prop (`{ arg }`) writes to the story's args instead: live through Storybook's `UPDATE_STORY_ARGS`, saved with the story's `args` and `argTypes`. The Controls panel shows the same value, and changing either updates the other.
-- "Bind to a control" on a prop or text creates the arg with the current value, so the screen becomes parameterized without writing code.
-- For existing (non-design) stories: when an edited text equals exactly one string arg, the panel offers to write the arg instead of a text override.
+In M3, text is edited with the text override on the node's element, as on any story. Writing text into the document, binding a prop or text to a story arg, and the Controls link are M5.
 
 ### 4.5 History and saving
 
-The manager owns one history for the document (the same model as overrides: draft in the manager, pushed to the preview, undo and redo over snapshots). Saving writes the document with the story's other parameters through the existing story-file writer. File writes themselves get a server-side snapshot stack so that a saved change, a paste or a new screen can be undone as long as the file has not changed since (M6).
+The document is part of the same per-story draft and undo history as the overrides (a snapshot holds both), so undo order across the two is exact. The draft in `sessionStorage` is read in both the old shape (an array of overrides) and a new one (`{ overrides, design }`). The same `sanitizeDesign` runs in the preview before it renders, in the manager when it receives a document, and on the server, where it throws; unique ids are part of it. Saving writes the document with the story's other parameters through the story-file writer. File writes get a server-side snapshot stack so that a saved change, a paste or a new screen can be undone as long as the file has not changed since (M6).
 
 ### 4.6 Creating a screen
 
-"New screen" asks for a title and writes `src/<dir>/<Name>.stories.tsx` (the directory comes from the Storybook `stories` globs) containing one story with an empty document. The file name and title are validated; an existing file is never overwritten.
+"New screen" asks for a title and writes `<dir>/<Name>.stories.tsx` (the directory comes from the Storybook `stories` globs) containing one story with an empty document. The file has no imports of types, so it does not depend on the framework package. The file name and title are validated; an existing file is never overwritten (`wx`).
+
+### 4.7 What was checked about the Storybook runtime
+
+In the preview iframe `window.__STORYBOOK_STORY_STORE__` (and `__STORYBOOK_PREVIEW__.storyStoreValue`) exists, and `loadStory({ storyId })` for a story of another component returns its `component`, `initialArgs` and `argTypes`. Preview annotations exported by the addon (`loaders`) run, and run again on an args update and on a remount. `index.json` has story entries only (`title`, `importPath`, `componentPath`). The static build is checked by the example screen that is committed with M3.
 
 ## 5. Tokens
 
@@ -103,7 +109,7 @@ Implemented in M2; the details and the checks are in [design.md §3.11](design.m
 
 - **Discovery (preview).** Walk the same stylesheets as tokens; for every selector, collect the class names that appear in it (`.btn`, `.btn--primary`, `.u-flex`). Keep up to three example rules per class and group by prefix (`btn`, `u-`). A class has a role: `own` (it styles an element by itself), `container` (it only appears on an ancestor, like a theme class) or `dependent` (it needs another class or a state, like `.btn:hover`).
 - **Use on existing stories.** The selected element's classes are listed; adding or removing one is stored in the element's override (`classes: { add, remove }`) and applied to the live element through `classList`, re-applied when the framework re-renders it. Undo restores the exact original `class` attribute. A search box lists classes with the declarations they bring.
-- **Use on design pages.** `className` is part of the node (M3).
+- **Use on design pages.** A node has no `className`: classes on a design page are overrides anchored to the node, so this editor works on a page as it is (M3, §4.1).
 - **Safety.** A class name must match `^[A-Za-z_][A-Za-z0-9_-]{0,79}$`, checked in the manager, the preview and the server. Names are never put into a selector or a style sheet.
 - **Left for later.** Names that need CSS escapes (Tailwind's `md:flex`, `w-1/2`) are counted but not offered. This matters for M7 if the chosen design system uses them; the fix is to accept any name that `CSS.escape` can round-trip, and to keep the strict pattern only where a name is written to a file.
 
@@ -120,7 +126,7 @@ Each milestone is one pull request, written, accepted and merged before the next
 | M0 | This plan | Reviewed and merged |
 | M1 (done) | **Tokens and feature flags.** Discovery, picker in the inspector, `features` option plumbing (server → manager → preview), token-based example CSS | Tokens from `:root`, themes, `@layer` and `@property` are listed with types and resolved values; choosing a token saves `var(--x)`; switching the theme attribute changes the resolved swatch; a token-typed field rejects values of another type with a hint, not silently |
 | M2 (done) | **Classes.** Discovery, add/remove on existing stories, search, preview of declarations | Add and remove survive re-render and reload after saving; invalid names are rejected; undo restores |
-| M3 | **Design pages core.** Document, renderer, palette from the index, New screen, insert, delete, select, save | A screen is built from three components, saved, reloaded and identical; the document file passes the schema check; hostile documents are rejected |
+| M3 | **Design pages core.** Document, renderer (no wrapper elements, node-anchored overrides), palette from the index, New screen, append-insert, delete, select, save; one history with overrides | A screen is built from three components, saved, reloaded and identical; the document file passes the schema check; hostile documents are rejected |
 | M4 | **Structure and layout.** Move, reorder, duplicate, wrap, unwrap, canvas drag and drop, auto-layout controls | Wrap and unwrap are inverse; dragging into a different parent works; undo and redo over every operation |
 | M5 | **Text, props and Controls.** Props editing from `argTypes`, bind to control, text linking | A bound text edited on the canvas changes the Controls panel and the reverse; the saved story file has `args` and `argTypes` |
 | M6 | **Export and file undo.** Export as JSX/TSX component, copy as HTML, server-side snapshot undo for file writes | Exported code compiles (`tsc`) and renders the same DOM as the design page; undo of a file write is refused when the file changed |
@@ -136,7 +142,7 @@ Milestones are ticked when they are merged. Each optional feature in §9 is one 
 | M0 plan | done |
 | M1 tokens and feature flags | done |
 | M2 classes | done |
-| M3 design pages core | not started |
+| M3 design pages core | done: document and renderer without wrapper elements, node-anchored overrides, palette from the index, New screen, insert and delete with one history, save; React only (design.md §3.12) |
 | M4 structure and layout | not started |
 | M5 text, props and Controls | not started |
 | M6 export and file undo | not started |
