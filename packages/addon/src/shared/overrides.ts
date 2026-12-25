@@ -1,4 +1,5 @@
 import { applyClassPatch, normalizeClasses } from './classes.ts';
+import { type DesignDoc, parseDesign, sameDesign, selectorNode, walkNodes } from './design.ts';
 import {
   type EditPatch,
   type EditTarget,
@@ -13,15 +14,90 @@ import {
 // pane) can follow them through the `storage` event, and they survive a reload
 export const DRAFT_KEY = 'story-editor:drafts';
 
-export type Drafts = Record<string, ElementOverride[]>;
+/**
+ * The unsaved edits of one story: the overrides and, on a design page, the document. They are one
+ * draft so that one undo history covers both
+ */
+export interface Draft {
+  overrides: ElementOverride[];
+  design?: DesignDoc;
+}
 
+export type Drafts = Record<string, Draft>;
+
+/**
+ * Reads the drafts out of sessionStorage. A draft saved before design pages existed is a bare
+ * list of overrides and is read as such. The document inside a draft is checked here, so nothing
+ * that reads drafts has to check it again; a draft whose document is not valid loses the document
+ */
 export function parseDrafts(raw: string | null): Drafts {
+  // The preview reads the drafts on every change of the page, and the same text arrives many times
+  if (raw === lastRaw && lastDrafts) return lastDrafts;
+  lastRaw = raw;
+  lastDrafts = readDrafts(raw);
+  return lastDrafts;
+}
+
+let lastRaw: string | null | undefined;
+let lastDrafts: Drafts | undefined;
+
+/**
+ * What a draft keeps of its overrides: objects with a tag and the selector shape the editor writes.
+ * Anything can be in sessionStorage, and a selector that is not of that shape could close its
+ * rule or reach outside the story's root
+ */
+const keepOverrides = (list: unknown[]) =>
+  list.filter((item): item is ElementOverride => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+    const { selector, tag } = item as { selector?: unknown; tag?: unknown };
+    return typeof selector === 'string' && isOverrideSelector(selector) && typeof tag === 'string';
+  });
+
+/**
+ * The document of a draft counts only for a story that has one saved: the preview ignores it
+ * otherwise, so nothing else may act on it (it would be saved into a story that is not a page)
+ */
+export const withoutStrayDesign = (draft: Draft | undefined, savedDesign: unknown) =>
+  draft?.design && !savedDesign ? { overrides: draft.overrides } : draft;
+
+/** An edit never names a node that is not on the page: the node's id could be handed out again */
+export function withoutOrphanOverrides(draft: Draft): Draft {
+  if (!draft.design) return draft;
+  const ids = new Set<string>();
+  walkNodes(draft.design.nodes, (node) => ids.add(node.id));
+  const overrides = draft.overrides.filter((override) => {
+    const node = selectorNode(override.selector);
+    return !node || ids.has(node);
+  });
+  return overrides.length === draft.overrides.length ? draft : { ...draft, overrides };
+}
+
+function readDrafts(raw: string | null): Drafts {
   try {
-    return JSON.parse(raw ?? '{}');
+    const parsed: unknown = JSON.parse(raw ?? '{}');
+    const drafts: Drafts = {};
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return drafts;
+    for (const [storyId, value] of Object.entries(parsed)) {
+      if (Array.isArray(value)) {
+        drafts[storyId] = { overrides: keepOverrides(value) };
+      } else if (value && typeof value === 'object') {
+        const { overrides, design } = value as { overrides?: unknown; design?: unknown };
+        const draft: Draft = {
+          overrides: Array.isArray(overrides) ? keepOverrides(overrides) : [],
+        };
+        const doc = design === undefined ? undefined : parseDesign(design);
+        if (doc) draft.design = doc;
+        drafts[storyId] = draft;
+      }
+    }
+    return drafts;
   } catch {
     return {};
   }
 }
+
+export const sameDraft = (a: Draft, b: Draft) =>
+  sameOverrides(a.overrides, b.overrides) && sameDesign(a.design, b.design);
 
 const KINDS = new Map<string, string>(STYLE_PROPERTY_DEFS.map((def) => [def.name, def.kind]));
 const ORDER = new Map<string, number>(STYLE_PROPERTIES.map((name, index) => [name, index]));
@@ -40,16 +116,19 @@ export const MAX_OVERRIDES = 1000;
 export const MAX_STYLE_KEYS = 100;
 const MAX_SELECTOR_LENGTH = 1000;
 
+const STEP = '[A-Za-z][A-Za-z0-9_-]*:nth-of-type\\(\\d{1,5}\\)';
+const ROOT_PATH = new RegExp(`^(?:body )?> ${STEP}(?: > ${STEP})*$`);
+const NODE_PATH = new RegExp(`^\\[data-se-node="n\\d{1,6}"\\](?: > ${STEP})*$`);
+
 /**
- * The shape of the selectors the editor writes: `> tag:nth-of-type(1) > tag:nth-of-type(2)`, or
- * the same after `body ` for something rendered outside the story's root (portals). Nothing else
- * can be saved, so a selector can neither close a rule nor reach outside its element.
+ * The shapes of the selectors the editor writes: a path from the story's root
+ * (`> tag:nth-of-type(1) > tag:nth-of-type(2)`, or the same after `body ` for something rendered
+ * outside the root, as portals are), and on a design page a path from the element a node renders
+ * (`[data-se-node="n3"] > tag:nth-of-type(1)`). Nothing else can be saved, so a selector can
+ * neither close a rule nor reach outside its element.
  */
 export const isOverrideSelector = (selector: string) =>
-  selector.length <= MAX_SELECTOR_LENGTH &&
-  /^(?:body )?> [A-Za-z][A-Za-z0-9_-]*:nth-of-type\(\d{1,5}\)(?: > [A-Za-z][A-Za-z0-9_-]*:nth-of-type\(\d{1,5}\))*$/.test(
-    selector,
-  );
+  selector.length <= MAX_SELECTOR_LENGTH && (ROOT_PATH.test(selector) || NODE_PATH.test(selector));
 
 /** Letters in camelCase only. Names starting with `--custom` or `-webkit-` are not accepted */
 export const isStyleName = (name: string) => /^[a-z][a-zA-Z]*$/.test(name) && name.length <= 60;

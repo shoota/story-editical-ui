@@ -1,4 +1,4 @@
-// Needs `features: { tokens: false, classes: false, bogus: true }` in the addon options of examples/react-vite/.storybook/main.ts
+// Needs `features: { tokens: false, classes: false, design: false, bogus: true }` in the addon options of examples/react-vite/.storybook/main.ts
 // (and a dev server restart). Checks that a feature that is switched off does no work: no picker,
 // and the preview never sends a catalog, even while another addon's tab is the one that is open.
 // Does not write story files.
@@ -40,19 +40,87 @@ async (page) => {
   const b = await frame.locator('.card').boundingBox();
   await page.mouse.click(b.x + 4, b.y + 4);
   await page.waitForTimeout(800);
-  out.fieldsShown = await panel.getByRole('textbox', { name: 'background-color', exact: true }).count();
+  out.fieldsShown = await panel
+    .getByRole('textbox', { name: 'background-color', exact: true })
+    .count();
   out.pickerButtons = await panel.getByRole('button', { name: /choose a token/ }).count();
   out.classEditor = {
     list: await panel.getByRole('list', { name: 'Element classes' }).count(),
     addButton: await panel.getByRole('button', { name: 'Add a class' }).count(),
   };
-  await frame.locator('style').first().evaluate((s) => {
-    const style = s.ownerDocument.createElement('style');
-    style.textContent = ':root { --later-token: 2px; }';
-    s.ownerDocument.head.append(style);
-  });
+  await frame
+    .locator('style')
+    .first()
+    .evaluate((s) => {
+      const style = s.ownerDocument.createElement('style');
+      style.textContent = ':root { --later-token: 2px; }';
+      s.ownerDocument.head.append(style);
+    });
   await page.waitForTimeout(1500);
   out.catalogsAfterEditing = await page.evaluate(() => window.__catalogs);
+
+  // (3) Design pages off: no section, no New screen, the server refuses to write a document or a
+  // screen, and a page that is already saved still renders
+  await page.goto('http://127.0.0.1:6006/?path=/story/screens-welcome--default', {
+    timeout: 60000,
+  });
+  await frame.locator('#storybook-root h2').first().waitFor({ timeout: 60000 });
+  await page.waitForTimeout(3000);
+  const tab = page.getByRole('tab', { name: 'Story Editor' });
+  if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click();
+  await page.waitForTimeout(500);
+  out.design = {
+    section: await panel.getByRole('heading', { name: 'Design page' }).count(),
+    newScreen: await panel.getByRole('button', { name: 'New screen' }).count(),
+    palette: await panel.getByRole('textbox', { name: 'Filter components' }).count(),
+    renders: await frame
+      .locator('#storybook-root')
+      .evaluate((e) =>
+        [...e.querySelectorAll('[data-se-node]')].map((x) => x.getAttribute('data-se-node')),
+      ),
+    answers: await frame.locator('body').evaluate(async () => {
+      const channel = window.__STORYBOOK_ADDONS_CHANNEL__;
+      const answers = [];
+      channel.on('story-editor/response', (r) => answers.push(r));
+      channel.emit('story-editor/new-screen-request', {
+        requestId: 'a',
+        importPath: './src/screens/Welcome.stories.tsx',
+        name: 'ShouldNotExist',
+      });
+      channel.emit('story-editor/save-request', {
+        requestId: 'b',
+        storyId: 'screens-welcome--default',
+        importPath: './src/screens/Welcome.stories.tsx',
+        overrides: [],
+        design: { version: 1, nodes: [] },
+      });
+      await new Promise((r) => setTimeout(r, 2000));
+      return answers.map((a) => ({ id: a.requestId, ok: a.ok, error: a.error }));
+    }),
+  };
+  // Delete on the element of a node hides it (an override) rather than taking the node out of
+  // the page, which could not be saved with the feature off
+  await tool.click();
+  await page.waitForTimeout(500);
+  const box = await frame.locator('#storybook-root > div > button').first().boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.waitForTimeout(600);
+  await page.keyboard.press('Delete');
+  await page.waitForTimeout(500);
+  out.deleteWithDesignOff = await page.evaluate(() => {
+    const draft = JSON.parse(sessionStorage.getItem('story-editor:drafts') ?? '{}')[
+      'screens-welcome--default'
+    ];
+    return {
+      selectors: draft?.overrides?.map((o) => o.selector),
+      hidden: draft?.overrides?.map((o) => o.hidden),
+      children: draft?.design?.nodes?.[0]?.children?.length,
+    };
+  });
+  out.nodeStillInPage = await frame
+    .locator('[data-se-node="n5"]')
+    .evaluate((e) => getComputedStyle(e).display);
+  await page.evaluate(() => sessionStorage.clear());
   out.consoleErrors = errors;
   return out;
 }

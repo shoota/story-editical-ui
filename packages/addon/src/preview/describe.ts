@@ -1,4 +1,5 @@
 import { MAX_ELEMENT_CLASSES } from '../shared/classes.ts';
+import { isNodeId, NODE_ATTR, nodeSelector } from '../shared/design.ts';
 import { toKebabCase } from '../shared/overrides.ts';
 import {
   type EditTarget,
@@ -8,6 +9,7 @@ import {
   STYLE_PROPERTIES,
 } from '../shared/protocol.ts';
 import { describeComponent } from './component.ts';
+import { nodeOf } from './design/node.ts';
 import { leafTextNodes, type Mount, originalClasses, originalText } from './apply.ts';
 
 /** What the inspector shows of an element's class list */
@@ -16,11 +18,17 @@ const MAX_CLASS_NAME = 80;
 export const isBoundary = (mount: Mount, node: Element | null) =>
   !node || node === mount.root || node === document.body;
 
-/** Selector relative to the story's root. Portals (outside the root) use `body > ...` */
+/**
+ * Selector relative to the story's root. Portals (outside the root) use `body > ...`. On a design
+ * page the selector starts at the element of the nearest node (`[data-se-node="n3"] > p:nth-of-type(1)`),
+ * so it keeps pointing at the same element when another node is added or removed before it
+ */
 export function selectorFor(element: Element, root: Element) {
   const parts: string[] = [];
   let node: Element | null = element;
   while (node && node !== root && node !== document.body) {
+    const id = node.getAttribute(NODE_ATTR);
+    if (isNodeId(id)) return [nodeSelector(id), ...parts].join(' > ');
     const { localName, parentElement }: Element = node;
     const sameType = [...(parentElement?.children ?? [])].filter((c) => c.localName === localName);
     parts.unshift(`${localName}:nth-of-type(${sameType.indexOf(node) + 1})`);
@@ -81,5 +89,6 @@ export function describe(element: Element, mount: Mount): ElementInfo {
     classes: originalClasses(mount, element)
       .filter((name) => name.length <= MAX_CLASS_NAME)
       .slice(0, MAX_ELEMENT_CLASSES),
+    node: nodeOf(element, mount.root),
   };
 }

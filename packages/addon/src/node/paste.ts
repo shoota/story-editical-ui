@@ -15,7 +15,7 @@ import {
   unwrapExpression,
 } from 'storybook/internal/csf-tools';
 import { componentToJsx, type ComponentClip, parseClip } from '../shared/component.ts';
-import type { PasteRequest, PasteResult } from '../shared/protocol.ts';
+import { PARAM_KEY, type PasteRequest, type PasteResult } from '../shared/protocol.ts';
 import { findObject, readStory, save, StoryEditorError } from './story-file.ts';
 
 const openStoryReferences = createStoryReferenceResolver();
@@ -197,6 +197,14 @@ export async function pasteComponent(
   }
 
   const { csf, story } = await readStory(storyFile, storyId);
+  // A design page renders its document and never calls `render`, so a paste would be written and never shown.
+  // Only a document that is there to read counts: a story built from a spread or a call is not refused
+  const found = csf.storyObject(story.exportName!);
+  if (found?.ok && found.object.inspect(['parameters', PARAM_KEY, 'design']).kind === 'value') {
+    throw new StoryEditorError(
+      'A design page cannot take a pasted component. Add one from the palette instead',
+    );
+  }
   // Both paths must be real paths, or the relative import can climb through a symlink
   const specifier = importSpecifier(await realpath(storyFile), componentFile);
   pasteInCsf(csf, story.exportName!, clip, specifier, kind, {

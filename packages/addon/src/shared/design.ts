@@ -1,0 +1,491 @@
+// Design pages: the document a story can hold in `parameters.storyEditor.design`, the one check it
+// goes through (`sanitizeDesign`, run by the preview before it renders, by the manager when it
+// receives one and by the server before it writes one), and the pure operations on it.
+//
+// Nothing here is evaluated as code. Text is rendered as text, props are plain data, and every
+// field that is not listed is refused, so a document cannot carry anything the renderer does not
+// know about.
+
+export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+
+export const ELEMENT_TAGS = [
+  'div',
+  'section',
+  'article',
+  'header',
+  'footer',
+  'main',
+  'nav',
+  'aside',
+  'ul',
+  'ol',
+  'li',
+  'p',
+  'span',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'a',
+  'img',
+  'hr',
+  'br',
+  'strong',
+  'em',
+  'small',
+  'figure',
+  'figcaption',
+  'blockquote',
+] as const;
+export type ElementTag = (typeof ELEMENT_TAGS)[number];
+
+const TAGS = new Set<string>(ELEMENT_TAGS);
+const VOID_TAGS = new Set<string>(['img', 'hr', 'br']);
+export const isElementTag = (tag: unknown): tag is ElementTag =>
+  typeof tag === 'string' && TAGS.has(tag);
+/** Elements that cannot have children */
+export const isVoidTag = (tag: string) => VOID_TAGS.has(tag);
+
+export const DESIGN_VERSION = 1;
+export const MAX_DESIGN_NODES = 2000;
+export const MAX_DESIGN_DEPTH = 40;
+export const MAX_NODE_TEXT = 2000;
+export const MAX_NODE_NAME = 80;
+export const MAX_ATTR_VALUE = 500;
+export const MAX_PROPS_JSON = 10_000;
+/** The whole document, as JSON: 2000 nodes of full props would otherwise be written to a story file */
+export const MAX_DESIGN_JSON = 400_000;
+const MAX_PROP_DEPTH = 8;
+
+interface NodeBase {
+  /** `n` and digits (`n7`). Unique in the document. Visual edits are anchored to it */
+  id: string;
+  /** The label in the layers list */
+  name?: string;
+}
+
+export interface ComponentNode extends NodeBase {
+  kind: 'component';
+  /** The id of a story of the design system. The renderer loads it and renders its `component` */
+  story: string;
+  props?: Record<string, Json>;
+  children?: DesignNode[];
+}
+
+export interface ElementNode extends NodeBase {
+  kind: 'element';
+  tag: ElementTag;
+  attrs?: Record<string, string>;
+  children?: DesignNode[];
+}
+
+export interface TextNode extends NodeBase {
+  kind: 'text';
+  text: string;
+}
+
+export type DesignNode = ComponentNode | ElementNode | TextNode;
+
+export interface DesignDoc {
+  version: typeof DESIGN_VERSION;
+  nodes: DesignNode[];
+}
+
+export const emptyDesign = (): DesignDoc => ({ version: DESIGN_VERSION, nodes: [] });
+
+// ---- Node identity ----------------------------------------------------------------------------
+
+export const NODE_ATTR = 'data-se-node';
+/** Set next to `NODE_ATTR` on an element whose stamp was put there from outside (a component's) */
+export const NODE_STAMP_ATTR = 'data-se-stamped';
+
+export const isNodeId = (id: unknown): id is string =>
+  typeof id === 'string' && /^n\d{1,6}$/.test(id);
+
+/** The selector of the element that carries a node */
+export const nodeSelector = (id: string) => `[${NODE_ATTR}="${id}"]`;
+
+/** The id a selector is anchored to, if it is anchored to a node */
+export const selectorNode = (selector: string) =>
+  /^\[data-se-node="(n\d{1,6})"\]/.exec(selector)?.[1];
+
+/** The story ids look like `example-button--primary` */
+export const isStoryId = (id: unknown): id is string =>
+  typeof id === 'string' && id.length <= 200 && /^[a-z0-9][a-z0-9-]*--[a-z0-9][a-z0-9-]*$/.test(id);
+
+// ---- Checks -----------------------------------------------------------------------------------
+
+export type DesignResult = { ok: true; doc: DesignDoc } | { ok: false; error: string };
+
+const fail = (error: string): never => {
+  throw new DesignError(error);
+};
+class DesignError extends Error {}
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+};
+
+/** Props the component's own props object can never carry (`key` and `ref` are common names in data) */
+const FORBIDDEN_PROP = /^(?:ref|key|style)$/;
+/** Key names refused at any depth, because a component may spread any of its props into an element */
+const FORBIDDEN_KEY = /^(?:__proto__|constructor|prototype)$/;
+const FORBIDDEN_KEY_ANY_CASE = /^(?:dangerouslySetInnerHTML|srcDoc)$/i;
+/** The editor's own marks: a prop that forges one would make two elements answer to one node */
+const EDITOR_MARK = /^data-se-/i;
+/**
+ * An event handler under any spelling. A prop named `onClick` can only be a handler. A string under
+ * a name that starts with "on" is refused wherever it is: React turns `onclick="…"` on a custom
+ * element into an inline handler attribute, and a browser runs whatever it holds
+ */
+const isHandlerName = (key: string, value: unknown) =>
+  /^on[A-Z]/.test(key) || (typeof value === 'string' && /^on/i.test(key));
+
+const isForbiddenKey = (key: string, value: unknown) =>
+  FORBIDDEN_KEY.test(key) ||
+  FORBIDDEN_KEY_ANY_CASE.test(key) ||
+  EDITOR_MARK.test(key) ||
+  isHandlerName(key, value);
+
+/**
+ * A string a browser would take for a URL it can run or that carries a document: refused wherever
+ * it is, because a component may put any of its props into a link or an address. Browsers drop tabs
+ * and line breaks anywhere in a URL and trim control characters and spaces at its start, so the
+ * text is read the way they read it. Prose that happens to start with "Data:" is not a URL
+ */
+const UNSAFE_URL = /^(?:javascript|vbscript)\s*:|^data:\s*[a-z]+\/[a-z0-9.+-]+/i;
+const DATA_IMAGE = /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]*$/i;
+
+const looksLikeUnsafeUrl = (value: string) => {
+  const url = value.replace(/[\t\n\r]/g, '').replace(/^[\u0000-\u0020]+/, '');
+  return UNSAFE_URL.test(url) && !DATA_IMAGE.test(url);
+};
+
+function checkJson(value: unknown, path: string, depth: number): Json {
+  if (value === null || typeof value === 'boolean') return value;
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) fail(`${path} is not a finite number`);
+    return value;
+  }
+  if (typeof value === 'string') {
+    if (looksLikeUnsafeUrl(value)) fail(`${path} is not allowed`);
+    return value;
+  }
+  if (depth >= MAX_PROP_DEPTH) return fail(`${path} is nested too deeply`);
+  if (Array.isArray(value)) {
+    return value.map((item, index) => checkJson(item, `${path}[${index}]`, depth + 1));
+  }
+  if (!isPlainObject(value)) return fail(`${path} is not plain data`);
+  const result: Record<string, Json> = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (isForbiddenKey(key, item)) fail(`${path} has a key that is not allowed`);
+    result[key] = checkJson(item, `${path}.${key}`, depth + 1);
+  }
+  return result;
+}
+
+function checkProps(value: unknown, where: string): Record<string, Json> {
+  if (!isPlainObject(value)) return fail(`${where}: props must be an object`);
+  const result: Record<string, Json> = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (FORBIDDEN_PROP.test(key) || isForbiddenKey(key, item)) {
+      fail(`${where}: prop "${key.slice(0, 40)}" is not allowed`);
+    }
+    result[key] = checkJson(item, `${where}: prop "${key.slice(0, 40)}"`, 1);
+  }
+  if (JSON.stringify(result).length > MAX_PROPS_JSON) {
+    fail(`${where}: props are too large (max ${MAX_PROPS_JSON} characters)`);
+  }
+  return result;
+}
+
+/** The URL forms an attribute may hold: `http(s)://`, `#`, or a path with no scheme */
+const SAFE_URL = /^(?:https?:\/\/[^\s\\]+|#[^\s\\]*|(?!\/\/)[^\s:\\]*)$/;
+const ATTRS: Record<string, readonly string[] | undefined> = {
+  href: ['a'],
+  src: ['img'],
+  alt: ['img'],
+  title: undefined,
+  role: undefined,
+  'aria-label': undefined,
+};
+
+function checkAttrs(value: unknown, tag: string, where: string): Record<string, string> {
+  if (!isPlainObject(value)) return fail(`${where}: attrs must be an object`);
+  const result: Record<string, string> = {};
+  for (const [name, raw] of Object.entries(value)) {
+    if (!Object.hasOwn(ATTRS, name))
+      fail(`${where}: attribute "${name.slice(0, 40)}" is not allowed`);
+    const only = ATTRS[name];
+    if (only && !only.includes(tag)) fail(`${where}: <${tag}> cannot have "${name}"`);
+    if (typeof raw !== 'string' || raw.length > MAX_ATTR_VALUE) {
+      fail(
+        `${where}: attribute "${name}" must be a string of at most ${MAX_ATTR_VALUE} characters`,
+      );
+    }
+    const text = raw as string;
+    if (/[\u0000-\u001f\u007f]/.test(text))
+      fail(`${where}: attribute "${name}" has a control character`);
+    if ((name === 'href' || name === 'src') && !SAFE_URL.test(text)) {
+      fail(`${where}: attribute "${name}" must be an http(s) URL, a "#" anchor or a path`);
+    }
+    result[name] = text;
+  }
+  return result;
+}
+
+const KEYS = {
+  component: ['id', 'name', 'kind', 'story', 'props', 'children'],
+  element: ['id', 'name', 'kind', 'tag', 'attrs', 'children'],
+  text: ['id', 'name', 'kind', 'text'],
+} as const;
+
+interface Walk {
+  seen: Set<string>;
+  count: number;
+}
+
+function checkNode(raw: unknown, depth: number, walk: Walk): DesignNode {
+  if (depth > MAX_DESIGN_DEPTH) fail(`The document is nested too deeply (max ${MAX_DESIGN_DEPTH})`);
+  if (!isPlainObject(raw)) return fail('A node must be an object');
+  if (++walk.count > MAX_DESIGN_NODES) fail(`Too many nodes (max ${MAX_DESIGN_NODES})`);
+
+  const { id, name, kind } = raw;
+  if (!isNodeId(id)) return fail('A node needs an id such as "n7"');
+  if (walk.seen.has(id)) fail(`Two nodes have the id ${id}`);
+  walk.seen.add(id);
+  if (kind !== 'component' && kind !== 'element' && kind !== 'text') {
+    return fail(`${id}: unknown kind`);
+  }
+  for (const key of Object.keys(raw)) {
+    if (!(KEYS[kind] as readonly string[]).includes(key)) {
+      fail(`${id}: field "${key.slice(0, 40)}" is not allowed`);
+    }
+  }
+
+  const base: NodeBase = { id };
+  if (name !== undefined) {
+    if (typeof name !== 'string' || name.length > MAX_NODE_NAME) {
+      fail(`${id}: name must be a string of at most ${MAX_NODE_NAME} characters`);
+    }
+    base.name = (name as string).replace(/\s+/g, ' ').trim();
+    if (!base.name) delete base.name;
+  }
+
+  if (kind === 'text') {
+    const { text } = raw;
+    if (typeof text !== 'string' || text.length > MAX_NODE_TEXT) {
+      fail(`${id}: text must be a string of at most ${MAX_NODE_TEXT} characters`);
+    }
+    return { ...base, kind, text: text as string };
+  }
+
+  const children = (): DesignNode[] | undefined => {
+    if (raw.children === undefined) return undefined;
+    if (!Array.isArray(raw.children)) return fail(`${id}: children must be a list`);
+    const list = raw.children.map((child) => checkNode(child, depth + 1, walk));
+    return list.length > 0 ? list : undefined;
+  };
+
+  if (kind === 'component') {
+    const { story, props } = raw;
+    if (!isStoryId(story)) return fail(`${id}: story must be a story id`);
+    const node: ComponentNode = { ...base, kind, story };
+    if (props !== undefined) {
+      const checked = checkProps(props, id);
+      if (Object.keys(checked).length > 0) node.props = checked;
+    }
+    const list = children();
+    if (list) node.children = list;
+    return node;
+  }
+
+  const { tag, attrs } = raw;
+  if (!isElementTag(tag)) return fail(`${id}: <${String(tag).slice(0, 20)}> is not an allowed tag`);
+  const node: ElementNode = { ...base, kind, tag };
+  if (attrs !== undefined) {
+    const checked = checkAttrs(attrs, tag, id);
+    if (Object.keys(checked).length > 0) node.attrs = checked;
+  }
+  const list = children();
+  if (list) {
+    if (isVoidTag(tag)) fail(`${id}: <${tag}> cannot have children`);
+    node.children = list;
+  }
+  return node;
+}
+
+/**
+ * Checks a document that came from anywhere (a story file, sessionStorage, a channel event, a
+ * request) and returns a clean copy, or why it was refused. The copy shares nothing with the input.
+ */
+export function sanitizeDesign(input: unknown): DesignResult {
+  try {
+    if (!isPlainObject(input)) return fail('The design must be an object');
+    for (const key of Object.keys(input)) {
+      if (key !== 'version' && key !== 'nodes') fail(`Field "${key.slice(0, 40)}" is not allowed`);
+    }
+    if (input.version !== DESIGN_VERSION)
+      fail(`Unsupported design version (expected ${DESIGN_VERSION})`);
+    if (!Array.isArray(input.nodes)) return fail('nodes must be a list');
+    const walk: Walk = { seen: new Set(), count: 0 };
+    const nodes = input.nodes.map((node) => checkNode(node, 1, walk));
+    if (JSON.stringify(nodes).length > MAX_DESIGN_JSON) {
+      fail(`The document is too large (max ${MAX_DESIGN_JSON} characters as JSON)`);
+    }
+    return { ok: true, doc: { version: DESIGN_VERSION, nodes } };
+  } catch (error) {
+    if (error instanceof DesignError) return { ok: false, error: error.message };
+    throw error;
+  }
+}
+
+/** The document, or undefined when it is not valid */
+export const parseDesign = (input: unknown) => {
+  const result = sanitizeDesign(input);
+  return result.ok ? result.doc : undefined;
+};
+
+/**
+ * Keeps the props of a story's args that can go into a document: plain data under a name that is
+ * allowed. What cannot (functions, elements, class instances) is left out and named in `dropped`.
+ */
+export function plainProps(args: unknown): { props: Record<string, Json>; dropped: string[] } {
+  const props: Record<string, Json> = {};
+  const dropped: string[] = [];
+  if (!args || typeof args !== 'object') return { props, dropped };
+  let total = 2;
+  for (const [key, value] of Object.entries(args)) {
+    try {
+      const checked = checkProps({ [key]: value }, 'args');
+      total += JSON.stringify(checked).length;
+      if (total > MAX_PROPS_JSON) throw new DesignError('too large');
+      Object.assign(props, checked);
+    } catch (error) {
+      if (!(error instanceof DesignError)) throw error;
+      dropped.push(key);
+    }
+  }
+  return { props, dropped };
+}
+
+// ---- Operations -------------------------------------------------------------------------------
+
+export function walkNodes(
+  nodes: DesignNode[],
+  visit: (node: DesignNode, depth: number) => void,
+  depth = 1,
+) {
+  for (const node of nodes) {
+    visit(node, depth);
+    if (node.kind !== 'text' && node.children) walkNodes(node.children, visit, depth + 1);
+  }
+}
+
+export const countNodes = (doc: DesignDoc) => {
+  let count = 0;
+  walkNodes(doc.nodes, () => count++);
+  return count;
+};
+
+export function findNode(doc: DesignDoc, id: string): DesignNode | undefined {
+  let found: DesignNode | undefined;
+  walkNodes(doc.nodes, (node) => {
+    if (node.id === id) found = node;
+  });
+  return found;
+}
+
+export const canHaveChildren = (node: DesignNode) =>
+  node.kind === 'component' || (node.kind === 'element' && !isVoidTag(node.tag));
+
+const maxId = (doc: DesignDoc) => {
+  let max = 0;
+  walkNodes(doc.nodes, (node) => {
+    max = Math.max(max, Number(node.id.slice(1)));
+  });
+  return max;
+};
+
+/** `candidate` and everything under it get fresh ids, so the ids it came with never matter */
+function withFreshIds(candidate: DesignNode, next: { value: number }): DesignNode {
+  const id = `n${next.value++}`;
+  if (candidate.kind === 'text') return { ...candidate, id };
+  const children = candidate.children?.map((child) => withFreshIds(child, next));
+  return { ...candidate, id, ...(children ? { children } : {}) } as DesignNode;
+}
+
+/**
+ * Adds `candidate` as the last child of `parentId`, or at the end of the page when there is no
+ * parent. Returns the new document (and the id the node got), or why it cannot be done. The result
+ * is checked as a whole, so the limits hold.
+ */
+export function appendNode(
+  doc: DesignDoc,
+  parentId: string | undefined,
+  candidate: DesignNode,
+): { doc: DesignDoc; id: string } | { error: string } {
+  const next = { value: maxId(doc) + 1 };
+  const node = withFreshIds(candidate, next);
+  const append = (list: DesignNode[]): DesignNode[] => [...list, node];
+  let nodes: DesignNode[];
+  if (parentId === undefined) {
+    nodes = append(doc.nodes);
+  } else {
+    const parent = findNode(doc, parentId);
+    if (!parent) return { error: 'The target no longer exists' };
+    if (!canHaveChildren(parent))
+      return { error: 'The selected element cannot hold other elements' };
+    const rebuild = (list: DesignNode[]): DesignNode[] =>
+      list.map((item) => {
+        if (item.id === parentId && item.kind !== 'text') {
+          return { ...item, children: append(item.children ?? []) } as DesignNode;
+        }
+        if (item.kind !== 'text' && item.children) {
+          return { ...item, children: rebuild(item.children) } as DesignNode;
+        }
+        return item;
+      });
+    nodes = rebuild(doc.nodes);
+  }
+  const checked = sanitizeDesign({ version: DESIGN_VERSION, nodes });
+  return checked.ok ? { doc: checked.doc, id: node.id } : { error: checked.error };
+}
+
+/** Takes a node out, with everything under it. `removed` lists every id that went */
+export function removeNode(doc: DesignDoc, id: string): { doc: DesignDoc; removed: string[] } {
+  const removed: string[] = [];
+  const drop = (list: DesignNode[]): DesignNode[] =>
+    list.flatMap((node) => {
+      if (node.id === id) {
+        walkNodes([node], (gone) => removed.push(gone.id));
+        return [];
+      }
+      if (node.kind !== 'text' && node.children) {
+        const children = drop(node.children);
+        const { children: _, ...rest } = node;
+        return [(children.length > 0 ? { ...rest, children } : rest) as DesignNode];
+      }
+      return [node];
+    });
+  const nodes = drop(doc.nodes);
+  return { doc: removed.length > 0 ? { version: DESIGN_VERSION, nodes } : doc, removed };
+}
+
+/** The name a node is listed under */
+export function nodeLabel(node: DesignNode) {
+  if (node.name) return node.name;
+  if (node.kind === 'element') return node.tag;
+  if (node.kind === 'text') {
+    const text = node.text.replace(/\s+/g, ' ').trim();
+    return `"${text.length > 24 ? `${text.slice(0, 24)}…` : text}"`;
+  }
+  return node.story.split('--').join(' / ');
+}
+
+export const sameDesign = (a: DesignDoc | undefined, b: DesignDoc | undefined) =>
+  JSON.stringify(a ?? null) === JSON.stringify(b ?? null);

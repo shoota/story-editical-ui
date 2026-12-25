@@ -12,6 +12,11 @@ export const FEATURE_DEFS = {
     summary:
       "Class editor: add and remove an element's CSS classes, with a list of the classes the page's stylesheets define",
   },
+  design: {
+    core: true,
+    summary:
+      "Design pages: build a screen from the design system's components, and start new screens (saved pages are rendered whatever this says)",
+  },
 } as const satisfies Record<string, { core: boolean; summary: string }>;
 
 export type FeatureId = keyof typeof FEATURE_DEFS;

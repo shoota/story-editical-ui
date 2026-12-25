@@ -1,16 +1,19 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Button } from 'storybook/internal/components';
 import { styled } from 'storybook/theming/emotion';
 import { addons, useParameter, useStorybookApi, useStorybookState } from 'storybook/manager-api';
 import { componentToJsx } from '../shared/component.ts';
+import { parseDesign } from '../shared/design.ts';
 import {
+  type Draft,
   isSafeCssValue,
   isStyleName,
   normalizeOverrides,
   normalizeValue,
-  sameOverrides,
+  sameDraft,
   toCamelCase,
   toKebabCase,
+  withoutStrayDesign,
 } from '../shared/overrides.ts';
 import {
   type DuplicateResult,
@@ -29,6 +32,7 @@ import {
 import { APPLY_INSTRUCTION, buildPrompt, describeOverride } from '../shared/prompt.ts';
 import { ClassEditor } from './ClassEditor.tsx';
 import { openCompare } from './Compare.tsx';
+import { DesignSection } from './DesignSection.tsx';
 import { TokenPicker, useTokenResolver } from './TokenPicker.tsx';
 import {
   clearClip,
@@ -47,6 +51,7 @@ import {
   setState,
   undo,
   useStore,
+  waitUntil,
   writeDraft,
 } from './store.ts';
 import {
@@ -82,16 +87,24 @@ export function Panel() {
 }
 
 function Editor({ story }: { story: Story }) {
-  const saved = useParameter<StoryEditorParameters>(PARAM_KEY, {})?.overrides ?? [];
-  const draft = useStore((s) => s.drafts[story.id]);
+  const parameters = useParameter<StoryEditorParameters>(PARAM_KEY, {});
+  const saved = parameters?.overrides ?? [];
+  const savedDesign = useMemo(() => parseDesign(parameters?.design), [parameters?.design]);
+  const storedDraft = useStore((s) => s.drafts[story.id]);
+  const draft = useMemo(
+    () => withoutStrayDesign(storedDraft, savedDesign),
+    [storedDraft, savedDesign],
+  );
   const selection = useStore((s) => (s.selection?.storyId === story.id ? s.selection : undefined));
-  const overrides = draft ?? saved;
+  const overrides = draft?.overrides ?? saved;
   const [server, setServer] = useState<ServerInfo | null>();
 
   // Once the saved edits reach the story's parameters, the draft has done its job
   useEffect(() => {
-    if (draft && story.prepared && sameOverrides(draft, saved)) writeDraft(story.id, null);
-  }, [draft, saved, story.prepared]);
+    if (draft && story.prepared && sameDraft(draft, { overrides: saved, design: savedDesign })) {
+      writeDraft(story.id, null);
+    }
+  }, [draft, saved, savedDesign, story.prepared]);
 
   useEffect(() => {
     request<ServerInfo>(EVENTS.SERVER_INFO_REQUEST, {}, 5000).then(
@@ -117,6 +130,12 @@ function Editor({ story }: { story: Story }) {
       <Columns>
         <PartsSection story={story} saved={saved} overrides={overrides} selection={selection} />
         <ClipboardSection server={server} />
+        <DesignSection
+          story={story}
+          design={draft?.design ?? savedDesign}
+          selection={selection}
+          serverAvailable={server !== null}
+        />
         <ChangesSection story={story} draft={draft} overrides={overrides} />
         <StorySection story={story} draft={draft} />
         <AgentSection story={story} overrides={overrides} selection={selection} server={server} />
@@ -143,7 +162,7 @@ function suggestName(storyId: string, existingIds: string[]) {
   return name;
 }
 
-function StorySection({ story, draft }: { story: Story; draft?: ElementOverride[] }) {
+function StorySection({ story, draft }: { story: Story; draft?: Draft }) {
   const api = useStorybookApi();
   const [name, setName] = useState(() =>
     suggestName(story.id, Object.keys(api.getIndex()?.entries ?? {})),
@@ -156,12 +175,13 @@ function StorySection({ story, draft }: { story: Story; draft?: ElementOverride[
     setBusy(true);
     setStatus(undefined);
     try {
-      const overrides = draft && carry ? normalizeOverrides(draft) : undefined;
+      const overrides = draft && carry ? normalizeOverrides(draft.overrides) : undefined;
       const { newStoryId } = await request<DuplicateResult>(EVENTS.DUPLICATE_REQUEST, {
         storyId: story.id,
         importPath: story.importPath,
         newName: name.trim(),
         overrides,
+        design: draft && carry ? draft.design : undefined,
       });
       if (overrides) {
         writeDraft(story.id, null);
@@ -257,16 +277,6 @@ function ClipboardSection({ server }: { server?: ServerInfo | null }) {
       {paste.status && <Note tone={paste.status.tone}>{paste.status.text}</Note>}
     </Section>
   );
-}
-
-async function waitUntil(condition: () => boolean, timeoutMs = 15_000) {
-  const deadline = Date.now() + timeoutMs;
-  while (!condition()) {
-    if (Date.now() > deadline) {
-      throw new Error('The file was updated, but the story list has not picked it up');
-    }
-    await new Promise((resolve) => setTimeout(resolve, 200));
-  }
 }
 
 const GROUPS: { title: string; group: StylePropertyDef['group']; columns: number }[] = [
@@ -645,11 +655,7 @@ function openSource(api: ReturnType<typeof useStorybookApi>, source: string) {
   if (file) api.openInEditor({ file, line: Number(line), column: Number(column) });
 }
 
-function ChangesSection(props: {
-  story: Story;
-  draft?: ElementOverride[];
-  overrides: ElementOverride[];
-}) {
+function ChangesSection(props: { story: Story; draft?: Draft; overrides: ElementOverride[] }) {
   const { story, draft, overrides } = props;
   const unmatched = useStore((s) => s.unmatched[story.id]) ?? [];
   const staleText = useStore((s) => s.staleText[story.id]) ?? [];
@@ -664,6 +670,8 @@ function ChangesSection(props: {
         storyId: story.id,
         importPath: story.importPath,
         overrides: normalizeOverrides(overrides),
+        // Left out when there is no document or the feature is off: the file keeps what it has
+        design: getState().features.design ? draft?.design : undefined,
       });
       setStatus({ text: 'Saved to the story file' });
     } catch (error) {
@@ -818,7 +826,7 @@ function AgentSection(props: {
             variant="ghost"
             ariaLabel={false}
             onClick={() => {
-              writeDraft(story.id, agent.discarded!.overrides);
+              writeDraft(story.id, agent.discarded!.draft);
               setState({ agent: { ...agent, discarded: undefined } });
             }}
           >

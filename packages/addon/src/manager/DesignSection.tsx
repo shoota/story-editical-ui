@@ -1,0 +1,327 @@
+import React, { useMemo, useState } from 'react';
+import { Button } from 'storybook/internal/components';
+import { addons, useStorybookApi } from 'storybook/manager-api';
+import {
+  canHaveChildren,
+  type DesignDoc,
+  type DesignNode,
+  findNode,
+  nodeLabel,
+  nodeSelector,
+} from '../shared/design.ts';
+import { type ElementInfo, EVENTS, type NewScreenResult } from '../shared/protocol.ts';
+import {
+  deleteDesignNode,
+  describeStory,
+  insertDesignNode,
+  request,
+  useStore,
+  waitUntil,
+} from './store.ts';
+import { Details, Input, Note, Row, Section } from './ui.tsx';
+
+interface Props {
+  story: { id: string; importPath: string };
+  /** The document the page shows now (the draft's, or the saved one); none when it is not a design page */
+  design?: DesignDoc;
+  selection?: ElementInfo;
+  /** Whether there is a dev server to write files */
+  serverAvailable: boolean;
+}
+
+type Status = { text: string; tone?: 'error' } | undefined;
+
+/** Things that are not stories of the design system: plain elements to lay a screen out with */
+const PRESETS: { label: string; node: DesignNode }[] = [
+  { label: 'Container', node: { id: 'n1', kind: 'element', tag: 'div' } },
+  {
+    label: 'Heading',
+    node: {
+      id: 'n1',
+      kind: 'element',
+      tag: 'h2',
+      children: [{ id: 'n2', kind: 'text', text: 'Heading' }],
+    },
+  },
+  {
+    label: 'Paragraph',
+    node: {
+      id: 'n1',
+      kind: 'element',
+      tag: 'p',
+      children: [{ id: 'n2', kind: 'text', text: 'Text' }],
+    },
+  },
+  {
+    label: 'Link',
+    node: {
+      id: 'n1',
+      kind: 'element',
+      tag: 'a',
+      attrs: { href: '#' },
+      children: [{ id: 'n2', kind: 'text', text: 'Link' }],
+    },
+  },
+  { label: 'Divider', node: { id: 'n1', kind: 'element', tag: 'hr' } },
+];
+
+const MAX_LISTED = 80;
+
+export function DesignSection({ story, design, selection, serverAvailable }: Props) {
+  const enabled = useStore((s) => s.features.design);
+  if (!enabled) return null;
+  return (
+    <Section>
+      <h3>Design page</h3>
+      {design ? (
+        <Page story={story} design={design} selection={selection} />
+      ) : (
+        <Note>
+          This story renders a component. A design page is built from components and elements
+          instead. Start one below.
+        </Note>
+      )}
+      <NewScreen story={story} serverAvailable={serverAvailable} />
+    </Section>
+  );
+}
+
+function Page({
+  story,
+  design,
+  selection,
+}: {
+  story: Props['story'];
+  design: DesignDoc;
+  selection?: ElementInfo;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<Status>();
+
+  // New nodes go into the selected node when it can hold them, otherwise at the end of the page
+  const selected = selection?.node ? findNode(design, selection.node) : undefined;
+  // Only an element is a container: what is put into a component is passed to it as `children`,
+  // and a component that does not render them would show nothing
+  const parent = selected?.kind === 'element' && canHaveChildren(selected) ? selected : undefined;
+
+  const insert = async (make: () => Promise<{ node: unknown; dropped: string[] }>) => {
+    setBusy(true);
+    setStatus(undefined);
+    try {
+      const { node, dropped } = await make();
+      const problem = insertDesignNode(story.id, parent?.id, node);
+      if (problem) setStatus({ text: problem, tone: 'error' });
+      else if (dropped.length > 0) {
+        setStatus({ text: `Added without ${dropped.join(', ')} (not plain data)` });
+      }
+    } catch (error) {
+      setStatus({ text: (error as Error).message, tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <Note>
+        {parent
+          ? `New items go into ${nodeLabel(parent)}`
+          : 'New items go at the end of the page. Select a container element to add into it'}
+      </Note>
+      <Layers story={story} design={design} selection={selection} />
+      <Row>
+        {PRESETS.map((preset) => (
+          <Button
+            key={preset.label}
+            size="small"
+            ariaLabel={false}
+            disabled={busy}
+            onClick={() => insert(async () => ({ node: preset.node, dropped: [] }))}
+          >
+            + {preset.label}
+          </Button>
+        ))}
+      </Row>
+      <Palette disabled={busy} onPick={(id) => insert(() => describeStory(id))} />
+      {status && <Note tone={status.tone}>{status.text}</Note>}
+    </>
+  );
+}
+
+function Layers({
+  story,
+  design,
+  selection,
+}: {
+  story: Props['story'];
+  design: DesignDoc;
+  selection?: ElementInfo;
+}) {
+  const select = (id: string) =>
+    addons
+      .getChannel()
+      .emit(EVENTS.SELECT_ELEMENT, { storyId: story.id, selector: nodeSelector(id) });
+
+  const rows: { node: DesignNode; depth: number }[] = [];
+  const visit = (nodes: DesignNode[], depth: number) => {
+    for (const node of nodes) {
+      rows.push({ node, depth });
+      if (node.kind !== 'text' && node.children) visit(node.children, depth + 1);
+    }
+  };
+  visit(design.nodes, 0);
+
+  if (rows.length === 0) return <Note>The page is empty. Add a component below.</Note>;
+  return (
+    <div role="tree" aria-label="Page layers">
+      {rows.map(({ node, depth }) => (
+        <Row
+          key={node.id}
+          role="treeitem"
+          aria-selected={selection?.node === node.id}
+          style={{ paddingLeft: depth * 12, flexWrap: 'nowrap' }}
+        >
+          <button
+            type="button"
+            disabled={node.kind === 'text'}
+            onClick={() => select(node.id)}
+            style={{
+              flex: 1,
+              minWidth: 0,
+              textAlign: 'left',
+              background: 'none',
+              border: 0,
+              color: 'inherit',
+              font: 'inherit',
+              cursor: node.kind === 'text' ? 'default' : 'pointer',
+              fontWeight: selection?.node === node.id ? 700 : 400,
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {nodeLabel(node)}
+            <span style={{ opacity: 0.55 }}> {node.kind === 'component' ? '' : node.kind}</span>
+          </button>
+          <Button
+            size="small"
+            variant="ghost"
+            ariaLabel={`Delete ${nodeLabel(node)}`}
+            onClick={() => deleteDesignNode(story.id, node.id)}
+          >
+            Delete
+          </Button>
+        </Row>
+      ))}
+    </div>
+  );
+}
+
+/** The stories of the design system, from Storybook's own list */
+function Palette({ disabled, onPick }: { disabled: boolean; onPick: (storyId: string) => void }) {
+  const api = useStorybookApi();
+  const [filter, setFilter] = useState('');
+  const entries = api.getIndex()?.entries;
+  const groups = useMemo(() => {
+    const needle = filter.trim().toLowerCase();
+    const byTitle = new Map<string, { id: string; name: string }[]>();
+    let listed = 0;
+    for (const entry of Object.values(entries ?? {})) {
+      if (entry.type !== 'story') continue;
+      if (needle && !`${entry.title} ${entry.name}`.toLowerCase().includes(needle)) continue;
+      if (listed++ >= MAX_LISTED) break;
+      const list = byTitle.get(entry.title) ?? [];
+      list.push({ id: entry.id, name: entry.name });
+      byTitle.set(entry.title, list);
+    }
+    return [...byTitle];
+  }, [entries, filter]);
+
+  return (
+    <Details open>
+      <summary>Components</summary>
+      <Input
+        aria-label="Filter components"
+        placeholder="Filter"
+        value={filter}
+        onChange={(event) => setFilter(event.target.value)}
+        style={{ width: '100%' }}
+      />
+      {groups.length === 0 && <Note>No stories match</Note>}
+      {groups.map(([title, stories]) => (
+        <div key={title}>
+          <Note>{title}</Note>
+          <Row>
+            {stories.map((item) => (
+              <Button
+                key={item.id}
+                size="small"
+                ariaLabel={false}
+                disabled={disabled}
+                onClick={() => onPick(item.id)}
+              >
+                + {item.name}
+              </Button>
+            ))}
+          </Row>
+        </div>
+      ))}
+    </Details>
+  );
+}
+
+function NewScreen({ story, serverAvailable }: Pick<Props, 'story' | 'serverAvailable'>) {
+  const api = useStorybookApi();
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<Status>();
+
+  const create = async () => {
+    setBusy(true);
+    setStatus(undefined);
+    try {
+      // The title is always `Screens/<Name>`, whichever file the page is written to, so a name that
+      // is taken in another directory would make two stories with one id
+      const id = `screens-${name.trim().toLowerCase()}--default`;
+      if (api.getData(id))
+        throw new Error(`A story with the id ${id} exists already. Choose another name`);
+      const result = await request<NewScreenResult>(EVENTS.NEW_SCREEN_REQUEST, {
+        importPath: story.importPath,
+        name: name.trim(),
+      });
+      setStatus({ text: `Created ${result.file}` });
+      setName('');
+      await waitUntil(() => Boolean(api.getData(result.storyId)));
+      api.selectStory(result.storyId);
+    } catch (error) {
+      setStatus({ text: (error as Error).message, tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <Row>
+        <Input
+          aria-label="Name of the new screen"
+          placeholder="Name, such as Checkout"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          style={{ flex: 1 }}
+        />
+        <Button
+          size="small"
+          ariaLabel={false}
+          disabled={busy || !name.trim() || !serverAvailable}
+          onClick={create}
+        >
+          New screen
+        </Button>
+      </Row>
+      <Note>The file is written next to {story.importPath}</Note>
+      {!serverAvailable && <Note tone="warning">Creating a screen requires storybook dev</Note>}
+      {status && <Note tone={status.tone}>{status.text}</Note>}
+    </>
+  );
+}

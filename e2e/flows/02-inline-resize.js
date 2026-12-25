@@ -40,7 +40,7 @@ async (page) => {
   await page.waitForTimeout(600);
   out.after = await sz();
   const d = JSON.parse(await drafts());
-  out.style = Object.values(d)[0]?.[0]?.style;
+  out.style = Object.values(d)[0]?.overrides?.[0]?.style;
 
   // No hover box over the selected element, and no stale box is left after resizing
   await page.mouse.move(x - 10, y - 10);

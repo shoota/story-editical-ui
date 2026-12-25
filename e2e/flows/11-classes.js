@@ -252,7 +252,7 @@ async (page) => {
   await page.waitForTimeout(800);
   const draftEdit = await page.evaluate((selector) => {
     const drafts = JSON.parse(sessionStorage.getItem('story-editor:drafts') || '{}');
-    return (drafts['example-profilecard--default'] ?? []).find((o) => o.selector === selector);
+    return (drafts['example-profilecard--default']?.overrides ?? []).find((o) => o.selector === selector);
   }, forgedTarget);
   out.afterForgedEvents = {
     draftKeys: draftEdit ? Object.keys(draftEdit).sort() : null,
@@ -355,7 +355,7 @@ async (page) => {
       () =>
         JSON.parse(sessionStorage.getItem('story-editor:drafts') || '{}')[
           'example-button--primary'
-        ],
+        ]?.overrides,
     );
   await panel.getByRole('button', { name: 'Add a class' }).click();
   const search = page.getByRole('textbox', { name: 'Search classes' });

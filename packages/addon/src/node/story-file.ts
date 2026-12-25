@@ -4,6 +4,7 @@ import { formatFileContent, getProjectRoot } from 'storybook/internal/common';
 import { sanitize, storyNameFromExport, toId } from 'storybook/internal/csf';
 import { type CsfFile, printCsf, readCsf, unwrapExpression } from 'storybook/internal/csf-tools';
 import { MAX_CLASS_CHANGES, normalizeClasses } from '../shared/classes.ts';
+import { type DesignDoc, sanitizeDesign } from '../shared/design.ts';
 import {
   isOverrideSelector,
   MAX_OVERRIDES,
@@ -138,15 +139,57 @@ export function findObject(csf: CsfFile, exportName: string) {
   return found.object;
 }
 
-function writeOverrides(csf: CsfFile, exportName: string, overrides: ElementOverride[]) {
+/** The document a request carries, checked. `null` is "no document" and `undefined` is "leave it" */
+export function sanitizeDesignInput(input: unknown): DesignDoc | null | undefined {
+  if (input === undefined || input === null) return input;
+  const result = sanitizeDesign(input);
+  if (!result.ok) throw new StoryEditorError(`Invalid design: ${result.error}`);
+  return result.doc;
+}
+
+/**
+ * Writes `parameters.storyEditor`: the overrides and, on a design page, the document. With
+ * `design` undefined the document the story already has is kept as it is, so saving edits to a
+ * page never loses its structure; a document that cannot be read from the file is not replaced.
+ */
+function writeOverrides(
+  csf: CsfFile,
+  exportName: string,
+  overrides: ElementOverride[],
+  design?: DesignDoc | null,
+) {
   const story = findObject(csf, exportName);
   // Setting down to `storyEditor.overrides` would complicate the case where the spread source has
   // no storyEditor, so replace `storyEditor` as a whole
   const path = ['parameters', PARAM_KEY];
-  const assign = (list: ElementOverride[]) => story.set(path, { overrides: list } as never);
+
+  let kept: DesignDoc | undefined;
+  if (design === undefined) {
+    const existing = story.inspect([...path, 'design']);
+    if (existing.kind === 'value') {
+      const doc = sanitizeDesign(story.getValue([...path, 'design']));
+      if (!doc.ok)
+        throw new StoryEditorError(`The design in this story is not valid: ${doc.error}`);
+      kept = doc.doc;
+    } else if (existing.kind !== 'missing' && story.inspect(path).kind === 'value') {
+      // `storyEditor` is written out here but its `design` is not (a variable, say). When the
+      // whole of `storyEditor` is unreadable (inherited through a spread) nothing is known, and the
+      // caller's own copy of the document is what gets written
+      throw new StoryEditorError(
+        `${exportName} has a design that cannot be rewritten automatically`,
+      );
+    }
+  }
+  const document = design === undefined ? kept : (design ?? undefined);
+  const value = (list: ElementOverride[]) =>
+    ({
+      ...(list.length > 0 || !document ? { overrides: list } : {}),
+      ...(document ? { design: document } : {}),
+    }) as never;
+  const assign = (list: ElementOverride[]) => story.set(path, value(list));
 
   let result;
-  if (overrides.length > 0) {
+  if (overrides.length > 0 || document) {
     result = assign(overrides);
   } else if (story.inspect(path).kind !== 'missing') {
     result = story.remove(path);
@@ -175,6 +218,7 @@ export function duplicateInCsf(
   exportName: string,
   newName: string,
   overrides?: ElementOverride[],
+  design?: DesignDoc | null,
 ) {
   if (!IDENTIFIER.test(newName)) {
     throw new StoryEditorError(`Cannot use as an export name: ${newName}`);
@@ -220,7 +264,7 @@ export function duplicateInCsf(
         const removed = copy.remove(['name']);
         if (!removed.ok) copy.set(['name'], storyNameFromExport(newName));
       }
-      if (overrides) writeOverrides(csf, newName, overrides);
+      if (overrides) writeOverrides(csf, newName, overrides, design);
     } catch (error) {
       failure = error;
       return false;
@@ -237,17 +281,35 @@ export async function save(file: string, csf: CsfFile) {
 
 export async function duplicateStory(
   file: string,
-  { storyId, newName, overrides }: DuplicateRequest,
+  { storyId, newName, overrides, design }: DuplicateRequest,
+  allowDesign = true,
 ): Promise<DuplicateResult> {
+  if (design !== undefined && design !== null && !allowDesign) {
+    throw new StoryEditorError('Design pages are turned off (addon option "features")');
+  }
   const { csf, story } = await readStory(file, storyId);
-  duplicateInCsf(csf, story.exportName!, newName, overrides && sanitizeOverrides(overrides));
+  duplicateInCsf(
+    csf,
+    story.exportName!,
+    newName,
+    overrides && sanitizeOverrides(overrides),
+    sanitizeDesignInput(design),
+  );
   await save(file, csf);
   const componentId = storyId.split('--')[0]!;
   return { newStoryId: toId(componentId, storyNameFromExport(newName)), exportName: newName };
 }
 
-export async function saveOverrides(file: string, { storyId, overrides }: SaveRequest) {
+export async function saveOverrides(
+  file: string,
+  { storyId, overrides, design }: SaveRequest,
+  allowDesign = true,
+) {
+  if (design !== undefined && !allowDesign) {
+    throw new StoryEditorError('Design pages are turned off (addon option "features")');
+  }
+  const document = sanitizeDesignInput(design);
   const { csf, story } = await readStory(file, storyId);
-  writeOverrides(csf, story.exportName!, sanitizeOverrides(overrides));
+  writeOverrides(csf, story.exportName!, sanitizeOverrides(overrides), document);
   await save(file, csf);
 }
