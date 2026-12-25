@@ -15,7 +15,6 @@ import {
   removeNode,
   sanitizeDesign,
   selectorNode,
-  walkNodes,
 } from '../shared/design.ts';
 import {
   DRAFT_KEY,
@@ -24,6 +23,7 @@ import {
   parseDrafts,
   sameDraft,
   updateOverrides,
+  withoutOrphanOverrides,
   withoutStrayDesign,
 } from '../shared/overrides.ts';
 import {
@@ -165,18 +165,6 @@ export const effective = (storyId: string): Draft => {
   return withoutStrayDesign(draft, draft.design && savedDesignOf(storyId)) ?? savedDraftOf(storyId);
 };
 
-/** An edit never names a node that is not on the page: the node's id could come back for another */
-function withoutOrphans(draft: Draft): Draft {
-  if (!draft.design) return draft;
-  const ids = new Set<string>();
-  walkNodes(draft.design.nodes, (node) => ids.add(node.id));
-  const overrides = draft.overrides.filter((override) => {
-    const node = selectorNode(override.selector);
-    return !node || ids.has(node);
-  });
-  return overrides.length === draft.overrides.length ? draft : { ...draft, overrides };
-}
-
 interface History {
   past: Draft[];
   future: Draft[];
@@ -212,7 +200,7 @@ export function commitList(storyId: string, next: ElementOverride[], coalesce?: 
 
 /** One undo step over the overrides and the document together */
 export function commitDraft(storyId: string, draft: Draft, coalesce?: string) {
-  const next = withoutOrphans(draft);
+  const next = withoutOrphanOverrides(draft);
   const before = effective(storyId);
   if (sameDraft(before, next)) return;
   const history = historyOf(storyId);

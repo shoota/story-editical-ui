@@ -1,5 +1,5 @@
 import { applyClassPatch, normalizeClasses } from './classes.ts';
-import { type DesignDoc, parseDesign, sameDesign } from './design.ts';
+import { type DesignDoc, parseDesign, sameDesign, selectorNode, walkNodes } from './design.ts';
 import {
   type EditPatch,
   type EditTarget,
@@ -59,6 +59,18 @@ const keepOverrides = (list: unknown[]) =>
  */
 export const withoutStrayDesign = (draft: Draft | undefined, savedDesign: unknown) =>
   draft?.design && !savedDesign ? { overrides: draft.overrides } : draft;
+
+/** An edit never names a node that is not on the page: the node's id could be handed out again */
+export function withoutOrphanOverrides(draft: Draft): Draft {
+  if (!draft.design) return draft;
+  const ids = new Set<string>();
+  walkNodes(draft.design.nodes, (node) => ids.add(node.id));
+  const overrides = draft.overrides.filter((override) => {
+    const node = selectorNode(override.selector);
+    return !node || ids.has(node);
+  });
+  return overrides.length === draft.overrides.length ? draft : { ...draft, overrides };
+}
 
 function readDrafts(raw: string | null): Drafts {
   try {

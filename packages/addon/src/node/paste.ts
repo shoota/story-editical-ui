@@ -197,9 +197,10 @@ export async function pasteComponent(
   }
 
   const { csf, story } = await readStory(storyFile, storyId);
-  // A design page renders its document and never calls `render`, so a paste would be written and never shown
+  // A design page renders its document and never calls `render`, so a paste would be written and never shown.
+  // Only a document that is there to read counts: a story built from a spread or a call is not refused
   const found = csf.storyObject(story.exportName!);
-  if (found?.ok && found.object.inspect(['parameters', PARAM_KEY, 'design']).kind !== 'missing') {
+  if (found?.ok && found.object.inspect(['parameters', PARAM_KEY, 'design']).kind === 'value') {
     throw new StoryEditorError(
       'A design page cannot take a pasted component. Add one from the palette instead',
     );

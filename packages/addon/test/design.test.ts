@@ -22,6 +22,7 @@ import {
   isOverrideSelector,
   parseDrafts,
   sameDraft,
+  withoutOrphanOverrides,
   withoutStrayDesign,
 } from '../src/shared/overrides.ts';
 
@@ -624,6 +625,39 @@ describe('drafts', () => {
     assert.equal(withoutStrayDesign(undefined, undefined), undefined);
     const plain = { overrides: [] };
     assert.equal(withoutStrayDesign(plain, undefined), plain);
+  });
+
+  test('drops an edit that names a node that is not on the page', () => {
+    const edit = (selector: string) => ({ selector, tag: 'p', label: 'p', hidden: true as const });
+    const design = accepted(
+      doc([
+        {
+          id: 'n1',
+          kind: 'element',
+          tag: 'div',
+          children: [{ id: 'n3', kind: 'text', text: 'x' }],
+        },
+      ]),
+    );
+    const draft = {
+      overrides: [
+        edit('[data-se-node="n1"]'),
+        edit('[data-se-node="n3"] > p:nth-of-type(1)'),
+        edit('[data-se-node="n2"] > p:nth-of-type(1)'),
+        edit('> p:nth-of-type(2)'),
+      ],
+      design,
+    };
+    assert.deepEqual(
+      withoutOrphanOverrides(draft).overrides.map((o) => o.selector),
+      ['[data-se-node="n1"]', '[data-se-node="n3"] > p:nth-of-type(1)', '> p:nth-of-type(2)'],
+    );
+    // Nothing to drop: the same object comes back
+    const clean = { overrides: [edit('[data-se-node="n1"]')], design };
+    assert.equal(withoutOrphanOverrides(clean), clean);
+    // A story that is not a page has no nodes to name
+    const plainDraft = { overrides: [edit('[data-se-node="n9"]')] };
+    assert.equal(withoutOrphanOverrides(plainDraft), plainDraft);
   });
 
   test('compares overrides and document together', () => {

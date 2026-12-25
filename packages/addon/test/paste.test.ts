@@ -330,6 +330,61 @@ export const Default = { parameters: { storyEditor: { design: { version: 1, node
     assert.equal(await readFile(file, 'utf8'), page);
   });
 
+  test('pastes into stories whose parameters cannot be read, as before design pages', async () => {
+    // The check that refuses a design page must not refuse a story only because it is built from
+    // something else: a spread, a shared object, a call
+    for (const story of [
+      '{ ...Base }',
+      '{ ...Base, parameters: { layout: "centered" } }',
+      '{ parameters: shared }',
+      '{ parameters: { ...shared } }',
+      '{ parameters: { storyEditor: shared } }',
+      '{ parameters: { storyEditor: { overrides: [] } } }',
+      '{ parameters: makeParameters() }',
+    ]) {
+      const { dir, file } = await setup();
+      await writeFile(
+        file,
+        `import { Card } from '../Card';
+const shared = { layout: 'padded' };
+const makeParameters = () => ({ layout: 'centered' });
+const Base = { args: { name: 'Jane' } };
+export default { title: 'Example/Card', component: Card };
+export const Default = ${story};
+`,
+      );
+      const result = await pasteComponent(file, request(clip), dir, dir);
+      assert.equal(result.name, 'Button', story);
+      assert.match(
+        await readFile(file, 'utf8'),
+        /<Button variant="primary">Follow<\/Button>/,
+        story,
+      );
+    }
+  });
+
+  test('refuses a design page however its document is written', async () => {
+    for (const parameters of [
+      '{ storyEditor: { design: { version: 1, nodes: [] } } }',
+      '{ storyEditor: { design: makeDesign() } }',
+      '{ storyEditor: { overrides: [], design: null } }',
+    ]) {
+      const { dir, file } = await setup();
+      const page = `import { Card } from '../Card';
+const makeDesign = () => ({ version: 1, nodes: [] });
+export default { title: 'Example/Card', component: Card };
+export const Default = { parameters: ${parameters} };
+`;
+      await writeFile(file, page);
+      await assert.rejects(
+        pasteComponent(file, request(clip), dir, dir),
+        /design page/,
+        parameters,
+      );
+      assert.equal(await readFile(file, 'utf8'), page);
+    }
+  });
+
   test('reports the props that were not copied', async () => {
     const { dir, file } = await setup();
     const result = await pasteComponent(file, request({ ...clip, omitted: ['onClick'] }), dir, dir);

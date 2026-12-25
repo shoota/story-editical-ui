@@ -156,7 +156,13 @@ async (page) => {
         stamps: await stamps(),
         overrides: dNode?.overrides?.length,
         children: dNode?.design?.nodes?.[0]?.children?.length,
+        selectedRows: await layers().locator('[aria-selected="true"]').count(),
       };
+      expect(
+        'the selection goes with the node it was on',
+        out.deleteKey.selectedRows === 0,
+        out.deleteKey,
+      );
       expect(
         'Delete on a node element removes the node',
         !out.deleteKey.stamps.includes('n7:button') &&
