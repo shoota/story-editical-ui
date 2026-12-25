@@ -111,6 +111,12 @@ describe('applyClassPatch', () => {
       assert.deepEqual(applyClassPatch(bad as never, { add: ['a'] }), { add: ['a'] });
     }
   });
+  test('a patch that is not made of lists does not throw', () => {
+    for (const bad of [{ add: 5 }, { remove: 'xyz' }, { forget: { length: 3 } }, null, 7, [1]]) {
+      assert.doesNotThrow(() => applyClassPatch({ add: ['a'] }, bad as never));
+      assert.deepEqual(applyClassPatch({ add: ['a'] }, bad as never), { add: ['a'] });
+    }
+  });
   test('a class called __proto__ is only a name', () => {
     const result = applyClassPatch(undefined, { add: ['__proto__', 'constructor'] });
     assert.deepEqual(result, { add: ['__proto__', 'constructor'] });

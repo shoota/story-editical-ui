@@ -186,56 +186,115 @@ async (page) => {
     attr: await classAttr('.card h2'),
   };
 
-  // (5c) Forged events from the preview cannot break the panel, with or without a selection
+  // (5c) Forged events sent from inside the preview (where story code runs) reach the manager and
+  // cannot break the panel. Receipt is checked: the forged label shows up, and the forged edit
+  // lands in the draft with only the fields of a target
+  const inPreview = (fn, arg) =>
+    page.evaluate(
+      ([src, a]) => {
+        const win = document.querySelector('#storybook-preview-iframe').contentWindow;
+        return win.eval(`(${src})`)(a);
+      },
+      [fn.toString(), arg],
+    );
+  const forgedTarget = '> article:nth-of-type(1)';
+  // A real selection, captured as the manager receives it; the forged ones are copies of it
   await page.evaluate(() => {
+    window.__STORYBOOK_ADDONS_CHANNEL__.on('story-editor/element-selected', (info) => {
+      if (info) window.__lastInfo = info;
+    });
+  });
+  await click('.card-role');
+  const real = await page.evaluate(() => window.__lastInfo);
+  const forgeSelection = (change) =>
+    inPreview(
+      (info) => window.__STORYBOOK_ADDONS_CHANNEL__.emit('story-editor/element-selected', info),
+      change,
+    );
+  const { classes: _dropped, ...withoutList } = real;
+  await forgeSelection({ ...withoutList, label: 'forged one' });
+  await page.waitForTimeout(500);
+  out.forgedNoList = {
+    shown: (await panel.locator('strong').first().textContent()).includes('forged one'),
+    chips: await chips(),
+  };
+  await forgeSelection({ ...real, classes: 5, label: 'forged two' });
+  await page.waitForTimeout(500);
+  out.forgedWrongList = {
+    shown: (await panel.locator('strong').first().textContent()).includes('forged two'),
+    chips: await chips(),
+  };
+  await forgeSelection({
+    ...real,
+    classes: ['ok', 7, null, {}, 'x'.repeat(500)],
+    label: 'forged four',
+  });
+  await page.waitForTimeout(500);
+  out.forgedMixedList = {
+    shown: (await panel.locator('strong').first().textContent()).includes('forged four'),
+    chips: await chips(),
+  };
+  await inPreview(() => {
     const channel = window.__STORYBOOK_ADDONS_CHANNEL__;
-    const target = { selector: '> article:nth-of-type(1)', tag: 'article', label: 'x' };
-    // A selection with no classes list, and one with the wrong kind of thing in it
-    channel.emit('story-editor/element-selected', { ...target, sources: [], html: '', text: '', style: {} });
-    channel.emit('story-editor/element-selected', { ...target, classes: 5, sources: [], html: '', text: '', style: {} });
-    // An edit whose target carries data that does not belong to a target
+    const target = { selector: '> article:nth-of-type(1)', tag: 'article', label: 'forged three' };
+    // An edit whose target carries data that does not belong to a target, and a patch that is not lists
     channel.emit('story-editor/commit-edit', {
       storyId: 'example-profilecard--default',
       target: { ...target, classes: { add: 5, remove: 'x' }, style: { color: 'red' } },
       patch: { hidden: true },
     });
+    channel.emit('story-editor/commit-edit', {
+      storyId: 'example-profilecard--default',
+      target,
+      patch: { classes: { add: 5, remove: 'x', forget: { length: 2 } } },
+    });
   });
   await page.waitForTimeout(800);
+  const draftEdit = await page.evaluate((selector) => {
+    const drafts = JSON.parse(sessionStorage.getItem('story-editor:drafts') || '{}');
+    return (drafts['example-profilecard--default'] ?? []).find((o) => o.selector === selector);
+  }, forgedTarget);
   out.afterForgedEvents = {
+    draftKeys: draftEdit ? Object.keys(draftEdit).sort() : null,
     panelAlive: await panel.getByRole('button', { name: 'Save to this story' }).isVisible(),
     errorBoundary: await page.getByText('This addon has errors').count(),
   };
   await page.evaluate(() => sessionStorage.clear());
 
-  // (6) A forged draft: a bad name must not stop the rest from applying, and nothing throws
-  await page.evaluate(() => {
+  // (6) A forged draft. Bad class data of every shape sits on elements of its own; after the
+  // reload each one is selected, so the editor renders with it, and one chip is clicked
+  const fifty = Array.from({ length: 50 }, (_, i) => `c${String(i).padStart(2, '0')}`);
+  await page.evaluate((names) => {
     const id = 'example-profilecard--default';
+    const at = (path, extra) => ({
+      selector: `> article:nth-of-type(1)${path}`,
+      label: 'x',
+      ...extra,
+    });
     sessionStorage.setItem(
       'story-editor:drafts',
       JSON.stringify({
         [id]: [
-          {
-            selector: '> article:nth-of-type(1)',
+          at('', {
             tag: 'article',
-            label: 'x',
             classes: { add: ['ok-class', 'a b', 'x"y', '<b>', ''], remove: [5, null, 'card'] },
-          },
-          {
-            selector: '> article:nth-of-type(1) > header:nth-of-type(1)',
+          }),
+          at(' > header:nth-of-type(1)', {
             tag: 'header',
-            label: 'h',
             style: { color: 'rgb(255, 0, 0)' },
-          },
-          {
-            selector: '> article:nth-of-type(1) > p:nth-of-type(1)',
-            tag: 'p',
-            label: 'p',
+            classes: { add: 5 },
+          }),
+          at(' > header:nth-of-type(1) > div:nth-of-type(2) > h2:nth-of-type(1)', {
+            tag: 'h2',
             classes: 'not-an-object',
-          },
+          }),
+          at(' > p:nth-of-type(1)', { tag: 'p', classes: { add: names } }),
+          at(' > ul:nth-of-type(1)', { tag: 'ul', classes: { remove: { includes: 1 } } }),
+          at(' > footer:nth-of-type(1)', { tag: 'footer', classes: { add: [{}] } }),
         ],
       }),
     );
-  });
+  }, fifty);
   await page.reload();
   await frame.locator('.card, article').first().waitFor({ timeout: 60000 });
   await page.waitForTimeout(2000);
@@ -245,9 +304,99 @@ async (page) => {
       .first()
       .evaluate((e) => [...e.classList].sort()),
     headerColor: await css('.card-header', 'color'),
+    bio: (await classes('.card-bio')).filter((n) => n.startsWith('c')).length,
   };
 
-  // The forged draft would otherwise stay in this tab's sessionStorage and break the next flow
+  // (6b) Select each element: the editor must render with whatever is stored, and still work
+  await page.getByRole('tab', { name: 'Story Editor' }).click();
+  await tool.click();
+  await page.waitForTimeout(400);
+  const tree = panel.getByRole('tree', { name: 'Layers' });
+  const select = async (name) => {
+    await tree.getByRole('treeitem', { name }).first().click();
+    await page.waitForTimeout(500);
+  };
+  const shapes = {};
+  for (const [key, name] of [
+    ['header', /header\.card-header/],
+    ['heading', /h2\.card-name/],
+    ['list', /ul\.tags/],
+    ['footer', /footer\.card-actions/],
+  ]) {
+    await select(name);
+    shapes[key] = {
+      chips: (await chips()).length,
+      addEnabled: await panel.getByRole('button', { name: 'Add a class' }).isEnabled(),
+    };
+  }
+  await select(/p\.card-bio/);
+  shapes.bio = {
+    chips: (await chips()).length,
+    addDisabled: await panel.getByRole('button', { name: 'Add a class' }).isDisabled(),
+    limitNote: await panel.getByText(/At most 50 added/).count(),
+  };
+  // Clicking × on a chip of an element whose stored data was bad goes through the whole patch path
+  await select(/footer\.card-actions/);
+  await panel.getByRole('button', { name: 'Remove class card-actions' }).click();
+  await page.waitForTimeout(500);
+  shapes.removedOnBad = !(await classes('footer')).includes('card-actions');
+  out.shapes = shapes;
+  out.errorBoundaryAfterSelect = await page.getByText('This addon has errors').count();
+  await page.evaluate(() => sessionStorage.clear());
+
+  // (7) Typing a name, and what the list offers or refuses. The Button story, from a clean draft
+  await open('example-button--primary', '.button');
+  await tool.click();
+  await page.waitForTimeout(400);
+  await click('.button');
+  const heading = () => panel.getByRole('heading', { name: /Edits/ }).textContent();
+  const draft = () =>
+    page.evaluate(
+      () =>
+        JSON.parse(sessionStorage.getItem('story-editor:drafts') || '{}')[
+          'example-button--primary'
+        ],
+    );
+  await panel.getByRole('button', { name: 'Add a class' }).click();
+  const search = page.getByRole('textbox', { name: 'Search classes' });
+  await search.fill('bad name');
+  out.invalidTyped = {
+    addRow: await page.getByRole('option', { name: /Add “/ }).count(),
+    empty: await page.getByText('No matching class').count(),
+  };
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  out.invalidTyped.draftAfterEnter = (await draft())?.length ?? 0;
+  await search.fill('my-custom-class');
+  out.typedRow = await page.getByRole('option', { name: /Add “my-custom-class”/ }).count();
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(500);
+  out.typedAdded = {
+    chips: await chips(),
+    classes: await classes('.button'),
+    heading: await heading(),
+  };
+  // A class the component renders, taken away and then chosen again from the list, is put back:
+  // no "+" chip, and nothing left to store for it
+  await panel.getByRole('button', { name: 'Take away added class my-custom-class' }).click();
+  await panel.getByRole('button', { name: 'Remove class button-primary' }).click();
+  await page.waitForTimeout(400);
+  out.removedOriginal = { heading: await heading(), chips: await chips() };
+  await panel.getByRole('button', { name: 'Add a class' }).click();
+  await search.fill('button-primary');
+  await page
+    .getByRole('option', { name: /^button-primary/ })
+    .first()
+    .click();
+  await page.waitForTimeout(500);
+  out.pickedAgain = {
+    chips: await chips(),
+    plusChips: (await chips()).filter((c) => c.startsWith('+')).length,
+    heading: await heading(),
+    draft: JSON.stringify(await draft()),
+    classes: await classes('.button'),
+  };
+
   await page.evaluate(() => sessionStorage.clear());
   out.consoleErrors = errors;
   return out;

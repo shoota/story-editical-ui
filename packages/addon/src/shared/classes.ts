@@ -81,17 +81,21 @@ export function applyClassPatch(
   const normalized = normalizeClasses(current);
   const add = new Set(normalized?.add);
   const remove = new Set(normalized?.remove);
-  for (const name of patch.add ?? []) {
+  // A patch can arrive from the preview in any shape, so each list is checked to be one
+  const list = (value: unknown): unknown[] =>
+    Array.isArray(value) ? value.slice(0, MAX_CLASS_CHANGES * 4) : [];
+  for (const name of list(patch?.add)) {
     if (!isClassName(name)) continue;
     remove.delete(name);
     if (add.size < MAX_CLASS_CHANGES) add.add(name);
   }
-  for (const name of patch.remove ?? []) {
+  for (const name of list(patch?.remove)) {
     if (!isClassName(name)) continue;
     add.delete(name);
     if (remove.size < MAX_CLASS_CHANGES) remove.add(name);
   }
-  for (const name of patch.forget ?? []) {
+  for (const name of list(patch?.forget)) {
+    if (typeof name !== 'string') continue;
     add.delete(name);
     remove.delete(name);
   }
