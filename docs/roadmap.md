@@ -99,10 +99,13 @@ A token is a CSS custom property (`--name`) declared in a stylesheet the preview
 
 ## 6. Classes
 
-- **Discovery (preview).** Walk the same stylesheets; for every selector, collect the class names that appear in it (`.btn`, `.btn--primary`, `.u-flex`). Keep one example declaration block per class, the selector shapes it needs (for example `.card > .title` is not a standalone utility), and group by prefix (`btn`, `u-`). Classes that only appear inside a descendant or pseudo-state selector are marked as dependent.
-- **Use on existing stories.** The selected element's classes are listed; adding or removing one is stored in the element's override (`classes: { add, remove }`) and applied to the live element, re-applied when the framework re-renders it. A search box lists classes with a preview of their declarations.
-- **Use on design pages.** `className` is part of the node.
-- **Safety.** A class name must match `^[A-Za-z_][A-Za-z0-9_-]{0,79}$`. Names are never put into a selector or a style sheet as raw text without that check.
+Implemented in M2; the details and the checks are in [design.md §3.11](design.md#311-classes).
+
+- **Discovery (preview).** Walk the same stylesheets as tokens; for every selector, collect the class names that appear in it (`.btn`, `.btn--primary`, `.u-flex`). Keep up to three example rules per class and group by prefix (`btn`, `u-`). A class has a role: `own` (it styles an element by itself), `container` (it only appears on an ancestor, like a theme class) or `dependent` (it needs another class or a state, like `.btn:hover`).
+- **Use on existing stories.** The selected element's classes are listed; adding or removing one is stored in the element's override (`classes: { add, remove }`) and applied to the live element through `classList`, re-applied when the framework re-renders it. Undo restores the exact original `class` attribute. A search box lists classes with the declarations they bring.
+- **Use on design pages.** `className` is part of the node (M3).
+- **Safety.** A class name must match `^[A-Za-z_][A-Za-z0-9_-]{0,79}$`, checked in the manager, the preview and the server. Names are never put into a selector or a style sheet.
+- **Left for later.** Names that need CSS escapes (Tailwind's `md:flex`, `w-1/2`) are counted but not offered. This matters for M7 if the chosen design system uses them; the fix is to accept any name that `CSS.escape` can round-trip, and to keep the strict pattern only where a name is written to a file.
 
 ## 7. Structure operations (design pages)
 
@@ -116,13 +119,44 @@ Each milestone is one pull request, written, accepted and merged before the next
 | --- | --- | --- |
 | M0 | This plan | Reviewed and merged |
 | M1 (done) | **Tokens and feature flags.** Discovery, picker in the inspector, `features` option plumbing (server → manager → preview), token-based example CSS | Tokens from `:root`, themes, `@layer` and `@property` are listed with types and resolved values; choosing a token saves `var(--x)`; switching the theme attribute changes the resolved swatch; a token-typed field rejects values of another type with a hint, not silently |
-| M2 | **Classes.** Discovery, add/remove on existing stories, search, preview of declarations | Add and remove survive re-render and reload after saving; invalid names are rejected; undo restores |
+| M2 (done) | **Classes.** Discovery, add/remove on existing stories, search, preview of declarations | Add and remove survive re-render and reload after saving; invalid names are rejected; undo restores |
 | M3 | **Design pages core.** Document, renderer, palette from the index, New screen, insert, delete, select, save | A screen is built from three components, saved, reloaded and identical; the document file passes the schema check; hostile documents are rejected |
 | M4 | **Structure and layout.** Move, reorder, duplicate, wrap, unwrap, canvas drag and drop, auto-layout controls | Wrap and unwrap are inverse; dragging into a different parent works; undo and redo over every operation |
 | M5 | **Text, props and Controls.** Props editing from `argTypes`, bind to control, text linking | A bound text edited on the canvas changes the Controls panel and the reverse; the saved story file has `args` and `argTypes` |
 | M6 | **Export and file undo.** Export as JSX/TSX component, copy as HTML, server-side snapshot undo for file writes | Exported code compiles (`tsc`) and renders the same DOM as the design page; undo of a file write is refused when the file changed |
 | M7 | **OSS design system example.** A second example on a real design system with React components, CSS variables and classes | The whole flow (tokens, classes, compose, export) runs on it; gaps found are fixed or documented |
 | M8+ | Optional features (§9), one pull request each | Off by default, on through config, documented |
+
+### Status
+
+Milestones are ticked when they are merged. Each optional feature in §9 is one pull request and is ticked when it is merged, off by default, and documented.
+
+| Item | Status |
+| --- | --- |
+| M0 plan | done |
+| M1 tokens and feature flags | done |
+| M2 classes | done |
+| M3 design pages core | not started |
+| M4 structure and layout | not started |
+| M5 text, props and Controls | not started |
+| M6 export and file undo | not started |
+| M7 OSS design system example | not started |
+| `pseudoStates` | not started |
+| `contrast` | not started |
+| `viewports` | not started |
+| `themeMatrix` | not started |
+| `contentStress` | not started |
+| `a11yOutline` | not started |
+| `cvdSimulation` | not started |
+| `redlines` | not started |
+| `tokenLint` | not started |
+| `cssCoverage` | not started |
+| `mediaEmulation` | not started |
+| `embedStory` | not started |
+| `webComponents` | not started |
+| `tokensJson` | not started |
+| `htmlSnapshot` | not started |
+| `agent` | done (exists since the first version, opt-in) |
 
 ## 9. Configuration and optional features
 
@@ -140,7 +174,7 @@ addons: [
 ];
 ```
 
-The server resolves and validates the option (unknown names are warned about, not ignored silently) and sends the result to the manager in `ServerInfo`. The manager gates its own UI on it and asks the preview to start a feature's work only when that feature is on (tokens are collected on the manager's first request), so code of a feature that is off does nothing.
+The server resolves and validates the option (unknown names are warned about, not ignored silently) and sends the result to the manager in `ServerInfo`. The manager gates its own UI on it and asks the preview to start a feature's work only when that feature is on (the token and class catalogs are collected on the manager's first request), so code of a feature that is off does nothing.
 
 Optional features that are specific to HTML being what Storybook renders. None of them changes what is saved unless said so:
 

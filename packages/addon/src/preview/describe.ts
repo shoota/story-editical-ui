@@ -1,3 +1,4 @@
+import { MAX_ELEMENT_CLASSES } from '../shared/classes.ts';
 import { toKebabCase } from '../shared/overrides.ts';
 import {
   type EditTarget,
@@ -7,7 +8,10 @@ import {
   STYLE_PROPERTIES,
 } from '../shared/protocol.ts';
 import { describeComponent } from './component.ts';
-import { leafTextNodes, type Mount, originalText } from './apply.ts';
+import { leafTextNodes, type Mount, originalClasses, originalText } from './apply.ts';
+
+/** What the inspector shows of an element's class list */
+const MAX_CLASS_NAME = 80;
 
 export const isBoundary = (mount: Mount, node: Element | null) =>
   !node || node === mount.root || node === document.body;
@@ -74,5 +78,8 @@ export function describe(element: Element, mount: Mount): ElementInfo {
       STYLE_PROPERTIES.map((p) => [p, style.getPropertyValue(toKebabCase(p))]),
     ) as ElementInfo['computed'],
     component: describeComponent(element),
+    classes: originalClasses(mount, element)
+      .filter((name) => name.length <= MAX_CLASS_NAME)
+      .slice(0, MAX_ELEMENT_CLASSES),
   };
 }

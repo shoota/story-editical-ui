@@ -10,34 +10,12 @@ import {
   type TokenDeclaration,
 } from '../shared/tokens.ts';
 import { mounts } from './apply.ts';
-import { UI_ATTR } from './overlay.ts';
+import { onStylesChanged, walkStyleSheets } from './stylesheets.ts';
 
 interface Found {
   declarations: TokenDeclaration[];
   syntax?: string;
   initial?: string;
-}
-
-/** The style elements the addon itself writes (overrides and the live preview of a drag) */
-const isOwnSheet = (sheet: CSSStyleSheet) => {
-  const node = sheet.ownerNode;
-  return (
-    node instanceof HTMLElement &&
-    (node.dataset.storyEditor !== undefined || node.dataset.storyEditorLive !== undefined)
-  );
-};
-
-/**
- * `@media (prefers-color-scheme: dark)` for a grouping rule, built from the parts the browser
- * already has. (`cssText` would serialize the whole block, which is large for a framework's layer.)
- */
-function headOf(rule: CSSRule) {
-  const condition = (rule as { conditionText?: string }).conditionText;
-  const media = (rule as { media?: MediaList }).media?.mediaText;
-  const name = (rule as { name?: string }).name;
-  const kind = rule.constructor.name.replace(/^CSS|Rule$/g, '').toLowerCase();
-  const detail = condition ?? media ?? name ?? '';
-  return clip(`@${kind === 'layerblock' ? 'layer' : kind}${detail ? ` ${detail}` : ''}`, 100);
 }
 
 const collator = new Intl.Collator('en', { numeric: true });
@@ -51,8 +29,6 @@ const collator = new Intl.Collator('en', { numeric: true });
  */
 export function collectTokens(): TokenCatalog {
   const found = new Map<string, Found>();
-  const seen = new Set<CSSStyleSheet>();
-  let unreadable = 0;
 
   const entry = (name: string) => {
     let current = found.get(name);
@@ -75,45 +51,16 @@ export function collectTokens(): TokenCatalog {
     }
   };
 
-  const walk = (rules: CSSRuleList, context: string[], selector: string, depth: number) => {
-    if (depth > 12) return;
-    for (const rule of Array.from(rules)) {
-      if (rule instanceof CSSStyleRule) {
-        declare(rule.style, rule.selectorText, context);
-        // Nested rules; engines without CSS nesting have no `cssRules` on a style rule
-        if (rule.cssRules?.length) walk(rule.cssRules, context, rule.selectorText, depth + 1);
-      } else if (typeof CSSPropertyRule !== 'undefined' && rule instanceof CSSPropertyRule) {
-        if (isTokenName(rule.name)) {
-          const current = entry(rule.name);
-          current.syntax = clip(rule.syntax, 80);
-          current.initial = rule.initialValue ?? undefined;
-        }
-      } else if (rule instanceof CSSImportRule) {
-        if (rule.styleSheet) visit(rule.styleSheet, context, depth + 1);
-      } else if ('cssRules' in rule) {
-        walk((rule as CSSGroupingRule).cssRules, [...context, headOf(rule)], selector, depth + 1);
-      } else if ('style' in rule) {
-        // `CSSNestedDeclarations`: `:root { @media (…) { --bg: … } }` reports the declarations here
-        declare((rule as CSSStyleRule).style, selector, context);
-      }
-    }
-  };
-
-  const visit = (sheet: CSSStyleSheet, context: string[], depth: number) => {
-    if (seen.has(sheet) || sheet.disabled || isOwnSheet(sheet)) return;
-    seen.add(sheet);
-    let rules: CSSRuleList;
-    try {
-      rules = sheet.cssRules;
-    } catch {
-      unreadable++;
-      return;
-    }
-    walk(rules, context, '', depth);
-  };
-
-  for (const sheet of Array.from(document.styleSheets)) visit(sheet, [], 0);
-  for (const sheet of document.adoptedStyleSheets) visit(sheet, [], 0);
+  const { unreadable } = walkStyleSheets({
+    style: (rule, context) => declare(rule.style, rule.selectorText, context),
+    declarations: declare,
+    property: (rule) => {
+      if (!isTokenName(rule.name)) return;
+      const current = entry(rule.name);
+      current.syntax = clip(rule.syntax, 80);
+      current.initial = rule.initialValue ?? undefined;
+    },
+  });
 
   // Resolve values where the story is rendered, so theme attributes and `var()` aliases count
   const scope = [...mounts.values()][0]?.root ?? document.documentElement;
@@ -160,19 +107,13 @@ export function missingTokens(element: Element): string[] {
   return result;
 }
 
-const THROTTLE_MS = 250;
-
 /**
- * Sends the catalog now, and again whenever the stylesheets or the theme of the page change
- * (HMR of a CSS file, a stylesheet that finishes loading, a theme attribute on `html`, the system
- * color scheme). Identical catalogs are not sent twice. Returns a function that sends it again.
- *
- * Not noticed: rules added with `insertRule` or `replaceSync` (some CSS-in-JS libraries), and a
- * theme switch made on an element inside the story's root.
+ * Sends the catalog now, and again whenever the stylesheets or the theme of the page change.
+ * Identical catalogs are not sent twice. Returns a function that sends it again (without `force`,
+ * only when it has changed).
  */
 export function watchTokens(emit: (catalog: TokenCatalog) => void) {
   let last = '';
-  let timer: ReturnType<typeof setTimeout> | undefined;
   const send = (force: boolean) => {
     let catalog: TokenCatalog;
     try {
@@ -186,53 +127,7 @@ export function watchTokens(emit: (catalog: TokenCatalog) => void) {
     last = serialized;
     emit(catalog);
   };
-  // At most one run per interval, so a page that changes its head all the time still gets a catalog
-  const schedule = () => {
-    timer ??= setTimeout(() => {
-      timer = undefined;
-      send(false);
-    }, THROTTLE_MS);
-  };
-
-  const isOurs = (node: Node) => {
-    const element = node instanceof Element ? node : node.parentElement;
-    return Boolean(
-      element?.closest(`style[data-story-editor], style[data-story-editor-live], [${UI_ATTR}]`),
-    );
-  };
-
-  new MutationObserver((records) => {
-    if (records.some((record) => !isOurs(record.target))) schedule();
-  }).observe(document.head, {
-    childList: true,
-    subtree: true,
-    characterData: true,
-    // A theme stylesheet switched on and off, or pointed somewhere else
-    attributes: true,
-    attributeFilter: ['disabled', 'media', 'href', 'rel'],
-  });
-
-  // Theme switches are usually an attribute or a class on `html` or `body`
-  const themeObserver = new MutationObserver((records) => {
-    if (records.some((record) => record.attributeName !== 'data-se-editing')) schedule();
-  });
-  themeObserver.observe(document.documentElement, { attributes: true });
-  themeObserver.observe(document.body, { attributes: true });
-
-  // A <link> added to the head is empty until it has loaded
-  // (`load` does not bubble, so it is caught on the way down; images and scripts are not stylesheets)
-  document.addEventListener(
-    'load',
-    (event) => {
-      if (event.target instanceof HTMLLinkElement || event.target instanceof HTMLStyleElement) {
-        schedule();
-      }
-    },
-    true,
-  );
-  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', schedule);
-
+  onStylesChanged(() => send(false));
   send(true);
-  /** Sends the catalog again; without `force`, only when it has changed */
   return (force = true) => send(force);
 }

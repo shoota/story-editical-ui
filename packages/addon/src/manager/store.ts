@@ -4,6 +4,7 @@ import { PREVIEW_INITIALIZED } from 'storybook/internal/core-events';
 import { addons, type useStorybookApi } from 'storybook/manager-api';
 import { type ComponentClip, parseClip } from '../shared/component.ts';
 import { defaultFeatures, type Features, resolveFeatures } from '../shared/features.ts';
+import { type ClassCatalog, cleanElementClasses, parseClassCatalog } from '../shared/classes.ts';
 import { parseCatalog, type TokenCatalog } from '../shared/tokens.ts';
 import {
   DRAFT_KEY,
@@ -65,6 +66,7 @@ interface State {
   featuresKnown: boolean;
   /** Design tokens (CSS custom properties) found in the preview's stylesheets */
   tokens?: TokenCatalog;
+  classes?: ClassCatalog;
 }
 
 const CLIP_KEY = 'story-editor:clip';
@@ -330,11 +332,14 @@ export function connect(channel: Channel, storybookApi: StorybookApi) {
   // A reloaded preview is back to its initial state: edit mode off, nothing selected
   channel.on(PREVIEW_INITIALIZED, () => {
     setState({ editMode: false, selection: undefined });
-    requestTokens();
+    requestCatalogs();
   });
   // Any script in the preview can send this event, so the catalog is checked again before it is used
   channel.on(EVENTS.TOKENS, (tokens: unknown) => setState({ tokens: parseCatalog(tokens) }));
-  channel.on(EVENTS.EDITOR_READY, requestTokens);
+  channel.on(EVENTS.CLASSES, (classes: unknown) =>
+    setState({ classes: parseClassCatalog(classes) }),
+  );
+  channel.on(EVENTS.EDITOR_READY, requestCatalogs);
   // What is switched on comes from the dev server. Until it has answered, or failed to (a static
   // build has no server), no optional feature starts, so a feature that is off never does any work
   request<ServerInfo>(EVENTS.SERVER_INFO_REQUEST, {}, 5000)
@@ -344,7 +349,7 @@ export function connect(channel: Channel, storybookApi: StorybookApi) {
         setState({ features: resolveFeatures(info.features).features, featuresKnown: true }),
       () => setState({ featuresKnown: true }),
     )
-    .then(requestTokens);
+    .then(requestCatalogs);
   channel.on(EVENTS.COMMIT_EDIT, ({ storyId, target, patch, coalesce }: CommitEdit) =>
     editElement(storyId, target, patch, coalesce),
   );
@@ -353,7 +358,9 @@ export function connect(channel: Channel, storybookApi: StorybookApi) {
     setState({ trees: { ...state.trees, [tree.storyId]: tree } }),
   );
   channel.on(EVENTS.ELEMENT_SELECTED, (info: ElementInfo | null) =>
-    setState({ selection: info ?? undefined }),
+    setState({
+      selection: info ? { ...info, classes: cleanElementClasses(info.classes) } : undefined,
+    }),
   );
   channel.on(EVENTS.OVERRIDES_STATUS, ({ storyId, unmatched, staleText }: OverridesStatus) =>
     setState({
@@ -384,9 +391,15 @@ export function connect(channel: Channel, storybookApi: StorybookApi) {
   });
 }
 
-/** Asks the preview to collect design tokens. Does nothing when the feature is off. */
-export function requestTokens() {
-  if (state.featuresKnown && state.features.tokens) addons.getChannel().emit(EVENTS.REQUEST_TOKENS);
+/**
+ * Asks the preview for the catalogs of the features that are on (design tokens, classes). Nothing
+ * is asked before the dev server has said which features are on, and a feature that is off is not
+ * named, so the preview does no work for it.
+ */
+export function requestCatalogs() {
+  if (!state.featuresKnown) return;
+  const { tokens, classes } = state.features;
+  if (tokens || classes) addons.getChannel().emit(EVENTS.REQUEST_CATALOGS, { tokens, classes });
 }
 
 /** Asks the dev server to do something and waits for the response. */

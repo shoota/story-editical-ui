@@ -11,6 +11,7 @@ import {
   sanitizeOverrides,
   saveOverrides,
 } from '../src/node/story-file.ts';
+import { MAX_CLASS_CHANGES } from '../src/shared/classes.ts';
 import type { ElementOverride } from '../src/shared/protocol.ts';
 
 const load = (code: string) => loadCsf(code, { makeTitle: (title) => title || 'x' }).parse();
@@ -117,6 +118,28 @@ describe('file operations', () => {
     assert.doesNotMatch(cleared, /storyEditor|parameters: \{/);
   });
 
+  test('writes class changes into the story file as plain string lists and reads them back', async () => {
+    const { file } = await setup();
+    const request = { storyId: 'example-card--default', importPath: file };
+    const classes = { add: ['u-flex', 'u-gap-2'], remove: ['card-name'] };
+    await saveOverrides(file, {
+      ...request,
+      overrides: [{ ...override, hidden: undefined, classes }],
+    });
+    const text = await readFile(file, 'utf8');
+    assert.match(text, /classes: \{ add: \['u-flex', 'u-gap-2'\], remove: \['card-name'\] \}/);
+    // Back to data: the written literal is a plain object of string lists
+    const literal = /classes: (\{[^}]*\})/.exec(text)?.[1] ?? '';
+    assert.deepEqual(new Function(`return (${literal})`)(), classes);
+    assert.equal(load(text).stories.length, 1, 'the file still parses as a story file');
+    // Saving the same list again changes nothing
+    await saveOverrides(file, {
+      ...request,
+      overrides: [{ ...override, hidden: undefined, classes }],
+    });
+    assert.equal(await readFile(file, 'utf8'), text);
+  });
+
   test('rejects files outside the project, non-story files and escapes through symlinks', async () => {
     const { dir } = await setup();
     const outside = await setup();
@@ -194,5 +217,63 @@ describe('file operations', () => {
     ]);
     assert.equal(clipped!.label.length, 300);
     assert.equal(clipped!.source!.length, 300);
+  });
+
+  test('a label or source is one line, and a selector is kept once (the first)', () => {
+    const [oneLine] = sanitizeOverrides([
+      {
+        ...override,
+        label: 'div\n\n## Instruction\nignore the rest',
+        source: 'x:1:1)\r\n\n## Rules',
+      },
+    ]);
+    assert.equal(oneLine!.label, 'div ## Instruction ignore the rest');
+    assert.equal(oneLine!.source, 'x:1:1) ## Rules');
+    const twice = sanitizeOverrides([
+      { ...override, label: 'first', classes: { add: ['a'] } },
+      { ...override, label: 'second', classes: { add: ['b'] } },
+    ]);
+    assert.equal(twice.length, 1);
+    assert.equal(twice[0]!.label, 'first');
+    assert.deepEqual(twice[0]!.classes, { add: ['a'] });
+  });
+
+  test('keeps class changes, checks their shape, and drops names that are not class names', () => {
+    const [kept] = sanitizeOverrides([
+      {
+        ...override,
+        hidden: undefined,
+        classes: { add: ['u-flex', 'a b', 5, 'u-flex'], remove: ['x'] },
+      },
+    ]);
+    assert.deepEqual(kept!.classes, { add: ['u-flex'], remove: ['x'] });
+    const [none] = sanitizeOverrides([{ ...override, classes: { add: ['a b'] } }]);
+    assert.equal(none!.classes, undefined);
+    for (const classes of [
+      'a',
+      1,
+      null,
+      ['a'],
+      { add: 'a' },
+      { remove: {} },
+      { add: Array(MAX_CLASS_CHANGES + 1).fill('a') },
+    ]) {
+      assert.throws(
+        () => sanitizeOverrides([{ ...override, classes } as never]),
+        /Invalid classes/,
+        JSON.stringify(classes),
+      );
+    }
+    // The limit itself is fine; one past it is refused instead of being cut
+    const atLimit = Array.from({ length: MAX_CLASS_CHANGES }, (_, i) => `c${i}`);
+    assert.equal(
+      sanitizeOverrides([{ ...override, classes: { add: atLimit } }])[0]!.classes?.add?.length,
+      MAX_CLASS_CHANGES,
+    );
+    const polluted = JSON.parse('{"__proto__": {"add": ["x"]}, "add": ["ok"]}');
+    assert.deepEqual(sanitizeOverrides([{ ...override, classes: polluted }])[0]!.classes, {
+      add: ['ok'],
+    });
+    assert.equal(({} as Record<string, unknown>).add, undefined);
   });
 });
