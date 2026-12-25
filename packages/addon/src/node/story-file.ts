@@ -3,7 +3,12 @@ import { isAbsolute, relative, resolve } from 'node:path';
 import { formatFileContent, getProjectRoot } from 'storybook/internal/common';
 import { sanitize, storyNameFromExport, toId } from 'storybook/internal/csf';
 import { type CsfFile, printCsf, readCsf, unwrapExpression } from 'storybook/internal/csf-tools';
-import { styleEntries } from '../shared/overrides.ts';
+import {
+  isOverrideSelector,
+  MAX_OVERRIDES,
+  MAX_STYLE_KEYS,
+  styleEntries,
+} from '../shared/overrides.ts';
 import {
   type DuplicateRequest,
   type DuplicateResult,
@@ -50,14 +55,27 @@ function checkedText(value: unknown, name: string) {
 /** Narrows overrides that came from the client down to a form that is safe to save */
 export function sanitizeOverrides(input: unknown): ElementOverride[] {
   if (!Array.isArray(input)) throw new StoryEditorError('Invalid overrides format');
+  if (input.length > MAX_OVERRIDES) {
+    throw new StoryEditorError(`Too many edited elements (max ${MAX_OVERRIDES})`);
+  }
   return input.map((item) => {
     const { selector, tag, label, source, hidden, text, textFrom, style } = (item ??
       {}) as ElementOverride;
-    if (typeof selector !== 'string' || typeof tag !== 'string' || /[{}]/.test(selector)) {
+    if (
+      typeof selector !== 'string' ||
+      !isOverrideSelector(selector) ||
+      typeof tag !== 'string' ||
+      !/^[A-Za-z][A-Za-z0-9_-]{0,39}$/.test(tag)
+    ) {
       throw new StoryEditorError('Invalid override selector');
     }
-    const result: ElementOverride = { selector, tag, label: String(label ?? tag) };
-    if (typeof source === 'string') result.source = source;
+    const result: ElementOverride = {
+      selector,
+      tag,
+      // The editor writes at most 200 characters, so this changes nothing a real save contains
+      label: String(label ?? tag).slice(0, 300),
+    };
+    if (typeof source === 'string') result.source = source.slice(0, 300);
     if (hidden === true) result.hidden = true;
     if (text !== undefined && checkedText(text, 'text').trim()) {
       result.text = text;
@@ -65,6 +83,11 @@ export function sanitizeOverrides(input: unknown): ElementOverride[] {
     }
     // styleEntries checks the name format and the safety of the value (same criteria as the
     // manager and the preview). Entries that fail the check are not saved
+    if (style && typeof style === 'object' && Object.keys(style).length > MAX_STYLE_KEYS) {
+      throw new StoryEditorError(
+        `Too many style properties on one element (max ${MAX_STYLE_KEYS})`,
+      );
+    }
     const entries = styleEntries(style && typeof style === 'object' ? style : undefined);
     if (entries.length > 0) result.style = Object.fromEntries(entries);
     return result;

@@ -3,6 +3,8 @@ import type { Channel } from 'storybook/internal/channels';
 import { PREVIEW_INITIALIZED } from 'storybook/internal/core-events';
 import { addons, type useStorybookApi } from 'storybook/manager-api';
 import { type ComponentClip, parseClip } from '../shared/component.ts';
+import { defaultFeatures, type Features, resolveFeatures } from '../shared/features.ts';
+import { parseCatalog, type TokenCatalog } from '../shared/tokens.ts';
 import {
   DRAFT_KEY,
   type Drafts,
@@ -20,6 +22,7 @@ import {
   type ElementOverride,
   EVENTS,
   type OverridesStatus,
+  type ServerInfo,
   PARAM_KEY,
   type PasteResult,
   type ResponsePayload,
@@ -56,6 +59,12 @@ interface State {
   paste: { running: boolean; status?: { text: string; tone?: 'error' } };
   lastCopy?: { source: string; copy: string };
   compare?: { left: string; right: string };
+  /** Which features the dev server turned on (the defaults when there is no dev server) */
+  features: Features;
+  /** Whether `features` is settled (the server answered, or did not). Nothing optional starts before */
+  featuresKnown: boolean;
+  /** Design tokens (CSS custom properties) found in the preview's stylesheets */
+  tokens?: TokenCatalog;
 }
 
 const CLIP_KEY = 'story-editor:clip';
@@ -79,6 +88,8 @@ let state: State = {
   staleText: {},
   drafts: parseDrafts(sessionStorage.getItem(DRAFT_KEY)),
   agent: { running: false, lines: [] },
+  features: defaultFeatures(),
+  featuresKnown: false,
 };
 
 const listeners = new Set<() => void>();
@@ -317,7 +328,23 @@ export function connect(channel: Channel, storybookApi: StorybookApi) {
     setState({ editMode: enabled }),
   );
   // A reloaded preview is back to its initial state: edit mode off, nothing selected
-  channel.on(PREVIEW_INITIALIZED, () => setState({ editMode: false, selection: undefined }));
+  channel.on(PREVIEW_INITIALIZED, () => {
+    setState({ editMode: false, selection: undefined });
+    requestTokens();
+  });
+  // Any script in the preview can send this event, so the catalog is checked again before it is used
+  channel.on(EVENTS.TOKENS, (tokens: unknown) => setState({ tokens: parseCatalog(tokens) }));
+  channel.on(EVENTS.EDITOR_READY, requestTokens);
+  // What is switched on comes from the dev server. Until it has answered, or failed to (a static
+  // build has no server), no optional feature starts, so a feature that is off never does any work
+  request<ServerInfo>(EVENTS.SERVER_INFO_REQUEST, {}, 5000)
+    .then(
+      // Checked again: a response can be forged by anything that runs in the preview
+      (info) =>
+        setState({ features: resolveFeatures(info.features).features, featuresKnown: true }),
+      () => setState({ featuresKnown: true }),
+    )
+    .then(requestTokens);
   channel.on(EVENTS.COMMIT_EDIT, ({ storyId, target, patch, coalesce }: CommitEdit) =>
     editElement(storyId, target, patch, coalesce),
   );
@@ -355,6 +382,11 @@ export function connect(channel: Channel, storybookApi: StorybookApi) {
       },
     });
   });
+}
+
+/** Asks the preview to collect design tokens. Does nothing when the feature is off. */
+export function requestTokens() {
+  if (state.featuresKnown && state.features.tokens) addons.getChannel().emit(EVENTS.REQUEST_TOKENS);
 }
 
 /** Asks the dev server to do something and waits for the response. */

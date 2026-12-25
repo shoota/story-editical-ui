@@ -5,6 +5,7 @@ import type { InlineConfig } from 'vite';
 import { type AgentOption, resolveAgentConfig, runAgent } from './node/agent.ts';
 import { sourceStampPlugin } from './node/source-stamp.ts';
 import { pasteComponent } from './node/paste.ts';
+import { resolveFeatures } from './shared/features.ts';
 import {
   duplicateStory,
   resolveStoryFile,
@@ -24,6 +25,8 @@ import {
 
 interface AddonOptions {
   agent?: AgentOption;
+  /** Core features can be switched off and optional ones switched on: `{ tokens: false }` */
+  features?: Record<string, boolean>;
   /** Set to false to disable embedding `data-se-loc` */
   sourceStamp?: boolean;
 }
@@ -38,6 +41,8 @@ export const experimental_serverChannel = async (
   options: Options & AddonOptions,
 ) => {
   const agent = resolveAgentConfig(options.agent);
+  const { features, warnings } = resolveFeatures(options.features);
+  for (const warning of warnings) logger.warn(`[story-editor] ${warning}`);
   let job: { id: string; cancel: () => void } | undefined;
 
   if (agent && !['localhost', '127.0.0.1', '::1'].includes(options.host ?? '')) {
@@ -75,6 +80,7 @@ export const experimental_serverChannel = async (
 
   handle(EVENTS.SERVER_INFO_REQUEST, async (): Promise<ServerInfo> => ({
     agent: { enabled: Boolean(agent), command: agent?.command, running: job?.id },
+    features,
   }));
 
   handle<DuplicateRequest>(EVENTS.DUPLICATE_REQUEST, (request) =>

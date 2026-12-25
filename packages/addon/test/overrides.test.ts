@@ -290,6 +290,10 @@ describe('free-form CSS (properties not in the table)', () => {
       'calc(100% - 8px)',
       'rgb(0 0 0 / 50%)',
       'var(--brand, #fff)',
+      'var(--space-2)',
+      'calc(var(--space-2) * 2)',
+      'var(--a, var(--b, 8px))',
+      'color-mix(in srgb, var(--color-primary) 40%, white)',
       'linear-gradient(90deg, red, blue)',
       '0 2px 4px rgba(0, 0, 0, 0.2), 0 0 0 1px #ccc',
       'translate(4px, 2px) rotate(3deg)',
@@ -307,11 +311,40 @@ describe('free-form CSS (properties not in the table)', () => {
       '@import "x"',
       'u\\72l(x)',
       'url/**/(x)',
+      // A token reference must not smuggle in a loader through its fallback
+      'var(--x, url(https://example.com/a.png))',
+      'var(--x, URL (https://example.com/a.png))',
+      'var(--x,image-set("a.png" 1x))',
+      'var(--x); color: red',
+      'var(--x) } body { color: red',
       'red /* c */',
       '<script>',
       'x'.repeat(201),
     ]) {
       assert.equal(isSafeCssValue(bad), false, bad);
+    }
+  });
+
+  test('values with open parentheses or quotes are rejected, because CSS would close them at the end of the rule', () => {
+    for (const bad of [
+      'calc(1px',
+      'rgb(1 2 3',
+      'red)',
+      'var(--a',
+      '"abc',
+      "'abc",
+      'a) (b',
+      'calc((1px)',
+    ]) {
+      assert.equal(isSafeCssValue(bad), false, bad);
+    }
+    for (const ok of [
+      'calc((1px + 2px) * 2)',
+      '"a)b", serif',
+      "'(' , sans-serif",
+      'var(--a, "x)")',
+    ]) {
+      assert.equal(isSafeCssValue(ok), true, ok);
     }
   });
 

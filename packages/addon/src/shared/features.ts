@@ -1,0 +1,41 @@
+// Feature flags. Core features are on by default and can be switched off; optional features are
+// off until the addon option `features` turns them on.
+
+export const FEATURE_DEFS = {
+  tokens: {
+    core: true,
+    summary:
+      'Token picker (CSS custom properties) next to color, spacing, radius, shadow and font fields',
+  },
+} as const satisfies Record<string, { core: boolean; summary: string }>;
+
+export type FeatureId = keyof typeof FEATURE_DEFS;
+export type Features = Record<FeatureId, boolean>;
+
+export const defaultFeatures = (): Features =>
+  Object.fromEntries(Object.entries(FEATURE_DEFS).map(([id, def]) => [id, def.core])) as Features;
+
+/**
+ * Turns the addon option `features` into the full set of flags. Anything that is not a known name
+ * with a boolean value is reported in `warnings` and otherwise ignored, so a typo never silently
+ * enables or disables something.
+ */
+export function resolveFeatures(input: unknown): { features: Features; warnings: string[] } {
+  const features = defaultFeatures();
+  const warnings: string[] = [];
+  if (input === undefined || input === null) return { features, warnings };
+  if (typeof input !== 'object' || Array.isArray(input)) {
+    warnings.push('The "features" option must be an object such as { tokens: false }');
+    return { features, warnings };
+  }
+  for (const [id, value] of Object.entries(input)) {
+    if (!Object.hasOwn(FEATURE_DEFS, id)) {
+      warnings.push(`Unknown feature "${id}" (known: ${Object.keys(FEATURE_DEFS).join(', ')})`);
+    } else if (typeof value !== 'boolean') {
+      warnings.push(`Feature "${id}" must be true or false`);
+    } else {
+      features[id as FeatureId] = value;
+    }
+  }
+  return { features, warnings };
+}

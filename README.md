@@ -28,6 +28,7 @@ Open the **Story Editor** panel (the example puts it on the right).
 | Delete an element | Select it and press the Delete key, or use "Delete element" in the panel |
 | Undo / redo | The "Undo" / "Redo" buttons in the panel, or Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z |
 | Change layout, color, size, spacing | Enter values in "Properties" in the panel (a length given as just a number is px, colors can also be picked with the color button, ↑↓ keys increment). For properties not listed, use "Add CSS" |
+| Use a design token | Next to a color, spacing, radius, shadow or font field, click the ◆ button and pick a token. It saves `var(--name)`, so the value follows theme changes. Only tokens of the right type are listed (see [Tokens](docs/design.md#310-design-tokens)) |
 | Copy a component to another story | In edit mode, select an element, click "Copy component" (or press Cmd/Ctrl+C), open another story, and click "Paste into this story" (or press Cmd/Ctrl+V). The component is added after what that story renders, and the story file is rewritten (dev server only) |
 | Save edits | "Save to this story" (writes to `parameters.storyEditor` in the story file) |
 | Ask the AI | Write an instruction and click "Run". If an element is selected, its location is passed too |
@@ -51,10 +52,16 @@ addons: [
       // To use another CLI: { command: 'my-agent', args: [], timeoutMs: 600000 }
       // To stop embedding JSX locations
       // sourceStamp: false,
+      // Core features are on by default and can be switched off. Optional features (none yet)
+      // are off until listed here.
+      // features: { tokens: false },
     },
   },
 ],
 ```
+
+> **Note**: Storybook checks the `Origin` and a per-session token when the manager connects to the dev server, which is what stops other web pages from using this addon's file writes.
+> Do not set `core.allowedHosts: true`, which turns that check off.
 
 > **Note**: When `agent` is enabled, anyone who can open the dev server's page can run an agent that rewrites files.
 > Start it with `storybook dev --host 127.0.0.1`. The example is disabled by default and is enabled

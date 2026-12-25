@@ -1,0 +1,64 @@
+/* Design tokens of the example. Components use these instead of raw values. */
+
+@property --radius-pill {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 999px;
+}
+
+:root {
+  /* Palette */
+  --color-blue-50: #edf2ff;
+  --color-blue-500: #4c6ef5;
+  --color-blue-700: #364fc7;
+  --color-yellow-300: #ffe066;
+  --color-gray-0: #fff;
+  --color-gray-300: #d8dee9;
+  --color-gray-600: #616e7c;
+  --color-gray-900: #1f2933;
+
+  /* Semantic colors, the ones components should use */
+  --color-primary: var(--color-blue-500);
+  --color-on-primary: var(--color-gray-0);
+  --color-surface: var(--color-gray-0);
+  --color-text: var(--color-gray-900);
+  --color-text-muted: var(--color-gray-600);
+  --color-border: var(--color-gray-300);
+  --color-accent-subtle: var(--color-blue-50);
+  --color-accent-strong: var(--color-blue-700);
+  --color-highlight: var(--color-yellow-300);
+
+  /* Spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+
+  /* Radius */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  /* Typography */
+  --font-sans: system-ui, sans-serif;
+  --font-size-xs: 11px;
+  --font-size-sm: 13px;
+  --font-size-md: 14px;
+  --font-size-lg: 18px;
+  --font-weight-bold: 700;
+
+  /* Effects */
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.2);
+  --shadow-2: 0 4px 12px rgb(0 0 0 / 0.18);
+  --duration-fast: 150ms;
+}
+
+[data-theme='dark'] {
+  --color-surface: #1b1f27;
+  --color-text: #e6e9ef;
+  --color-text-muted: #9aa5b1;
+  --color-border: #3a4150;
+  --color-accent-subtle: #28325f;
+  --color-accent-strong: #a5b4fc;
+}

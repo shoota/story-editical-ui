@@ -137,4 +137,62 @@ describe('file operations', () => {
     assert.deepEqual(result!.style, { marginLeft: '4px', color: 'red' });
     assert.throws(() => sanitizeOverrides([{ ...override, selector: '> a {}' }]));
   });
+
+  test('accepts only the selectors the editor writes', () => {
+    for (const selector of [
+      '> div:nth-of-type(1)',
+      '> article:nth-of-type(1) > header:nth-of-type(2) > h2:nth-of-type(1)',
+      'body > div:nth-of-type(3) > my-element:nth-of-type(1)',
+      '> linearGradient:nth-of-type(1)',
+    ]) {
+      assert.equal(sanitizeOverrides([{ ...override, selector }])[0]!.selector, selector);
+    }
+    for (const selector of [
+      '',
+      '>',
+      '> div',
+      'div:nth-of-type(1)',
+      '> div:nth-of-type(1), body',
+      '> div:nth-of-type(1) ~ p:nth-of-type(1)',
+      '> div:nth-of-type(1)\n{ color: red }',
+      '> div:nth-of-type(1);',
+      '> div[data-x]:nth-of-type(1)',
+      '> div:nth-of-type(99999999)',
+      `> ${'div:nth-of-type(1) > '.repeat(80)}p:nth-of-type(1)`,
+    ]) {
+      assert.throws(
+        () => sanitizeOverrides([{ ...override, selector }]),
+        /Invalid override selector/,
+        selector,
+      );
+    }
+  });
+
+  test('rejects a tag that is not a tag name', () => {
+    for (const tag of ['', 'div p', 'a{', '1a', 'x'.repeat(41)]) {
+      assert.throws(
+        () => sanitizeOverrides([{ ...override, tag }]),
+        /Invalid override selector/,
+        tag,
+      );
+    }
+  });
+
+  test('limits how much one story can hold', () => {
+    const many = Array.from({ length: 1001 }, (_, i) => ({
+      ...override,
+      selector: `> div:nth-of-type(${i + 1})`,
+    }));
+    assert.throws(() => sanitizeOverrides(many), /Too many edited elements/);
+    assert.equal(sanitizeOverrides(many.slice(0, 1000)).length, 1000);
+
+    const style = Object.fromEntries(Array.from({ length: 101 }, (_, i) => [`prop${i}`, 'x']));
+    assert.throws(() => sanitizeOverrides([{ ...override, style }]), /Too many style properties/);
+
+    const [clipped] = sanitizeOverrides([
+      { ...override, label: 'l'.repeat(1000), source: 's'.repeat(1000) },
+    ]);
+    assert.equal(clipped!.label.length, 300);
+    assert.equal(clipped!.source!.length, 300);
+  });
 });

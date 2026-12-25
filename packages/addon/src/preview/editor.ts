@@ -22,6 +22,7 @@ import {
 import { describe, labelFor, selectorFor, targetFor } from './describe.ts';
 import { type InlineEditor, openInlineEditor } from './inline-text.ts';
 import { createOverlay, type HandleName, isOwnUi } from './overlay.ts';
+import { missingTokens, watchTokens } from './tokens.ts';
 import { buildTree } from './tree.ts';
 
 interface Selection {
@@ -90,7 +91,9 @@ export function setupEditor(channel: Channel) {
     const target = selected();
     // If the element is merely not found, such as for a moment during HMR, keep the selection
     if (selection && !target) return;
-    const info = target ? describe(target.element, target.mount) : null;
+    const info = target
+      ? { ...describe(target.element, target.mount), missingTokens: missingTokens(target.element) }
+      : null;
     canCopy = Boolean(info?.component);
     const serialized = JSON.stringify(info);
     if (serialized === lastEmitted) return;
@@ -374,6 +377,18 @@ export function setupEditor(channel: Channel) {
   channel.on(EVENTS.SET_EDIT_MODE, ({ enabled }: { enabled: boolean }) => setEditMode(enabled));
   channel.on(EVENTS.SELECT_ELEMENT, (next: Selection | null) => select(next ?? undefined));
   channel.on(EVENTS.REQUEST_TREE, () => emitTree(true));
+  // Collecting tokens starts the first time the manager asks, so a page where the feature is off pays nothing
+  let refreshTokens: ((force?: boolean) => void) | undefined;
+  channel.on(EVENTS.REQUEST_TOKENS, () => {
+    if (refreshTokens) refreshTokens();
+    else {
+      refreshTokens = watchTokens((catalog) => {
+        channel.emit(EVENTS.TOKENS, catalog);
+        // Which tokens the selected element lacks depends on the catalog
+        requestAnimationFrame(refresh);
+      });
+    }
+  });
   channel.on(EVENTS.HOVER_ELEMENT, (next: Selection | null) => {
     const mount = next && mountFor(next.storyId);
     hover(mount ? (findElement(mount.root, next.selector) ?? undefined) : undefined);
@@ -394,7 +409,11 @@ export function setupEditor(channel: Channel) {
   // Leave edit mode when switching to a different story or to the docs view.
   // Re-rendering the same story (HMR, etc.) does not leave it
   onMounted((mount) => {
+    // The theme or the root a token is read from can differ for a new story
+    refreshTokens?.(false);
     inline?.close(false);
     if (editMode && (!isCanvas(mount) || mount.storyId !== editStory)) setEditMode(false);
   });
+
+  channel.emit(EVENTS.EDITOR_READY);
 }

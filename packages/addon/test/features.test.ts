@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import { defaultFeatures, FEATURE_DEFS, resolveFeatures } from '../src/shared/features.ts';
+
+describe('resolveFeatures', () => {
+  test('core features are on and optional ones are off by default', () => {
+    const { features, warnings } = resolveFeatures(undefined);
+    assert.deepEqual(warnings, []);
+    for (const [id, def] of Object.entries(FEATURE_DEFS)) {
+      assert.equal(features[id as keyof typeof features], def.core, id);
+    }
+    assert.deepEqual(features, defaultFeatures());
+  });
+
+  test('a core feature can be switched off', () => {
+    const { features, warnings } = resolveFeatures({ tokens: false });
+    assert.equal(features.tokens, false);
+    assert.deepEqual(warnings, []);
+  });
+
+  test('unknown names and non-boolean values warn and change nothing', () => {
+    const { features, warnings } = resolveFeatures({ tokenz: true, tokens: 'no' });
+    assert.deepEqual(features, defaultFeatures());
+    assert.equal(warnings.length, 2);
+    assert.match(warnings[0]!, /Unknown feature "tokenz"/);
+    assert.match(warnings[1]!, /"tokens" must be true or false/);
+  });
+
+  test('a value that is not an object is reported', () => {
+    for (const bad of ['tokens', 1, true, ['tokens']]) {
+      const { features, warnings } = resolveFeatures(bad);
+      assert.deepEqual(features, defaultFeatures());
+      assert.equal(warnings.length, 1, String(bad));
+    }
+  });
+
+  test('inherited property names are not treated as features', () => {
+    const { warnings } = resolveFeatures(JSON.parse('{"constructor": true, "__proto__": true}'));
+    assert.equal(warnings.length, 2);
+  });
+});

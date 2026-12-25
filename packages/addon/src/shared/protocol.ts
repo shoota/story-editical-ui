@@ -1,6 +1,7 @@
 // Definitions shared by the manager, the preview and the server
 
 import type { ComponentClip } from './component.ts';
+import type { Features } from './features.ts';
 
 export const ADDON_ID = 'story-editor';
 export const PANEL_ID = `${ADDON_ID}/panel`;
@@ -16,6 +17,8 @@ export const EVENTS = {
   SELECT_ELEMENT: `${ADDON_ID}/select-element`,
   HOVER_ELEMENT: `${ADDON_ID}/hover-element`,
   REQUEST_TREE: `${ADDON_ID}/request-tree`,
+  /** Starts collecting design tokens in the preview, and sends the current catalog */
+  REQUEST_TOKENS: `${ADDON_ID}/request-tokens`,
   // preview -> manager
   EDIT_MODE_CHANGED: `${ADDON_ID}/edit-mode-changed`,
   ELEMENT_SELECTED: `${ADDON_ID}/element-selected`,
@@ -25,6 +28,12 @@ export const EVENTS = {
   /** Key presses while the canvas has focus (undo, delete, etc.) */
   EDIT_COMMAND: `${ADDON_ID}/edit-command`,
   TREE: `${ADDON_ID}/tree`,
+  TOKENS: `${ADDON_ID}/tokens`,
+  /**
+   * The editor has set up its handlers. The preview announces itself because the manager's first
+   * requests (sent when the preview initializes) can arrive before the first story has rendered
+   */
+  EDITOR_READY: `${ADDON_ID}/editor-ready`,
   // manager -> server
   SERVER_INFO_REQUEST: `${ADDON_ID}/server-info-request`,
   DUPLICATE_REQUEST: `${ADDON_ID}/duplicate-request`,
@@ -268,6 +277,8 @@ export interface ElementInfo {
   computed: Record<StyleProperty, string>;
   /** The React component that renders this element, when it is written in the project and can be copied */
   component?: ComponentClip;
+  /** Design tokens that have no value on this element (declared only where it is not rendered) */
+  missingTokens?: string[];
 }
 
 export interface OverridesStatus {
@@ -280,6 +291,7 @@ export interface OverridesStatus {
 
 export interface ServerInfo {
   agent: { enabled: boolean; command?: string; running?: string };
+  features: Features;
 }
 
 export interface DuplicateRequest {

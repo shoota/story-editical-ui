@@ -28,6 +28,7 @@ import {
 } from '../shared/protocol.ts';
 import { APPLY_INSTRUCTION, buildPrompt, describeOverride } from '../shared/prompt.ts';
 import { openCompare } from './Compare.tsx';
+import { TokenPicker, useTokenResolver } from './TokenPicker.tsx';
 import {
   clearClip,
   copyComponent,
@@ -324,6 +325,13 @@ function CustomCss(props: {
                 name={toKebabCase(key)}
                 value={props.style?.[key] ?? ''}
                 placeholder=""
+                trailing={
+                  <TokenPicker
+                    property={key}
+                    value={props.style?.[key] ?? ''}
+                    onPick={(next) => props.onChange(key, next)}
+                  />
+                }
                 validate={isValidStyle(key)}
                 onChange={(next) => props.onChange(key, next)}
               />
@@ -356,6 +364,11 @@ function CustomCss(props: {
             onKeyDown={(event) => event.key === 'Enter' && add()}
             style={{ flex: 1 }}
           />
+          <TokenPicker
+            property={nameValid ? property : ''}
+            value={value}
+            onPick={(next) => isValidStyle(property)(next) && setValue(next)}
+          />
           <Button
             size="small"
             ariaLabel="Add CSS"
@@ -387,6 +400,7 @@ function PartsSection(props: {
     (current.textFrom === undefined || current.textFrom === selection?.text);
   const textValue = textActive ? current!.text! : (selection?.text ?? '');
   const emit = (event: string, payload: unknown) => addons.getChannel().emit(event, payload);
+  const resolveToken = useTokenResolver();
 
   /** Continuous input to the same field is merged into a single undo step. */
   const edit = (patch: EditPatch, field: string) => {
@@ -523,6 +537,14 @@ function PartsSection(props: {
                     placeholder={selection.computed[def.name]}
                     options={(def as StylePropertyDef).options}
                     swatch={def.kind === 'color'}
+                    resolve={resolveToken}
+                    trailing={
+                      <TokenPicker
+                        property={def.name}
+                        value={current?.style?.[def.name] ?? ''}
+                        onPick={(value) => edit({ style: { [def.name]: value } }, def.name)}
+                      />
+                    }
                     step={stepOf(def)}
                     validate={isValidStyle(def.name)}
                     onChange={(value) => edit({ style: { [def.name]: value } }, def.name)}

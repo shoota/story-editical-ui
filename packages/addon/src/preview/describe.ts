@@ -40,7 +40,8 @@ export function labelFor(element: Element) {
   const classes = [...element.classList].slice(0, 2).map((name) => `.${name}`);
   const text = element.textContent?.replace(/\s+/g, ' ').trim() ?? '';
   const excerpt = text ? ` "${text.length > 24 ? `${text.slice(0, 24)}…` : text}"` : '';
-  return `${element.localName}${classes.join('')}${excerpt}`;
+  // Clipped, because the label is saved with the override and the server limits its length
+  return `${element.localName}${classes.join('')}${excerpt}`.slice(0, 200);
 }
 
 export function targetFor(element: Element, mount: Mount): EditTarget {
