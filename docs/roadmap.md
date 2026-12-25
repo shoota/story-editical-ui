@@ -115,7 +115,7 @@ Each milestone is one pull request, written, accepted and merged before the next
 | # | Milestone | Acceptance (in addition to the shared checks) |
 | --- | --- | --- |
 | M0 | This plan | Reviewed and merged |
-| M1 | **Tokens and feature flags.** Discovery, picker in the inspector, `features` option plumbing (server → manager → preview), token-based example CSS | Tokens from `:root`, themes, `@layer` and `@property` are listed with types and resolved values; choosing a token saves `var(--x)`; switching the theme attribute changes the resolved swatch; a token-typed field rejects values of another type with a hint, not silently |
+| M1 (done) | **Tokens and feature flags.** Discovery, picker in the inspector, `features` option plumbing (server → manager → preview), token-based example CSS | Tokens from `:root`, themes, `@layer` and `@property` are listed with types and resolved values; choosing a token saves `var(--x)`; switching the theme attribute changes the resolved swatch; a token-typed field rejects values of another type with a hint, not silently |
 | M2 | **Classes.** Discovery, add/remove on existing stories, search, preview of declarations | Add and remove survive re-render and reload after saving; invalid names are rejected; undo restores |
 | M3 | **Design pages core.** Document, renderer, palette from the index, New screen, insert, delete, select, save | A screen is built from three components, saved, reloaded and identical; the document file passes the schema check; hostile documents are rejected |
 | M4 | **Structure and layout.** Move, reorder, duplicate, wrap, unwrap, canvas drag and drop, auto-layout controls | Wrap and unwrap are inverse; dragging into a different parent works; undo and redo over every operation |
@@ -140,7 +140,7 @@ addons: [
 ];
 ```
 
-The server resolves and validates the option (unknown names are warned about, not ignored silently) and sends the result to the manager, which sends it on to the preview. Code of an optional feature is inert unless its flag is on.
+The server resolves and validates the option (unknown names are warned about, not ignored silently) and sends the result to the manager in `ServerInfo`. The manager gates its own UI on it and asks the preview to start a feature's work only when that feature is on (tokens are collected on the manager's first request), so code of a feature that is off does nothing.
 
 Optional features that are specific to HTML being what Storybook renders. None of them changes what is saved unless said so:
 

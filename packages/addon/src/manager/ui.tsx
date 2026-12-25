@@ -119,6 +119,10 @@ export function ValueInput(props: {
   options?: readonly string[];
   /** Adds a color picker button to a color input. */
   swatch?: boolean;
+  /** Turns what is typed into a plain value for the color picker, for example a `var(--x)` into the color it resolves to. */
+  resolve?: (value: string) => string;
+  /** Extra controls after the input, such as the token picker. */
+  trailing?: React.ReactNode;
   /** Step for the Up/Down arrow keys in a numeric input. Shift multiplies by 10, Alt divides by 10. */
   step?: number;
 }) {
@@ -176,7 +180,11 @@ export function ValueInput(props: {
             <input
               type="color"
               aria-label={`${props.name} (pick a color)`}
-              value={colorToHex(text) ?? colorToHex(props.placeholder) ?? '#000000'}
+              value={
+                colorToHex(props.resolve?.(text) ?? text) ??
+                colorToHex(props.placeholder) ??
+                '#000000'
+              }
               style={{ flex: 'none', width: 28, padding: 0 }}
               onChange={(event) => change(event.target.value)}
             />
@@ -195,6 +203,7 @@ export function ValueInput(props: {
               ))}
             </datalist>
           )}
+          {props.trailing}
         </Controls>
       )}
     </Field>

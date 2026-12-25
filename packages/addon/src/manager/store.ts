@@ -3,6 +3,8 @@ import type { Channel } from 'storybook/internal/channels';
 import { PREVIEW_INITIALIZED } from 'storybook/internal/core-events';
 import { addons, type useStorybookApi } from 'storybook/manager-api';
 import { type ComponentClip, parseClip } from '../shared/component.ts';
+import { defaultFeatures, type Features } from '../shared/features.ts';
+import type { TokenCatalog } from '../shared/tokens.ts';
 import {
   DRAFT_KEY,
   type Drafts,
@@ -56,6 +58,10 @@ interface State {
   paste: { running: boolean; status?: { text: string; tone?: 'error' } };
   lastCopy?: { source: string; copy: string };
   compare?: { left: string; right: string };
+  /** Which features the dev server turned on (the defaults when there is no dev server) */
+  features: Features;
+  /** Design tokens (CSS custom properties) found in the preview's stylesheets */
+  tokens?: TokenCatalog;
 }
 
 const CLIP_KEY = 'story-editor:clip';
@@ -79,6 +85,7 @@ let state: State = {
   staleText: {},
   drafts: parseDrafts(sessionStorage.getItem(DRAFT_KEY)),
   agent: { running: false, lines: [] },
+  features: defaultFeatures(),
 };
 
 const listeners = new Set<() => void>();
@@ -317,7 +324,11 @@ export function connect(channel: Channel, storybookApi: StorybookApi) {
     setState({ editMode: enabled }),
   );
   // A reloaded preview is back to its initial state: edit mode off, nothing selected
-  channel.on(PREVIEW_INITIALIZED, () => setState({ editMode: false, selection: undefined }));
+  channel.on(PREVIEW_INITIALIZED, () => {
+    setState({ editMode: false, selection: undefined });
+    requestTokens();
+  });
+  channel.on(EVENTS.TOKENS, (tokens: TokenCatalog) => setState({ tokens }));
   channel.on(EVENTS.COMMIT_EDIT, ({ storyId, target, patch, coalesce }: CommitEdit) =>
     editElement(storyId, target, patch, coalesce),
   );
@@ -355,6 +366,11 @@ export function connect(channel: Channel, storybookApi: StorybookApi) {
       },
     });
   });
+}
+
+/** Asks the preview to collect design tokens. Does nothing when the feature is off. */
+export function requestTokens() {
+  if (state.features.tokens) addons.getChannel().emit(EVENTS.REQUEST_TOKENS);
 }
 
 /** Asks the dev server to do something and waits for the response. */

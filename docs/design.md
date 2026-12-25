@@ -201,6 +201,19 @@ This is the one editing feature that changes source code (the story file), so it
 - There is no undo in the editor: it is a file write, so use version control.
 - The story file must be `.tsx` / `.jsx`, and `render` must be a single expression or a single `return`; anything else is refused with a message and the file is left as it was.
 
+### 3.10 Design tokens
+
+Roadmap M1. A token is a CSS custom property (`--name`) declared in a stylesheet the preview has loaded. The inspector offers tokens next to the fields they fit, and choosing one saves `var(--name)` as the value, through the same override path as any other value.
+
+- **Collection (`preview/tokens.ts`).** The preview walks `document.styleSheets` and `adoptedStyleSheets`, including rules inside `@media`, `@supports`, `@layer`, `@container`, nested rules and `@import`ed sheets, and reads `@property` registrations. Sheets the browser will not let it read (cross-origin) are counted and skipped. The addon's own override `<style>` elements are ignored. Limits: 1000 tokens, 6 declarations each, values and selectors are clipped.
+- **Values.** Each token's value is resolved with `getComputedStyle` on the story's root, so `var()` aliases (`--a: var(--b)`) and theme attributes on `html` are respected. A MutationObserver on `<head>`, `<html>` and `<body>` re-collects (throttled to 250 ms, and only sent when the catalog changed) when a stylesheet is hot-replaced or the theme changes.
+- **Types (`shared/tokens.ts`).** `color`, `length`, `number`, `shadow`, `font`, `duration` or `other`. A registered `@property` syntax decides first; otherwise the browser decides, by asking `CSS.supports` whether the value is valid for `color`, `width`, `box-shadow` and `font-family`. The name is used only to tell a font family from other keywords, which look the same to the browser.
+- **Fit.** `tokenTypesFor(property)` says which types a field takes (a color field takes color tokens, `padding-*` and `gap` take lengths, `box-shadow` shadows, `font-family` fonts, `opacity` and `font-weight` numbers, `line-height` numbers or lengths); fields typed by hand in "Add CSS" take any. A plain `0` fits a length field.
+- **Picker (`manager/TokenPicker.tsx`).** A ◆ button after the input opens a searchable list (name, value, a swatch for colors, the declarations in the tooltip). If the value is already `var(--name)` the button is highlighted with the resolved value in its tooltip; if that token's type does not fit the field the button shows ⚠ and says why. The list is placed with `position: fixed` so the panel's scroll area cannot cut it off, and closes when the button moves.
+- **Switching it off.** The addon option `features: { tokens: false }` hides the picker and the preview never starts collecting (it starts on the manager's first request).
+- **Not done.** Editing a token's own definition. Suggesting a token for a raw value (two tokens can share a value). Reading a DTCG `tokens.json`.
+- **Security.** No new write path: the value that is saved is `var(--name)` after `isTokenName` (`--` plus up to 80 identifier characters) and then goes through the existing validation (`isSafeCssValue`, which rejects `url()` even inside a `var()` fallback). Data from stylesheets is shown as text; a color swatch is drawn only when the browser accepts the value as a color and it has no `url()`, so a stylesheet cannot make the panel fetch an address.
+
 ## 4. AI agent
 
 - The default command is `claude --print`. The available tools are limited to `Read,Edit,Write,Glob,Grep`, and MCP is not loaded.
@@ -227,7 +240,7 @@ Environment: macOS, Node.js 26.14.0, npm 11.21.3, Storybook 11.0.1, Vite 8.4.1, 
 
 | What was checked | Method | Result |
 | --- | --- | --- |
-| Type check, 69 unit tests | `npm run typecheck`, `npm test` | Pass |
+| Type check, 84 unit tests | `npm run typecheck`, `npm test` | Pass |
 | Duplication (args kept, unused name suggested, used name rejected) | Browser interaction | Pass |
 | Deletion, spacing changes, saving, reproduction after reload, original story unchanged | Browser interaction | Pass |
 | Duplication with a draft, reverting and saving overrides, discarding the draft | Browser interaction | Pass |
@@ -263,6 +276,7 @@ Direct editing on the canvas on 2026-12-12 (§3.8). The browser interactions are
 | Paste a whole `ProfileCard` (array and boolean props) and select an element inside it; the story it was copied from is unchanged; the clipboard can be cleared | Same | Pass |
 | An override set before pasting still applies afterwards; Cmd/Ctrl+C keeps the browser's copy while text is selected and copies the component otherwise | Same | Pass |
 | `memo`, `forwardRef`, class and default-exported components are named correctly; a function prop is listed as not copied; a heading passed as `children` names the wrapper (`Card`); an anonymous `memo` is not copyable (temporary stories, removed afterwards) | Browser interaction | Pass |
+| Design tokens: the picker lists only tokens of the right type for color, length, shadow and font fields; search; choosing one saves `var(--name)` and the canvas follows; a length token on a color field is flagged; a dark theme changes what a saved token shows; the saved value is still applied after a reload | `08-tokens.js` | Pass |
 | The static build (`storybook build`) succeeds | `npm run build-storybook -w example-react-vite` | Pass |
 
 Not verified:
@@ -275,7 +289,10 @@ Not verified:
 - Combining an args update through the real Controls with the layer tree and in-place text editing
 - Pasting (not copying) a `memo` / `forwardRef` / class / default-exported component, or one whose props include elements, in the browser (the copy side was checked in the browser with temporary stories; the paste side is covered by unit tests only)
 - Pasting into a story whose `render` comes from the meta, from a local helper (`render: Template`) or a `render(args) {}` method, or a story that spreads another one (unit tests only)
-- Safari / Firefox (only Chromium was checked)
+- Safari / Firefox (only Chromium was checked). Token collection relies on `CSSPropertyRule` and `CSS.supports`; where `CSSPropertyRule` is missing, `@property` registrations are simply not read
+- Tokens declared only inside Shadow DOM, and stylesheets from another origin without CORS headers (counted as unreadable, not listed)
+- A token redefined for a subtree (the value shown is the one at the story's root)
+- A real OSS design system (the example's tokens are hand-written; roadmap M7)
 - Adopting it in an existing project, stories in another package of a monorepo
 - The webpack builder, renderers other than React, Storybook 10 and earlier
 - Docs pages, elements inside portals (modals and the like), the dark theme

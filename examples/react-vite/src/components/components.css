@@ -1,15 +1,15 @@
 .card {
   width: 340px;
-  padding: 20px;
-  border: 1px solid #d8dee9;
-  border-radius: 12px;
-  background: #fff;
-  color: #1f2933;
-  font-family: system-ui, sans-serif;
+  padding: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-family: var(--font-sans);
 }
 .card-header {
   display: flex;
-  gap: 12px;
+  gap: var(--space-3);
   align-items: center;
 }
 .avatar {
@@ -18,64 +18,65 @@
   width: 48px;
   height: 48px;
   border-radius: 50%;
-  background: #4c6ef5;
-  color: #fff;
-  font-weight: 700;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-weight: var(--font-weight-bold);
 }
 .card-name {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--font-size-lg);
 }
 .card-role {
-  margin: 4px 0 0;
-  color: #616e7c;
-  font-size: 13px;
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
 }
 .badge {
   margin-left: auto;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: #ffe066;
-  font-size: 11px;
-  font-weight: 700;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-highlight);
+  color: var(--color-gray-900);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
 }
 .card-bio {
-  margin: 16px 0;
-  font-size: 14px;
+  margin: var(--space-4) 0;
+  font-size: var(--font-size-md);
   line-height: 1.7;
 }
 .tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin: 0 0 16px;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
   padding: 0;
   list-style: none;
 }
 .tag {
-  padding: 4px 10px;
-  border-radius: 6px;
-  background: #edf2ff;
-  color: #364fc7;
+  padding: var(--space-1) 10px;
+  border-radius: var(--radius-sm);
+  background: var(--color-accent-subtle);
+  color: var(--color-accent-strong);
   font-size: 12px;
 }
 .card-actions {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .button {
-  padding: 8px 16px;
-  border: 1px solid #4c6ef5;
-  border-radius: 8px;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius-md);
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
 }
 .button-primary {
-  background: #4c6ef5;
-  color: #fff;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
 }
 .button-secondary {
-  background: #fff;
-  color: #4c6ef5;
+  background: var(--color-surface);
+  color: var(--color-primary);
 }

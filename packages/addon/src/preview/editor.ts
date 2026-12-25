@@ -22,6 +22,7 @@ import {
 import { describe, labelFor, selectorFor, targetFor } from './describe.ts';
 import { type InlineEditor, openInlineEditor } from './inline-text.ts';
 import { createOverlay, type HandleName, isOwnUi } from './overlay.ts';
+import { watchTokens } from './tokens.ts';
 import { buildTree } from './tree.ts';
 
 interface Selection {
@@ -374,6 +375,12 @@ export function setupEditor(channel: Channel) {
   channel.on(EVENTS.SET_EDIT_MODE, ({ enabled }: { enabled: boolean }) => setEditMode(enabled));
   channel.on(EVENTS.SELECT_ELEMENT, (next: Selection | null) => select(next ?? undefined));
   channel.on(EVENTS.REQUEST_TREE, () => emitTree(true));
+  // Collecting tokens starts the first time the manager asks, so a page where the feature is off pays nothing
+  let refreshTokens: (() => void) | undefined;
+  channel.on(EVENTS.REQUEST_TOKENS, () => {
+    if (refreshTokens) refreshTokens();
+    else refreshTokens = watchTokens((catalog) => channel.emit(EVENTS.TOKENS, catalog));
+  });
   channel.on(EVENTS.HOVER_ELEMENT, (next: Selection | null) => {
     const mount = next && mountFor(next.storyId);
     hover(mount ? (findElement(mount.root, next.selector) ?? undefined) : undefined);
