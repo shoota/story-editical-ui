@@ -1,7 +1,7 @@
 # story-editical-ui
 
 A PoC of `storybook-addon-story-editor`, an addon for editing Storybook stories from a GUI.
-See [docs/design.md](docs/design.md) for the design and verification results.
+See [docs/design.md](docs/design.md) for the design and verification results, and [docs/roadmap.md](docs/roadmap.md) for where the project is going (a design tool built from a design system's components, classes and tokens).
 
 ## Running it
 
@@ -67,5 +67,6 @@ addons: [
 packages/addon/      The addon itself (manager / preview / preset) and tests
 examples/react-vite/ A Storybook for manual verification
 docs/design.md       Investigation, design, and verification results
+docs/roadmap.md      Plan, specification of the next features, security rules
 e2e/flows/           Browser interaction scripts for verification (for Playwright MCP's `browser_run_code_unsafe`)
 ```

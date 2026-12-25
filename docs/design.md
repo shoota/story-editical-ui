@@ -298,6 +298,8 @@ Not verified:
 
 ## 8. Next feature: reflecting into args and Props (split out as a separate feature)
 
+> The larger plan (design pages, tokens, classes, Controls linking) is in [roadmap.md](roadmap.md). Where the two disagree, the roadmap is newer.
+
 Under the 2026-12-12 direction, the parts that concern the component's implementation become a separate feature, decoupled from this editing feature. An AI agent can also handle them, so there is little need for this addon to support them.
 
 **Boundary**
