@@ -120,6 +120,35 @@ async (page) => {
   out.nodeStillInPage = await frame
     .locator('[data-se-node="n5"]')
     .evaluate((e) => getComputedStyle(e).display);
+
+  // (4) Structure operations are off with the rest: no tools in the panel, and neither a drag on
+  // the canvas nor a forged move changes the document
+  out.structureTools = {
+    layers: await panel.getByRole('tree', { name: 'Page layers' }).count(),
+    duplicate: await panel.getByRole('button', { name: /^Duplicate (?!and add)/ }).count(),
+    autoLayout: await panel.getByRole('group', { name: 'Auto layout' }).count(),
+  };
+  const drafts = () => page.evaluate(() => sessionStorage.getItem('story-editor:drafts'));
+  const beforeMoves = await drafts();
+  const heading = await frame.locator('#storybook-root h2').first().boundingBox();
+  const card = await frame.locator('#storybook-root article').first().boundingBox();
+  await page.mouse.move(card.x + card.width / 2, card.y + card.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(card.x + card.width / 2 + 12, card.y + card.height / 2 - 12, { steps: 3 });
+  await page.mouse.move(heading.x + heading.width / 2, heading.y + 2, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForTimeout(800);
+  out.dragWithDesignOff = (await drafts()) === beforeMoves;
+  await frame.locator('body').evaluate(() => {
+    window.__STORYBOOK_ADDONS_CHANNEL__.emit('story-editor/design-move', {
+      storyId: 'screens-welcome--default',
+      id: 'n4',
+      target: 'n2',
+      position: 'before',
+    });
+  });
+  await page.waitForTimeout(800);
+  out.forgedMoveWithDesignOff = (await drafts()) === beforeMoves;
   await page.evaluate(() => sessionStorage.clear());
   out.consoleErrors = errors;
   return out;

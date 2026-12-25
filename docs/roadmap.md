@@ -115,7 +115,18 @@ Implemented in M2; the details and the checks are in [design.md §3.11](design.m
 
 ## 7. Structure operations (design pages)
 
-Insert from the palette (click or drag), delete, duplicate, move (drag on the canvas and in the layers panel), reorder, wrap selection in a container, unwrap, group with a name, and "make a variant" (duplicate the story). The container inspector offers auto-layout controls (direction, gap, padding, alignment, wrap) with tokens for gap and padding, and a snap/guide layer while dragging.
+Roadmap M4. Move, reorder, duplicate, wrap, unwrap and rename nodes of a design page; drag in the layers panel and on the canvas; layout presets (Row, Column) and auto-layout buttons on a container. What is built is in [design.md §3.13](design.md#313-structure-operations). The decisions:
+
+1. **Targets are ids, never positions.** An operation says "put node `n5` before `n2`" or "inside `n7`" (`{ parent?, before? }`). The preview, which only knows the DOM, sends ids and one of `before`, `after`, `inside`; it never sends an index, so a page that changed between the pointer and the drop cannot put a node in the wrong place.
+2. **One legality rule, inside each operation (`shared/design-ops.ts`).** A parent is the page root or an `element` node that is not void; it is never the node itself or one of its descendants; `component`, `text` and void nodes are never targets (what is put into a component is `children`, which the component may not render); `before` must be a child of the parent. A caller (panel, drag, a forged event) cannot skip the rule because it is not the caller's.
+3. **Every result goes through `sanitizeDesign`,** and the checked copy is what is committed, so the limits (2000 nodes, depth 40, size) hold for a wrap or a duplicate as for an insert.
+4. **The feature flag is applied once.** Every document change goes through one function in the store (`changeDocument`), which refuses when `features.design` is off. No operation checks the flag on its own.
+5. **Edits follow the node.** Ids do not change on a move, so overrides anchored to a node stay on it. A duplicate copies the node's overrides (and those under it) to the new ids; an unwrap and a delete drop the overrides of what they remove. A node and its overrides change in one commit, so one undo takes both back.
+6. **One operation, one history step.**
+7. **Auto-layout is overrides.** The container's `display`, `flex-direction` and gaps are overrides on its element (the same path as any style edit), so the token pickers of the inspector work for gap and padding and the document gains no new field.
+8. **The canvas draws, the manager decides.** A drag on the canvas only draws a line in the overlay and, on release, sends `DESIGN_MOVE` (ids and a position). The manager validates it like any event from the preview and runs the same operation as the layers panel. The story's DOM is never moved by hand.
+
+Not done: dragging from the palette onto the canvas (items are added by click, into the selected container), snap and alignment guides, multi-select (a wrap takes one node), moving a node into a component's children (what a component was given can be reordered and moved out), `position`-based placement, and "make a variant" (duplicating the story is in the panel already).
 
 ## 8. Milestones
 
@@ -126,8 +137,8 @@ Each milestone is one pull request, written, accepted and merged before the next
 | M0 | This plan | Reviewed and merged |
 | M1 (done) | **Tokens and feature flags.** Discovery, picker in the inspector, `features` option plumbing (server → manager → preview), token-based example CSS | Tokens from `:root`, themes, `@layer` and `@property` are listed with types and resolved values; choosing a token saves `var(--x)`; switching the theme attribute changes the resolved swatch; a token-typed field rejects values of another type with a hint, not silently |
 | M2 (done) | **Classes.** Discovery, add/remove on existing stories, search, preview of declarations | Add and remove survive re-render and reload after saving; invalid names are rejected; undo restores |
-| M3 | **Design pages core.** Document, renderer (no wrapper elements, node-anchored overrides), palette from the index, New screen, append-insert, delete, select, save; one history with overrides | A screen is built from three components, saved, reloaded and identical; the document file passes the schema check; hostile documents are rejected |
-| M4 | **Structure and layout.** Move, reorder, duplicate, wrap, unwrap, canvas drag and drop, auto-layout controls | Wrap and unwrap are inverse; dragging into a different parent works; undo and redo over every operation |
+| M3 (done) | **Design pages core.** Document, renderer (no wrapper elements, node-anchored overrides), palette from the index, New screen, append-insert, delete, select, save; one history with overrides | A screen is built from three components, saved, reloaded and identical; the document file passes the schema check; hostile documents are rejected |
+| M4 (done) | **Structure and layout.** Move, reorder, duplicate, wrap, unwrap, canvas drag and drop, auto-layout controls | Wrap and unwrap are inverse; dragging into a different parent works; undo and redo over every operation |
 | M5 | **Text, props and Controls.** Props editing from `argTypes`, bind to control, text linking | A bound text edited on the canvas changes the Controls panel and the reverse; the saved story file has `args` and `argTypes` |
 | M6 | **Export and file undo.** Export as JSX/TSX component, copy as HTML, server-side snapshot undo for file writes | Exported code compiles (`tsc`) and renders the same DOM as the design page; undo of a file write is refused when the file changed |
 | M7 | **OSS design system example.** A second example on a real design system with React components, CSS variables and classes | The whole flow (tokens, classes, compose, export) runs on it; gaps found are fixed or documented |
@@ -143,7 +154,7 @@ Milestones are ticked when they are merged. Each optional feature in §9 is one 
 | M1 tokens and feature flags | done |
 | M2 classes | done |
 | M3 design pages core | done: document and renderer without wrapper elements, node-anchored overrides, palette from the index, New screen, insert and delete with one history, save; React only (design.md §3.12) |
-| M4 structure and layout | not started |
+| M4 structure and layout | done: move, reorder, duplicate, wrap, unwrap, rename, drag in the layers and on the canvas, Row and Column presets, auto-layout buttons; undo over every operation (design.md §3.13) |
 | M5 text, props and Controls | not started |
 | M6 export and file undo | not started |
 | M7 OSS design system example | not started |

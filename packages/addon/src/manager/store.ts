@@ -10,12 +10,24 @@ import {
   appendNode,
   type DesignDoc,
   isNodeId,
+  isStoryId,
   nodeSelector,
   parseDesign,
   removeNode,
   sanitizeDesign,
+  reanchorSelector,
   selectorNode,
 } from '../shared/design.ts';
+import {
+  duplicateNode,
+  moveBy,
+  moveRelative,
+  type Position,
+  renameNode,
+  unwrapNode,
+  where,
+  wrapNode,
+} from '../shared/design-ops.ts';
 import {
   DRAFT_KEY,
   type Draft,
@@ -30,6 +42,7 @@ import {
   type AgentEvent,
   type CommitEdit,
   type DesignDescribed,
+  type DesignMove,
   type EditCommand,
   type EditPatch,
   type EditTarget,
@@ -216,6 +229,7 @@ export function commitDraft(storyId: string, draft: Draft, coalesce?: string) {
   history.at = now;
   setEffective(storyId, next);
   publishHistory(storyId);
+  dropStaleSelection(storyId);
 }
 
 export function editElement(
@@ -253,6 +267,7 @@ export function undo(storyId: string) {
   history.key = undefined;
   setEffective(storyId, previous);
   publishHistory(storyId);
+  dropStaleSelection(storyId);
 }
 
 export function redo(storyId: string) {
@@ -263,6 +278,7 @@ export function redo(storyId: string) {
   history.key = undefined;
   setEffective(storyId, next);
   publishHistory(storyId);
+  dropStaleSelection(storyId);
 }
 
 export const selectionTarget = (info: ElementInfo): EditTarget => ({
@@ -297,42 +313,172 @@ function runCommand(command: EditCommand) {
 
 // ---- Design pages ----------------------------------------------------------------------------
 
+/** What a change to the document produces: the document, the edits that go with it, what to select next */
+interface DocumentChange {
+  doc: DesignDoc;
+  overrides?: ElementOverride[];
+  /** A node id to select, `null` to select nothing, nothing to leave the selection alone */
+  select?: string | null;
+}
+
+/**
+ * The one place a change to a design page is committed: it checks that design pages are on, that
+ * the story is one, and that the result is a valid document, and it makes the change one undo step.
+ * Every structure operation goes through here, so none of them can skip a check
+ */
+function changeDocument(
+  storyId: string,
+  change: (design: DesignDoc, overrides: ElementOverride[]) => DocumentChange | { error: string },
+): { error: string } | { ok: true } {
+  // Until the dev server has said what is switched on, the flag is not known: nothing changes yet
+  if (!state.featuresKnown) return { error: 'Waiting for the dev server' };
+  if (!state.features.design) return { error: 'Design pages are turned off' };
+  const current = effective(storyId);
+  if (!current.design) return { error: 'This story is not a design page' };
+  const result = change(current.design, current.overrides);
+  if ('error' in result) return result;
+  const checked = sanitizeDesign(result.doc);
+  if (!checked.ok) return { error: checked.error };
+  commitDraft(storyId, {
+    overrides: result.overrides ?? current.overrides,
+    design: checked.doc,
+  });
+  if (result.select !== undefined) selectNode(storyId, result.select);
+  return { ok: true };
+}
+
+/**
+ * A selection on a node that is not on the page (an undo took the node away, or a document was
+ * discarded) is cleared: an edit from it would name a node that is not there and be dropped
+ */
+function dropStaleSelection(storyId: string) {
+  const selection = state.selection;
+  if (!selection?.node || selection.storyId !== storyId) return;
+  const design = effective(storyId).design;
+  if (!design || !where(design, selection.node)) selectNode(storyId, null);
+}
+
+/** Selects a node on the canvas. A node that is new is not on the page yet: the preview keeps the selection until it is */
+function selectNode(storyId: string, id: string | null) {
+  const channel = addons.getChannel();
+  if (id === null) {
+    setState({ selection: undefined });
+    channel.emit(EVENTS.SELECT_ELEMENT, null);
+  } else {
+    channel.emit(EVENTS.SELECT_ELEMENT, { storyId, selector: nodeSelector(id) });
+  }
+}
+
+const withoutNodes = (overrides: ElementOverride[], gone: Set<string>) =>
+  overrides.filter((override) => {
+    const node = selectorNode(override.selector);
+    return !node || !gone.has(node);
+  });
+
 /**
  * Adds a node (from `DESIGN_DESCRIBED`, so from the preview: not trusted) as the last child of
- * `parentId`, or at the end of the page. Returns why it could not be done, if it could not
+ * `parentId`, or at the end of the page. Returns the id it got, or why it could not be done
  */
 export function insertDesignNode(
   storyId: string,
   parentId: string | undefined,
   candidate: unknown,
-): string | undefined {
-  const current = effective(storyId);
-  if (!current.design) return 'This story is not a design page';
-  const checked = sanitizeDesign({ version: 1, nodes: [candidate] });
-  if (!checked.ok) return checked.error;
-  const result = appendNode(current.design, parentId, checked.doc.nodes[0]!);
-  if ('error' in result) return result.error;
-  commitDraft(storyId, { ...current, design: result.doc });
-  return undefined;
+  /** Style for the new node's own element, which goes in with it as one undo step (a row, a column) */
+  style?: Record<string, string>,
+): { id: string } | { error: string } {
+  let id = '';
+  const result = changeDocument(storyId, (design, overrides) => {
+    const checked = sanitizeDesign({ version: 1, nodes: [candidate] });
+    if (!checked.ok) return { error: checked.error };
+    const node = checked.doc.nodes[0]!;
+    const appended = appendNode(design, parentId, node);
+    if ('error' in appended) return appended;
+    id = appended.id;
+    const edit: ElementOverride[] =
+      style && node.kind === 'element'
+        ? [{ selector: nodeSelector(id), tag: node.tag, label: node.tag, style }]
+        : [];
+    return { doc: appended.doc, overrides: [...overrides, ...edit] };
+  });
+  return 'error' in result ? result : { id };
 }
 
 /** Takes a node out of the page with what is under it, and the edits that were made to them */
 export function deleteDesignNode(storyId: string, id: string) {
-  const current = effective(storyId);
-  if (!current.design) return;
-  const { doc, removed } = removeNode(current.design, id);
-  if (removed.length === 0) return;
-  const gone = new Set(removed);
-  const overrides = current.overrides.filter((override) => {
-    const node = selectorNode(override.selector);
-    return !node || !gone.has(node);
+  changeDocument(storyId, (design, overrides) => {
+    const { doc, removed } = removeNode(design, id);
+    if (removed.length === 0) return { error: 'The element no longer exists' };
+    const gone = new Set(removed);
+    // The selection may be what was deleted: an edit from it would name a node that is gone
+    const selected = state.selection?.node;
+    return {
+      doc,
+      overrides: withoutNodes(overrides, gone),
+      ...(selected && gone.has(selected) ? { select: null } : {}),
+    };
   });
-  commitDraft(storyId, { overrides, design: doc });
-  // The selection may be what was deleted: an edit from it would name a node that is gone
-  if (state.selection?.node && gone.has(state.selection.node)) {
-    setState({ selection: undefined });
-    addons.getChannel().emit(EVENTS.SELECT_ELEMENT, null);
-  }
+}
+
+/** Moves a node next to or into another one. Returns why it could not be done */
+export function moveDesignNode(
+  storyId: string,
+  id: string,
+  target: string,
+  position: Position,
+): string | undefined {
+  const result = changeDocument(storyId, (design) => moveRelative(design, id, target, position));
+  return 'error' in result ? result.error : undefined;
+}
+
+/** One step up or down among the siblings */
+export function reorderDesignNode(storyId: string, id: string, delta: -1 | 1) {
+  const result = changeDocument(storyId, (design) => moveBy(design, id, delta));
+  return 'error' in result ? result.error : undefined;
+}
+
+/** A copy of a node right after it. The edits made to the original (style, classes, text) are copied to the new nodes */
+export function duplicateDesignNode(storyId: string, id: string) {
+  const result = changeDocument(storyId, (design, overrides) => {
+    const copy = duplicateNode(design, id);
+    if ('error' in copy) return copy;
+    const copied = overrides.flatMap((override) => {
+      const node = selectorNode(override.selector);
+      const next = node && copy.ids.get(node);
+      return next ? [{ ...override, selector: reanchorSelector(override.selector, next) }] : [];
+    });
+    return { doc: copy.doc, overrides: [...overrides, ...copied], select: copy.id };
+  });
+  return 'error' in result ? result.error : undefined;
+}
+
+/** Puts a container around a node and selects the container */
+export function wrapDesignNode(storyId: string, id: string, tag?: string) {
+  const result = changeDocument(storyId, (design) => {
+    const wrapped = wrapNode(design, id, tag);
+    return 'error' in wrapped ? wrapped : { doc: wrapped.doc, select: wrapped.id };
+  });
+  return 'error' in result ? result.error : undefined;
+}
+
+/** Takes a container away and keeps what was in it. The edits made to the container itself go with it */
+export function unwrapDesignNode(storyId: string, id: string) {
+  const result = changeDocument(storyId, (design, overrides) => {
+    const unwrapped = unwrapNode(design, id);
+    if ('error' in unwrapped) return unwrapped;
+    const selected = state.selection?.node;
+    return {
+      doc: unwrapped.doc,
+      overrides: withoutNodes(overrides, new Set([id])),
+      ...(selected === id ? { select: null } : {}),
+    };
+  });
+  return 'error' in result ? result.error : undefined;
+}
+
+/** The name a node has in the layers list */
+export function renameDesignNode(storyId: string, id: string, name: string) {
+  const result = changeDocument(storyId, (design) => renameNode(design, id, name));
+  return 'error' in result ? result.error : undefined;
 }
 
 /** Asks the preview to describe a story of the design system as a node that can be inserted */
@@ -486,10 +632,21 @@ export function connect(channel: Channel, storybookApi: StorybookApi) {
       () => setState({ featuresKnown: true }),
     )
     .then(requestCatalogs);
-  channel.on(EVENTS.COMMIT_EDIT, ({ storyId, target, patch, coalesce }: CommitEdit) =>
-    editElement(storyId, target, patch, coalesce),
-  );
+  channel.on(EVENTS.COMMIT_EDIT, ({ storyId, target, patch, coalesce }: CommitEdit) => {
+    // The id is a key of the drafts: only the shape of a story id may be one (not `__proto__`)
+    if (isStoryId(storyId)) editElement(storyId, target, patch, coalesce);
+  });
   channel.on(EVENTS.EDIT_COMMAND, runCommand);
+  // A drag on the canvas. Anything in the preview can send this, so only a well-formed request for
+  // the story that is shown is acted on, and the document operation checks the rest
+  channel.on(EVENTS.DESIGN_MOVE, (move: unknown) => {
+    if (!move || typeof move !== 'object') return;
+    const { storyId, id, target, position } = move as Partial<DesignMove>;
+    if (!isStoryId(storyId) || storyId !== api?.getCurrentStoryData()?.id) return;
+    if (!isNodeId(id) || !isNodeId(target)) return;
+    if (position !== 'before' && position !== 'after' && position !== 'inside') return;
+    moveDesignNode(storyId, id, target, position);
+  });
   channel.on(EVENTS.TREE, (tree: TreePayload) =>
     setState({ trees: { ...state.trees, [tree.storyId]: tree } }),
   );

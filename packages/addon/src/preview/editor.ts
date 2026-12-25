@@ -24,6 +24,7 @@ import { type InlineEditor, openInlineEditor } from './inline-text.ts';
 import { createOverlay, type HandleName, isOwnUi } from './overlay.ts';
 import { watchClasses } from './classes.ts';
 import { missingTokens, watchTokens } from './tokens.ts';
+import { setupMove } from './design/move.ts';
 import { buildTree } from './tree.ts';
 
 interface Selection {
@@ -55,6 +56,8 @@ export function setupEditor(channel: Channel) {
   let editStory: string | undefined;
   let selection: Selection | undefined;
   let gesture: Gesture | undefined;
+  /** Whether the gesture is a node being dragged (a drag can start while nothing else is going on) */
+  let moving = false;
   let inline: InlineEditor | undefined;
   let lastEmitted = 'null';
   /** Whether the selected element has a component that can be copied (so the key is not taken otherwise) */
@@ -169,6 +172,23 @@ export function setupEditor(channel: Channel) {
     event.stopImmediatePropagation();
     return true;
   };
+
+  // Dragging a node of a design page. It is set up first: it has to see a press before `swallow`
+  // stops it, and the release that ends a drag must not reach the selection below
+  setupMove({
+    channel,
+    isEditing: () => editMode,
+    canvas: () => {
+      const mount = [...mounts.values()].find(isCanvas);
+      return mount && { storyId: mount.storyId, root: mount.root };
+    },
+    busy: () => Boolean(inline) || (gesture !== undefined && !moving),
+    setGesture: (cancel) => {
+      moving = cancel !== undefined;
+      gesture = cancel && { cancel };
+      if (cancel) hover(undefined);
+    },
+  });
 
   for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click', 'contextmenu']) {
     window.addEventListener(type, swallow, true);
@@ -375,8 +395,13 @@ export function setupEditor(channel: Channel) {
   }
 
   // ---- Integration with the manager --------------------------------------------------------
+  // Escape is pressed in the manager when the canvas does not have focus, and clears the selection:
+  // that also stops a node that is being dragged (leaving edit mode does, in `setEditMode`)
   channel.on(EVENTS.SET_EDIT_MODE, ({ enabled }: { enabled: boolean }) => setEditMode(enabled));
-  channel.on(EVENTS.SELECT_ELEMENT, (next: Selection | null) => select(next ?? undefined));
+  channel.on(EVENTS.SELECT_ELEMENT, (next: Selection | null) => {
+    if (!next && moving) gesture?.cancel();
+    select(next ?? undefined);
+  });
   channel.on(EVENTS.REQUEST_TREE, () => emitTree(true));
   // Reading the stylesheets starts the first time the manager asks for a catalog, and only for the
   // catalogs it names, so a page where a feature is off pays nothing for it

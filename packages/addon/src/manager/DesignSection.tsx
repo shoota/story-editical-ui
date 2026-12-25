@@ -9,15 +9,18 @@ import {
   nodeLabel,
   nodeSelector,
 } from '../shared/design.ts';
+import { isContainer, type Position } from '../shared/design-ops.ts';
 import { type ElementInfo, EVENTS, type NewScreenResult } from '../shared/protocol.ts';
 import {
   deleteDesignNode,
   describeStory,
   insertDesignNode,
+  moveDesignNode,
   request,
   useStore,
   waitUntil,
 } from './store.ts';
+import { PageTools } from './PageTools.tsx';
 import { Details, Input, Note, Row, Section } from './ui.tsx';
 
 interface Props {
@@ -32,8 +35,18 @@ interface Props {
 type Status = { text: string; tone?: 'error' } | undefined;
 
 /** Things that are not stories of the design system: plain elements to lay a screen out with */
-const PRESETS: { label: string; node: DesignNode }[] = [
+const PRESETS: { label: string; node: DesignNode; style?: Record<string, string> }[] = [
   { label: 'Container', node: { id: 'n1', kind: 'element', tag: 'div' } },
+  {
+    label: 'Row',
+    node: { id: 'n1', kind: 'element', tag: 'div', name: 'Row' },
+    style: { display: 'flex', flexDirection: 'row', rowGap: '8px', columnGap: '8px' },
+  },
+  {
+    label: 'Column',
+    node: { id: 'n1', kind: 'element', tag: 'div', name: 'Column' },
+    style: { display: 'flex', flexDirection: 'column', rowGap: '8px', columnGap: '8px' },
+  },
   {
     label: 'Heading',
     node: {
@@ -104,13 +117,16 @@ function Page({
   // and a component that does not render them would show nothing
   const parent = selected?.kind === 'element' && canHaveChildren(selected) ? selected : undefined;
 
-  const insert = async (make: () => Promise<{ node: unknown; dropped: string[] }>) => {
+  const insert = async (
+    make: () => Promise<{ node: unknown; dropped: string[] }>,
+    style?: Record<string, string>,
+  ) => {
     setBusy(true);
     setStatus(undefined);
     try {
       const { node, dropped } = await make();
-      const problem = insertDesignNode(story.id, parent?.id, node);
-      if (problem) setStatus({ text: problem, tone: 'error' });
+      const result = insertDesignNode(story.id, parent?.id, node, style);
+      if ('error' in result) setStatus({ text: result.error, tone: 'error' });
       else if (dropped.length > 0) {
         setStatus({ text: `Added without ${dropped.join(', ')} (not plain data)` });
       }
@@ -129,6 +145,7 @@ function Page({
           : 'New items go at the end of the page. Select a container element to add into it'}
       </Note>
       <Layers story={story} design={design} selection={selection} />
+      <PageTools storyId={story.id} design={design} selection={selection} />
       <Row>
         {PRESETS.map((preset) => (
           <Button
@@ -136,7 +153,7 @@ function Page({
             size="small"
             ariaLabel={false}
             disabled={busy}
-            onClick={() => insert(async () => ({ node: preset.node, dropped: [] }))}
+            onClick={() => insert(async () => ({ node: preset.node, dropped: [] }), preset.style)}
           >
             + {preset.label}
           </Button>
@@ -148,6 +165,14 @@ function Page({
   );
 }
 
+/** Where a drop lands on a row: the upper quarter is before it, the lower quarter after it, the rest inside (for a container) or the nearer half */
+const zoneOf = (event: React.DragEvent<HTMLElement>, container: boolean): Position => {
+  const box = event.currentTarget.getBoundingClientRect();
+  const at = box.height > 0 ? (event.clientY - box.top) / box.height : 0.5;
+  if (container) return at < 0.25 ? 'before' : at > 0.75 ? 'after' : 'inside';
+  return at < 0.5 ? 'before' : 'after';
+};
+
 function Layers({
   story,
   design,
@@ -157,6 +182,9 @@ function Layers({
   design: DesignDoc;
   selection?: ElementInfo;
 }) {
+  const [dragging, setDragging] = useState<string>();
+  const [over, setOver] = useState<{ id: string; position: Position }>();
+  const [problem, setProblem] = useState<string>();
   const select = (id: string) =>
     addons
       .getChannel()
@@ -172,48 +200,90 @@ function Layers({
   visit(design.nodes, 0);
 
   if (rows.length === 0) return <Note>The page is empty. Add a component below.</Note>;
+  const finish = () => {
+    setDragging(undefined);
+    setOver(undefined);
+  };
   return (
-    <div role="tree" aria-label="Page layers">
-      {rows.map(({ node, depth }) => (
-        <Row
-          key={node.id}
-          role="treeitem"
-          aria-selected={selection?.node === node.id}
-          style={{ paddingLeft: depth * 12, flexWrap: 'nowrap' }}
-        >
-          <button
-            type="button"
-            disabled={node.kind === 'text'}
-            onClick={() => select(node.id)}
-            style={{
-              flex: 1,
-              minWidth: 0,
-              textAlign: 'left',
-              background: 'none',
-              border: 0,
-              color: 'inherit',
-              font: 'inherit',
-              cursor: node.kind === 'text' ? 'default' : 'pointer',
-              fontWeight: selection?.node === node.id ? 700 : 400,
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            {nodeLabel(node)}
-            <span style={{ opacity: 0.55 }}> {node.kind === 'component' ? '' : node.kind}</span>
-          </button>
-          <Button
-            size="small"
-            variant="ghost"
-            ariaLabel={`Delete ${nodeLabel(node)}`}
-            onClick={() => deleteDesignNode(story.id, node.id)}
-          >
-            Delete
-          </Button>
-        </Row>
-      ))}
-    </div>
+    <>
+      <div role="tree" aria-label="Page layers">
+        {rows.map(({ node, depth }) => {
+          const mark = over?.id === node.id ? over.position : undefined;
+          return (
+            <Row
+              key={node.id}
+              role="treeitem"
+              aria-selected={selection?.node === node.id}
+              draggable
+              onDragStart={(event: React.DragEvent) => {
+                event.dataTransfer.effectAllowed = 'move';
+                event.dataTransfer.setData('text/plain', node.id);
+                setDragging(node.id);
+                setProblem(undefined);
+              }}
+              onDragEnd={finish}
+              onDragOver={(event: React.DragEvent<HTMLElement>) => {
+                if (!dragging || dragging === node.id) return;
+                event.preventDefault();
+                const position = zoneOf(event, isContainer(node));
+                if (over?.id !== node.id || over.position !== position) {
+                  setOver({ id: node.id, position });
+                }
+              }}
+              onDragLeave={() => setOver((now) => (now?.id === node.id ? undefined : now))}
+              onDrop={(event: React.DragEvent<HTMLElement>) => {
+                event.preventDefault();
+                if (dragging && dragging !== node.id) {
+                  const position = zoneOf(event, isContainer(node));
+                  setProblem(moveDesignNode(story.id, dragging, node.id, position));
+                }
+                finish();
+              }}
+              style={{
+                paddingLeft: depth * 12,
+                flexWrap: 'nowrap',
+                borderTop: mark === 'before' ? '2px solid #1c7ed6' : '2px solid transparent',
+                borderBottom: mark === 'after' ? '2px solid #1c7ed6' : '2px solid transparent',
+                outline: mark === 'inside' ? '2px solid #1c7ed6' : undefined,
+                opacity: dragging === node.id ? 0.5 : 1,
+              }}
+            >
+              <button
+                type="button"
+                disabled={node.kind === 'text'}
+                onClick={() => select(node.id)}
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  textAlign: 'left',
+                  background: 'none',
+                  border: 0,
+                  color: 'inherit',
+                  font: 'inherit',
+                  cursor: node.kind === 'text' ? 'default' : 'pointer',
+                  fontWeight: selection?.node === node.id ? 700 : 400,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {nodeLabel(node)}
+                <span style={{ opacity: 0.55 }}> {node.kind === 'component' ? '' : node.kind}</span>
+              </button>
+              <Button
+                size="small"
+                variant="ghost"
+                ariaLabel={`Delete ${nodeLabel(node)}`}
+                onClick={() => deleteDesignNode(story.id, node.id)}
+              >
+                Delete
+              </Button>
+            </Row>
+          );
+        })}
+      </div>
+      {problem && <Note tone="error">{problem}</Note>}
+    </>
   );
 }
 

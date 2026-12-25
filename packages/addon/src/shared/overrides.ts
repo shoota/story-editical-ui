@@ -1,5 +1,12 @@
 import { applyClassPatch, normalizeClasses } from './classes.ts';
-import { type DesignDoc, parseDesign, sameDesign, selectorNode, walkNodes } from './design.ts';
+import {
+  type DesignDoc,
+  isStoryId,
+  parseDesign,
+  sameDesign,
+  selectorNode,
+  walkNodes,
+} from './design.ts';
 import {
   type EditPatch,
   type EditTarget,
@@ -78,6 +85,8 @@ function readDrafts(raw: string | null): Drafts {
     const drafts: Drafts = {};
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return drafts;
     for (const [storyId, value] of Object.entries(parsed)) {
+      // A key that is not a story id (`__proto__`, say) is not a draft of any story
+      if (!isStoryId(storyId)) continue;
       if (Array.isArray(value)) {
         drafts[storyId] = { overrides: keepOverrides(value) };
       } else if (value && typeof value === 'object') {

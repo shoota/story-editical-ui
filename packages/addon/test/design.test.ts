@@ -13,6 +13,7 @@ import {
   MAX_DESIGN_NODES,
   nodeLabel,
   nodeSelector,
+  reanchorSelector,
   plainProps,
   removeNode,
   sanitizeDesign,
@@ -549,6 +550,16 @@ describe('selectors anchored to a node', () => {
     }
   });
 
+  test('moves a path to another node', () => {
+    assert.equal(reanchorSelector('[data-se-node="n3"]', 'n9'), '[data-se-node="n9"]');
+    assert.equal(
+      reanchorSelector('[data-se-node="n3"] > h2:nth-of-type(1) > span:nth-of-type(2)', 'n12'),
+      '[data-se-node="n12"] > h2:nth-of-type(1) > span:nth-of-type(2)',
+    );
+    // A path that is not anchored to a node is left as it is
+    assert.equal(reanchorSelector('> p:nth-of-type(1)', 'n9'), '> p:nth-of-type(1)');
+  });
+
   test('builds and reads them', () => {
     assert.equal(nodeSelector('n3'), '[data-se-node="n3"]');
     assert.equal(selectorNode('[data-se-node="n3"] > p:nth-of-type(1)'), 'n3');
@@ -588,7 +599,15 @@ describe('drafts', () => {
       const drafts = parseDrafts(raw);
       assert.ok(drafts && typeof drafts === 'object');
     }
-    assert.deepEqual(parseDrafts('{"a":{"overrides":5}}'), { a: { overrides: [] } });
+    assert.deepEqual(parseDrafts('{"a--b":{"overrides":5}}'), { 'a--b': { overrides: [] } });
+  });
+
+  test('a key that is not a story id is not a draft', () => {
+    const drafts = parseDrafts(
+      '{"__proto__":{"overrides":[]},"constructor":{"overrides":[]},"a":{"overrides":[]},"a--b":{"overrides":[]}}',
+    );
+    assert.deepEqual(Object.keys(drafts), ['a--b']);
+    assert.equal(Object.getPrototypeOf(drafts), Object.prototype);
   });
 
   test('keeps only the overrides that have a tag and the selector shape the editor writes', () => {
