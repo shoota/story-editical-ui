@@ -210,9 +210,12 @@ Roadmap M1. A token is a CSS custom property (`--name`) declared in a stylesheet
 - **Types (`shared/tokens.ts`).** `color`, `length`, `number`, `shadow`, `font`, `duration` or `other`. A registered `@property` syntax decides first; otherwise the browser decides, by asking `CSS.supports` whether the value is valid for `color`, `width`, `box-shadow` and `font-family`. The name is used only to tell a font family from other keywords, which look the same to the browser.
 - **Fit.** `tokenTypesFor(property)` says which types a field takes (a color field takes color tokens, `padding-*` and `gap` take lengths, `box-shadow` shadows, `font-family` fonts, `opacity` and `font-weight` numbers, `line-height` numbers or lengths); fields typed by hand in "Add CSS" take any. A plain `0` fits a length field.
 - **Picker (`manager/TokenPicker.tsx`).** A ◆ button after the input opens a searchable list (name, value, a swatch for colors, the declarations in the tooltip). If the value is already `var(--name)` the button is highlighted with the resolved value in its tooltip; if that token's type does not fit the field the button shows ⚠ and says why. The list is placed with `position: fixed` so the panel's scroll area cannot cut it off, and closes when the button moves.
+- **Resolution on the selected element.** The catalog is resolved at the story's root, but a token can be declared only where the selected element is not rendered (an inactive theme, another component's scope). The preview lists, for the selected element, the tokens that have no value there (`ElementInfo.missingTokens`, recomputed when the catalog changes); the picker shows them dimmed, and a field whose `var(--name)` refers to one of them, or to a name no stylesheet declares, gets the ⚠ with an explanation, because the property would end up unset. A token whose value is only a `var()` of another token that the browser could not resolve (declared in an inactive scope) takes the type and value of its target (`resolveAliases`, up to six steps); any other value that still contains `var()` has type `other`.
+- **When it starts.** The preview announces `EDITOR_READY` after its first story renders, and the manager asks for tokens then (and again when the panel gets the server info, and when a story is mounted). Asking only on `PREVIEW_INITIALIZED` is not enough, because that fires before any story has rendered and before the preview registers its handlers.
 - **Switching it off.** The addon option `features: { tokens: false }` hides the picker and the preview never starts collecting (it starts on the manager's first request).
+- **Not noticed.** Rules added with `insertRule` or `replaceSync` (some CSS-in-JS libraries), and a theme switch made on an element inside the story's root. A `<link>` or `<style>` added to the head, a theme attribute on `html` or `body`, a stylesheet switched with `disabled`, `media` or `href`, a link that finishes loading, and a change of `prefers-color-scheme` are.
 - **Not done.** Editing a token's own definition. Suggesting a token for a raw value (two tokens can share a value). Reading a DTCG `tokens.json`.
-- **Security.** No new write path: the value that is saved is `var(--name)` after `isTokenName` (`--` plus up to 80 identifier characters) and then goes through the existing validation (`isSafeCssValue`, which rejects `url()` even inside a `var()` fallback). Data from stylesheets is shown as text; a color swatch is drawn only when the browser accepts the value as a color and it has no `url()`, so a stylesheet cannot make the panel fetch an address.
+- **Security.** No new write path: the value that is saved is `var(--name)` after `isTokenName` (`--` plus up to 80 identifier characters) and then goes through the existing validation (`isSafeCssValue`, which rejects `url()` even inside a `var()` fallback). Data from stylesheets is shown as text; a color swatch is drawn only for a value that `isSafeCssValue` accepts, that contains no `var()` or `url()`, and that the browser accepts as a color, so a stylesheet cannot make the panel fetch an address (a `var()` anywhere makes `CSS.supports('color', …)` true, and `image-set()` is not caught by looking for `url(`). The catalog is checked again in the manager (`parseCatalog`: name format, type, lengths, counts), so a forged `TOKENS` event cannot crash the panel or grow it without bound.
 
 ## 4. AI agent
 
@@ -227,6 +230,8 @@ Roadmap M1. A token is a CSS custom property (`--name`) declared in a stylesheet
 - The WebSocket goes through Storybook's own token and origin validation (a different origin got 403 and a missing token got 401).
 - The agent is disabled by default in the addon and runs only when enabled in `.storybook/main.ts`. `examples/react-vite` is also disabled by default and is enabled only when the environment variable `STORY_EDITOR_AGENT=claude` is set.
 - Story file operations are limited to `*.stories.*` inside the project, after resolving symlinks.
+- What a save request may contain is checked on the server again, whatever the manager sent: a selector must have the shape the editor writes (`> tag:nth-of-type(n) > …`, optionally after `body `), a tag must be a tag name, at most 1000 edited elements per story and 100 properties per element, labels and sources are clipped, and style names and values go through the same checks as in the manager (a value must have balanced parentheses and quotes, because CSS closes whatever is open at the end of the rule and would swallow the overrides after it).
+- Data that comes from the preview (the token catalog, the server info response) is checked again in the manager before it is used.
 
 Remaining risks:
 
@@ -240,7 +245,7 @@ Environment: macOS, Node.js 26.14.0, npm 11.21.3, Storybook 11.0.1, Vite 8.4.1, 
 
 | What was checked | Method | Result |
 | --- | --- | --- |
-| Type check, 84 unit tests | `npm run typecheck`, `npm test` | Pass |
+| Type check, 95 unit tests | `npm run typecheck`, `npm test` | Pass |
 | Duplication (args kept, unused name suggested, used name rejected) | Browser interaction | Pass |
 | Deletion, spacing changes, saving, reproduction after reload, original story unchanged | Browser interaction | Pass |
 | Duplication with a draft, reverting and saving overrides, discarding the draft | Browser interaction | Pass |
@@ -277,6 +282,7 @@ Direct editing on the canvas on 2026-12-12 (§3.8). The browser interactions are
 | An override set before pasting still applies afterwards; Cmd/Ctrl+C keeps the browser's copy while text is selected and copies the component otherwise | Same | Pass |
 | `memo`, `forwardRef`, class and default-exported components are named correctly; a function prop is listed as not copied; a heading passed as `children` names the wrapper (`Card`); an anonymous `memo` is not copyable (temporary stories, removed afterwards) | Browser interaction | Pass |
 | Design tokens: the picker lists only tokens of the right type for color, length, shadow and font fields; search; choosing one saves `var(--name)` and the canvas follows; a length token on a color field is flagged; a dark theme changes what a saved token shows; the saved value is still applied after a reload | `08-tokens.js` | Pass |
+| Design tokens, robustness: the picker is there on a fresh load with the panel already open, and after the preview alone reloads; a stylesheet added later is noticed; a token that has no value on the selected element is dimmed; an alias of a length is offered for lengths and an alias of a color for colors; a reference to an undeclared token is flagged; a hostile stylesheet value and a forged `TOKENS` event (an `image-set()` that would fetch an address, bad names and types, a non-array payload) cause no request and the panel keeps working | `09-tokens-robustness.js` | Pass |
 | The static build (`storybook build`) succeeds | `npm run build-storybook -w example-react-vite` | Pass |
 
 Not verified:

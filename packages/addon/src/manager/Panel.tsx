@@ -3,6 +3,7 @@ import { Button } from 'storybook/internal/components';
 import { styled } from 'storybook/theming/emotion';
 import { addons, useParameter, useStorybookApi, useStorybookState } from 'storybook/manager-api';
 import { componentToJsx } from '../shared/component.ts';
+import { resolveFeatures } from '../shared/features.ts';
 import {
   isSafeCssValue,
   isStyleName,
@@ -97,7 +98,8 @@ function Editor({ story }: { story: Story }) {
     request<ServerInfo>(EVENTS.SERVER_INFO_REQUEST, {}, 5000).then(
       (info) => {
         setServer(info);
-        setState({ features: info.features });
+        // Checked again: the response can be forged by anything that runs in the preview
+        setState({ features: resolveFeatures(info.features).features });
         requestTokens();
         // Keep a running agent cancellable even after the manager is reloaded
         const { agent } = getState();

@@ -8,6 +8,7 @@ import {
   tokenReference,
   tokenTypesFor,
 } from '../shared/tokens.ts';
+import { isSafeCssValue } from '../shared/overrides.ts';
 import { useStore } from './store.ts';
 
 const Wrap = styled.div({ position: 'relative', flex: 'none' });
@@ -73,6 +74,7 @@ const Item = styled.button<{ current: boolean }>(({ theme, current }) => ({
   textAlign: 'left',
   cursor: 'pointer',
   '&:hover, &:focus-visible': { background: theme.background.hoverable },
+  '&[data-dim]': { opacity: 0.6 },
   '.name': {
     flex: 1,
     minWidth: 0,
@@ -121,8 +123,13 @@ function placeBelow(button: DOMRect): Place {
     : { left, bottom: window.innerHeight - button.top + 4, maxHeight };
 }
 
-/** Only a value the browser accepts as a color is drawn, so a stylesheet cannot make the panel fetch a URL */
-const isColor = (value: string) => CSS.supports('color', value) && !/url\(/i.test(value);
+/**
+ * Only a plain color is drawn. A value that holds `var()` is not (the browser accepts any `var()` in
+ * a color), and neither is anything `isSafeCssValue` refuses (`image-set()`, `src()`, escapes, …),
+ * so a stylesheet cannot make the panel fetch an address by way of a swatch.
+ */
+const isColor = (value: string) =>
+  isSafeCssValue(value) && !/var\(|url\(/i.test(value) && CSS.supports('color', value);
 
 /** The color a token resolves to, for the picker button next to a color input */
 export const useTokenResolver = () => {
@@ -144,6 +151,7 @@ export function TokenPicker(props: {
 }) {
   const enabled = useStore((s) => s.features.tokens);
   const catalog = useStore((s) => s.tokens);
+  const missingHere = useStore((s) => s.selection?.missingTokens);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [place, setPlace] = useState<Place>();
@@ -207,12 +215,17 @@ export function TokenPicker(props: {
   const current = currentName
     ? catalog?.tokens.find((token) => token.name === currentName)
     : undefined;
+  const notHere = (name: string) => Boolean(missingHere?.includes(name));
   const mismatch = current && !tokenFits(current, types);
+  // The value refers to a token the stylesheets do not declare, or one this element cannot see
+  const unresolved = Boolean(currentName && catalog && (!current || notHere(currentName)));
   const title = mismatch
     ? `${current.name} is a ${current.type} token, but this field takes ${types === 'any' ? 'any value' : types.join(' or ')}`
-    : currentName
-      ? `Token ${currentName}${current ? ` = ${current.value}` : ''}`
-      : 'Choose a design token';
+    : unresolved
+      ? `${currentName} ${current ? 'has no value on this element (it is declared where this element is not rendered)' : 'is not declared in any stylesheet'}, so this property would be unset`
+      : currentName
+        ? `Token ${currentName}${current ? ` = ${current.value}` : ''}`
+        : 'Choose a design token';
 
   const pick = (token: Token) => {
     if (!isTokenName(token.name)) return;
@@ -228,14 +241,14 @@ export function TokenPicker(props: {
         aria-label={`${props.property}: choose a token`}
         aria-expanded={open}
         title={title}
-        active={Boolean(currentName) && !mismatch}
-        warn={Boolean(mismatch)}
+        active={Boolean(currentName) && !mismatch && !unresolved}
+        warn={Boolean(mismatch) || unresolved}
         onClick={() => {
           if (!open && wrap.current) setPlace(placeBelow(wrap.current.getBoundingClientRect()));
           setOpen(!open);
         }}
       >
-        {mismatch ? '⚠' : '◆'}
+        {mismatch || unresolved ? '⚠' : '◆'}
       </Toggle>
       {open && place && (
         <Popover role="listbox" aria-label="Design tokens" style={place}>
@@ -255,11 +268,13 @@ export function TokenPicker(props: {
                 role="option"
                 aria-selected={token.name === currentName}
                 current={token.name === currentName}
-                title={token.declarations
-                  .map((d) =>
+                data-dim={notHere(token.name) ? '' : undefined}
+                title={[
+                  ...(notHere(token.name) ? ['No value on the selected element'] : []),
+                  ...token.declarations.map((d) =>
                     `${d.context.join(' ')} ${d.selector} { ${token.name}: ${d.value} }`.trim(),
-                  )
-                  .join('\n')}
+                  ),
+                ].join('\n')}
                 onClick={() => pick(token)}
               >
                 {token.type === 'color' && isColor(token.value) && (

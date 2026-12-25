@@ -34,6 +34,22 @@ export function normalizeValue(property: string, value: string) {
     : trimmed;
 }
 
+/** Limits on what one story can hold. A forged save request cannot grow a file without bound */
+export const MAX_OVERRIDES = 1000;
+export const MAX_STYLE_KEYS = 100;
+const MAX_SELECTOR_LENGTH = 1000;
+
+/**
+ * The shape of the selectors the editor writes: `> tag:nth-of-type(1) > tag:nth-of-type(2)`, or
+ * the same after `body ` for something rendered outside the story's root (portals). Nothing else
+ * can be saved, so a selector can neither close a rule nor reach outside its element.
+ */
+export const isOverrideSelector = (selector: string) =>
+  selector.length <= MAX_SELECTOR_LENGTH &&
+  /^(?:body )?> [A-Za-z][A-Za-z0-9_-]*:nth-of-type\(\d{1,5}\)(?: > [A-Za-z][A-Za-z0-9_-]*:nth-of-type\(\d{1,5}\))*$/.test(
+    selector,
+  );
+
 /** Letters in camelCase only. Names starting with `--custom` or `-webkit-` are not accepted */
 export const isStyleName = (name: string) => /^[a-z][a-zA-Z]*$/.test(name) && name.length <= 60;
 
@@ -59,12 +75,31 @@ const ALLOWED_FUNCTIONS = new Set(
 );
 
 /**
+ * Parentheses close and quotes pair up. CSS closes whatever is still open at the end of the input,
+ * so `calc(1px` would swallow the rest of the rule it is written into (and the overrides after it).
+ * Parentheses inside a quoted string do not count.
+ */
+function isBalanced(value: string) {
+  let depth = 0;
+  let quote = '';
+  for (const char of value) {
+    if (quote) {
+      if (char === quote) quote = '';
+    } else if (char === '"' || char === "'") quote = char;
+    else if (char === '(') depth++;
+    else if (char === ')' && --depth < 0) return false;
+  }
+  return depth === 0 && quote === '';
+}
+
+/**
  * Whether a CSS value is safe to save. It must not contain characters that close a block,
  * comments, escapes or `@`, and must not call functions outside the allowlist
  * (`url()`, `image-set()`, `expression()`, etc.)
  */
 export function isSafeCssValue(value: string) {
   if (value.length > MAX_VALUE_LENGTH || /[;{}<>\\@]|\/\*|\*\//.test(value)) return false;
+  if (!isBalanced(value)) return false;
   for (const [, name] of value.matchAll(/([a-z][a-z0-9-]*)\s*\(/gi)) {
     if (!ALLOWED_FUNCTIONS.has(name!.toLowerCase())) return false;
   }

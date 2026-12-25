@@ -325,6 +325,29 @@ describe('free-form CSS (properties not in the table)', () => {
     }
   });
 
+  test('values with open parentheses or quotes are rejected, because CSS would close them at the end of the rule', () => {
+    for (const bad of [
+      'calc(1px',
+      'rgb(1 2 3',
+      'red)',
+      'var(--a',
+      '"abc',
+      "'abc",
+      'a) (b',
+      'calc((1px)',
+    ]) {
+      assert.equal(isSafeCssValue(bad), false, bad);
+    }
+    for (const ok of [
+      'calc((1px + 2px) * 2)',
+      '"a)b", serif',
+      "'(' , sans-serif",
+      'var(--a, "x)")',
+    ]) {
+      assert.equal(isSafeCssValue(ok), true, ok);
+    }
+  });
+
   test('orders properties in the table by table order, followed by the others by name', () => {
     const entries = styleEntries({ zIndex: '3', flexGrow: '1', color: 'red', width: '10' });
     assert.deepEqual(entries, [

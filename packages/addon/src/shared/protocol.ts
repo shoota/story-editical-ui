@@ -29,6 +29,11 @@ export const EVENTS = {
   EDIT_COMMAND: `${ADDON_ID}/edit-command`,
   TREE: `${ADDON_ID}/tree`,
   TOKENS: `${ADDON_ID}/tokens`,
+  /**
+   * The editor has set up its handlers. The preview announces itself because the manager's first
+   * requests (sent when the preview initializes) can arrive before the first story has rendered
+   */
+  EDITOR_READY: `${ADDON_ID}/editor-ready`,
   // manager -> server
   SERVER_INFO_REQUEST: `${ADDON_ID}/server-info-request`,
   DUPLICATE_REQUEST: `${ADDON_ID}/duplicate-request`,
@@ -272,6 +277,8 @@ export interface ElementInfo {
   computed: Record<StyleProperty, string>;
   /** The React component that renders this element, when it is written in the project and can be copied */
   component?: ComponentClip;
+  /** Design tokens that have no value on this element (declared only where it is not rendered) */
+  missingTokens?: string[];
 }
 
 export interface OverridesStatus {

@@ -4,9 +4,10 @@ import {
   isTokenName,
   MAX_DECLARATIONS,
   MAX_TOKENS,
+  resolveAliases,
+  type Token,
   type TokenCatalog,
   type TokenDeclaration,
-  type Token,
 } from '../shared/tokens.ts';
 import { mounts } from './apply.ts';
 import { UI_ATTR } from './overlay.ts';
@@ -26,15 +27,27 @@ const isOwnSheet = (sheet: CSSStyleSheet) => {
   );
 };
 
-/** `@media (prefers-color-scheme: dark)` for the head of a grouping rule */
-const headOf = (rule: CSSRule) =>
-  clip(rule.cssText.slice(0, rule.cssText.indexOf('{')).trim(), 100);
+/**
+ * `@media (prefers-color-scheme: dark)` for a grouping rule, built from the parts the browser
+ * already has. (`cssText` would serialize the whole block, which is large for a framework's layer.)
+ */
+function headOf(rule: CSSRule) {
+  const condition = (rule as { conditionText?: string }).conditionText;
+  const media = (rule as { media?: MediaList }).media?.mediaText;
+  const name = (rule as { name?: string }).name;
+  const kind = rule.constructor.name.replace(/^CSS|Rule$/g, '').toLowerCase();
+  const detail = condition ?? media ?? name ?? '';
+  return clip(`@${kind === 'layerblock' ? 'layer' : kind}${detail ? ` ${detail}` : ''}`, 100);
+}
+
+const collator = new Intl.Collator('en', { numeric: true });
 
 /**
  * Finds every custom property declared in the stylesheets of this page: rules at the top level, in
- * `@media` / `@supports` / `@layer` / `@container` blocks, in nested rules and in `@import`ed
- * sheets, plus `@property` registrations. Sheets the browser will not let us read (cross-origin
- * without CORS) are counted and skipped.
+ * `@media` / `@supports` / `@layer` / `@container` blocks, in nested rules (including declarations
+ * written straight inside a nested at-rule) and in `@import`ed sheets, plus `@property`
+ * registrations. Sheets the browser will not let us read (cross-origin without CORS) are counted
+ * and skipped. Custom properties set from script (`style.setProperty`) are not found.
  */
 export function collectTokens(): TokenCatalog {
   const found = new Map<string, Found>();
@@ -47,33 +60,41 @@ export function collectTokens(): TokenCatalog {
     return current;
   };
 
-  const walk = (rules: CSSRuleList, context: string[], depth: number) => {
+  const declare = (style: CSSStyleDeclaration, selector: string, context: string[]) => {
+    for (let i = 0; i < style.length; i++) {
+      const name = style[i];
+      if (!name?.startsWith('--') || !isTokenName(name)) continue;
+      const current = entry(name);
+      if (current.declarations.length < MAX_DECLARATIONS) {
+        current.declarations.push({
+          selector: clip(selector),
+          value: clip(style.getPropertyValue(name).trim(), 200),
+          context,
+        });
+      }
+    }
+  };
+
+  const walk = (rules: CSSRuleList, context: string[], selector: string, depth: number) => {
     if (depth > 12) return;
     for (const rule of Array.from(rules)) {
       if (rule instanceof CSSStyleRule) {
-        for (let i = 0; i < rule.style.length; i++) {
-          const name = rule.style[i];
-          if (!name?.startsWith('--') || !isTokenName(name)) continue;
-          const current = entry(name);
-          if (current.declarations.length < MAX_DECLARATIONS) {
-            current.declarations.push({
-              selector: clip(rule.selectorText),
-              value: clip(rule.style.getPropertyValue(name).trim(), 200),
-              context,
-            });
-          }
-        }
-        if (rule.cssRules.length) walk(rule.cssRules, context, depth + 1);
+        declare(rule.style, rule.selectorText, context);
+        // Nested rules; engines without CSS nesting have no `cssRules` on a style rule
+        if (rule.cssRules?.length) walk(rule.cssRules, context, rule.selectorText, depth + 1);
       } else if (typeof CSSPropertyRule !== 'undefined' && rule instanceof CSSPropertyRule) {
         if (isTokenName(rule.name)) {
           const current = entry(rule.name);
-          current.syntax = rule.syntax;
+          current.syntax = clip(rule.syntax, 80);
           current.initial = rule.initialValue ?? undefined;
         }
       } else if (rule instanceof CSSImportRule) {
         if (rule.styleSheet) visit(rule.styleSheet, context, depth + 1);
       } else if ('cssRules' in rule) {
-        walk((rule as CSSGroupingRule).cssRules, [...context, headOf(rule)], depth + 1);
+        walk((rule as CSSGroupingRule).cssRules, [...context, headOf(rule)], selector, depth + 1);
+      } else if ('style' in rule) {
+        // `CSSNestedDeclarations`: `:root { @media (…) { --bg: … } }` reports the declarations here
+        declare((rule as CSSStyleRule).style, selector, context);
       }
     }
   };
@@ -88,7 +109,7 @@ export function collectTokens(): TokenCatalog {
       unreadable++;
       return;
     }
-    walk(rules, context, depth);
+    walk(rules, context, '', depth);
   };
 
   for (const sheet of Array.from(document.styleSheets)) visit(sheet, [], 0);
@@ -99,7 +120,7 @@ export function collectTokens(): TokenCatalog {
   const computed = getComputedStyle(scope);
   const supports = (property: string, value: string) => CSS.supports(property, value);
 
-  const names = [...found.keys()].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+  const names = [...found.keys()].sort(collator.compare);
   const tokens: Token[] = names.slice(0, MAX_TOKENS).map((name) => {
     const current = found.get(name)!;
     const value = clip(
@@ -117,28 +138,60 @@ export function collectTokens(): TokenCatalog {
       declarations: current.declarations,
     };
   });
-  return { tokens, truncated: names.length > MAX_TOKENS, unreadable };
+  return { tokens: resolveAliases(tokens), truncated: names.length > MAX_TOKENS, unreadable };
+}
+
+let lastNames: string[] = [];
+let missing: { element: Element; names: string[]; result: string[] } | undefined;
+
+/**
+ * The tokens of the last catalog that have no value on `element`: they are declared somewhere
+ * (a theme that is not active, a component's own scope) but not here, so `var(--name)` on this
+ * element would be invalid and the property would end up unset. Cached per element and catalog;
+ * a change that only affects this element is picked up when the catalog is collected again.
+ */
+export function missingTokens(element: Element): string[] {
+  if (missing?.element === element && missing.names === lastNames) return missing.result;
+  const computed = getComputedStyle(element);
+  const result = lastNames
+    .filter((name) => computed.getPropertyValue(name).trim() === '')
+    .slice(0, MAX_TOKENS);
+  missing = { element, names: lastNames, result };
+  return result;
 }
 
 const THROTTLE_MS = 250;
 
 /**
  * Sends the catalog now, and again whenever the stylesheets or the theme of the page change
- * (HMR of a CSS file, a theme attribute on `html`). Identical catalogs are not sent twice.
+ * (HMR of a CSS file, a stylesheet that finishes loading, a theme attribute on `html`, the system
+ * color scheme). Identical catalogs are not sent twice. Returns a function that sends it again.
+ *
+ * Not noticed: rules added with `insertRule` or `replaceSync` (some CSS-in-JS libraries), and a
+ * theme switch made on an element inside the story's root.
  */
 export function watchTokens(emit: (catalog: TokenCatalog) => void) {
   let last = '';
   let timer: ReturnType<typeof setTimeout> | undefined;
   const send = (force: boolean) => {
-    const catalog = collectTokens();
+    let catalog: TokenCatalog;
+    try {
+      catalog = collectTokens();
+    } catch {
+      return; // A stylesheet the browser would not let us walk; try again on the next change
+    }
+    lastNames = catalog.tokens.map((token) => token.name);
     const serialized = JSON.stringify(catalog);
     if (!force && serialized === last) return;
     last = serialized;
     emit(catalog);
   };
+  // At most one run per interval, so a page that changes its head all the time still gets a catalog
   const schedule = () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => send(false), THROTTLE_MS);
+    timer ??= setTimeout(() => {
+      timer = undefined;
+      send(false);
+    }, THROTTLE_MS);
   };
 
   const isOurs = (node: Node) => {
@@ -150,15 +203,27 @@ export function watchTokens(emit: (catalog: TokenCatalog) => void) {
 
   new MutationObserver((records) => {
     if (records.some((record) => !isOurs(record.target))) schedule();
-  }).observe(document.head, { childList: true, subtree: true, characterData: true });
+  }).observe(document.head, {
+    childList: true,
+    subtree: true,
+    characterData: true,
+    // A theme stylesheet switched on and off, or pointed somewhere else
+    attributes: true,
+    attributeFilter: ['disabled', 'media', 'href', 'rel'],
+  });
 
   // Theme switches are usually an attribute or a class on `html` or `body`
   const themeObserver = new MutationObserver((records) => {
-    if (records.some((record) => !record.attributeName?.startsWith('data-se'))) schedule();
+    if (records.some((record) => record.attributeName !== 'data-se-editing')) schedule();
   });
   themeObserver.observe(document.documentElement, { attributes: true });
   themeObserver.observe(document.body, { attributes: true });
 
+  // A <link> added to the head is empty until it has loaded
+  document.addEventListener('load', schedule, true);
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', schedule);
+
   send(true);
-  return () => send(true);
+  /** Sends the catalog again; without `force`, only when it has changed */
+  return (force = true) => send(force);
 }

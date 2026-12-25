@@ -4,7 +4,7 @@ import { PREVIEW_INITIALIZED } from 'storybook/internal/core-events';
 import { addons, type useStorybookApi } from 'storybook/manager-api';
 import { type ComponentClip, parseClip } from '../shared/component.ts';
 import { defaultFeatures, type Features } from '../shared/features.ts';
-import type { TokenCatalog } from '../shared/tokens.ts';
+import { parseCatalog, type TokenCatalog } from '../shared/tokens.ts';
 import {
   DRAFT_KEY,
   type Drafts,
@@ -328,7 +328,9 @@ export function connect(channel: Channel, storybookApi: StorybookApi) {
     setState({ editMode: false, selection: undefined });
     requestTokens();
   });
-  channel.on(EVENTS.TOKENS, (tokens: TokenCatalog) => setState({ tokens }));
+  // Any script in the preview can send this event, so the catalog is checked again before it is used
+  channel.on(EVENTS.TOKENS, (tokens: unknown) => setState({ tokens: parseCatalog(tokens) }));
+  channel.on(EVENTS.EDITOR_READY, requestTokens);
   channel.on(EVENTS.COMMIT_EDIT, ({ storyId, target, patch, coalesce }: CommitEdit) =>
     editElement(storyId, target, patch, coalesce),
   );
