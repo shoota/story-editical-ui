@@ -18,7 +18,12 @@ import {
   sanitizeDesign,
   selectorNode,
 } from '../src/shared/design.ts';
-import { isOverrideSelector, parseDrafts, sameDraft } from '../src/shared/overrides.ts';
+import {
+  isOverrideSelector,
+  parseDrafts,
+  sameDraft,
+  withoutStrayDesign,
+} from '../src/shared/overrides.ts';
 
 const doc = (nodes: unknown[]) => ({ version: 1, nodes });
 const refused = (input: unknown) => {
@@ -227,6 +232,23 @@ describe('sanitizeDesign: hostile documents', () => {
       { m: new Map() },
       { c: new (class A {})() },
       { u: undefined },
+      // The same names inside a props bag that a component forwards to an element (`slotProps`)
+      {
+        slotProps: {
+          root: { dangerouslySetInnerHTML: { __html: '<img src=x onerror=alert(1)>' } },
+        },
+      },
+      { inputProps: { DANGEROUSLYSETINNERHTML: { __html: 'x' } } },
+      { slotProps: { root: { onClick: 'x' } } },
+      { slotProps: [{ onerror: 'alert(1)' }] },
+      { ONCLICK: 'alert(1)' },
+      { 'onClick\n': 'x' },
+      { frame: { srcDoc: '<script>alert(1)</script>' } },
+      { srcdoc: '<script>alert(1)</script>' },
+      // A prop that forges the editor's own mark would make two elements answer to one node
+      { 'data-se-node': 'n1' },
+      { rest: { 'data-se-stamped': '' } },
+      { 'DATA-SE-NODE': 'n1' },
     ]) {
       refused(doc([{ id: 'n1', kind: 'component', story: 'a--b', props }]));
     }
@@ -245,6 +267,29 @@ describe('sanitizeDesign: hostile documents', () => {
     accepted(
       doc([{ id: 'n1', kind: 'component', story: 'a--b', props: { online: true, once: 1 } }]),
     );
+    // Data that has a `key` or a `ref` in it is data (table columns, for one), only the props object
+    // itself cannot have them
+    accepted(
+      doc([
+        {
+          id: 'n1',
+          kind: 'component',
+          story: 'a--b',
+          props: { columns: [{ key: 'name', label: 'Name' }], opts: { ref: 'a', style: 'dense' } },
+        },
+      ]),
+    );
+  });
+
+  test('refuses a document whose nodes together are too large', () => {
+    // 2000 nodes that are each under the limit, and over it together
+    const nodes = Array.from({ length: 100 }, (_, i) => ({
+      id: `n${i + 1}`,
+      kind: 'component' as const,
+      story: 'a--b',
+      props: { text: 'x'.repeat(5000) },
+    }));
+    refused(doc(nodes));
   });
 
   test('refuses props that are too big or too deep', () => {
@@ -543,6 +588,42 @@ describe('drafts', () => {
       assert.ok(drafts && typeof drafts === 'object');
     }
     assert.deepEqual(parseDrafts('{"a":{"overrides":5}}'), { a: { overrides: [] } });
+  });
+
+  test('keeps only the overrides that have a tag and the selector shape the editor writes', () => {
+    const good = { selector: '> p:nth-of-type(1)', tag: 'p', label: 'p', hidden: true };
+    const onNode = { selector: '[data-se-node="n2"] > p:nth-of-type(1)', tag: 'p', hidden: true };
+    const drafts = parseDrafts(
+      JSON.stringify({
+        'a--b': {
+          overrides: [
+            good,
+            onNode,
+            null,
+            5,
+            'x',
+            [],
+            {},
+            { selector: 5, tag: 'p' },
+            { selector: '> div, body *', tag: 'div', hidden: true },
+            { selector: '> p:nth-of-type(1) { x: y } a', tag: 'p' },
+            { selector: '> p:nth-of-type(1)' },
+          ],
+        },
+        'c--d': [null, good, { selector: 'body *', tag: 'p' }],
+      }),
+    );
+    assert.deepEqual(drafts['a--b'], { overrides: [good, onNode] });
+    assert.deepEqual(drafts['c--d'], { overrides: [good] });
+  });
+
+  test('a document in a draft counts only for a story that has one saved', () => {
+    const draft = { overrides: [], design: accepted(doc([card])) };
+    assert.deepEqual(withoutStrayDesign(draft, undefined), { overrides: [] });
+    assert.equal(withoutStrayDesign(draft, accepted(doc([card]))), draft);
+    assert.equal(withoutStrayDesign(undefined, undefined), undefined);
+    const plain = { overrides: [] };
+    assert.equal(withoutStrayDesign(plain, undefined), plain);
   });
 
   test('compares overrides and document together', () => {

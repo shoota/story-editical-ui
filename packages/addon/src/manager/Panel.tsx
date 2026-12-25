@@ -13,6 +13,7 @@ import {
   sameDraft,
   toCamelCase,
   toKebabCase,
+  withoutStrayDesign,
 } from '../shared/overrides.ts';
 import {
   type DuplicateResult,
@@ -89,7 +90,11 @@ function Editor({ story }: { story: Story }) {
   const parameters = useParameter<StoryEditorParameters>(PARAM_KEY, {});
   const saved = parameters?.overrides ?? [];
   const savedDesign = useMemo(() => parseDesign(parameters?.design), [parameters?.design]);
-  const draft = useStore((s) => s.drafts[story.id]);
+  const storedDraft = useStore((s) => s.drafts[story.id]);
+  const draft = useMemo(
+    () => withoutStrayDesign(storedDraft, savedDesign),
+    [storedDraft, savedDesign],
+  );
   const selection = useStore((s) => (s.selection?.storyId === story.id ? s.selection : undefined));
   const overrides = draft?.overrides ?? saved;
   const [server, setServer] = useState<ServerInfo | null>();

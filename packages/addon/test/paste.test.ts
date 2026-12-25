@@ -320,6 +320,16 @@ describe('pasteComponent', () => {
     assert.match(output, /<Button variant="primary">Follow<\/Button>/);
   });
 
+  test('refuses to paste into a design page, which would never show it', async () => {
+    const { dir, file } = await setup();
+    const page = `export default { title: 'Example/Card' };
+export const Default = { parameters: { storyEditor: { design: { version: 1, nodes: [] } } } };
+`;
+    await writeFile(file, page);
+    await assert.rejects(pasteComponent(file, request(clip), dir, dir), /design page/);
+    assert.equal(await readFile(file, 'utf8'), page);
+  });
+
   test('reports the props that were not copied', async () => {
     const { dir, file } = await setup();
     const result = await pasteComponent(file, request({ ...clip, omitted: ['onClick'] }), dir, dir);

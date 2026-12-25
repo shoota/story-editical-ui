@@ -1,5 +1,7 @@
 import { normalizeClasses } from '../shared/classes.ts';
+import { selectorNode } from '../shared/design.ts';
 import { DRAFT_KEY, parseDrafts, toCssRule } from '../shared/overrides.ts';
+import { nodeOf } from './design/node.ts';
 import { type ElementOverride, ROOT_ATTR, SOURCE_ATTR } from '../shared/protocol.ts';
 
 /** One Text node whose text was overridden. Remembers the original string so it can be restored on undo */
@@ -100,8 +102,12 @@ export function findElement(root: HTMLElement, selector: string): Element | null
 const sourceFile = (source: string) => source.replace(/:\d+:\d+$/, '');
 
 /** Does not apply an override that now points to a different element because the structure changed */
-function matches(element: Element, override: ElementOverride) {
+function matches(element: Element, override: ElementOverride, root: Element) {
   if (element.localName !== override.tag) return false;
+  // On a design page a selector starts at a node's element. When the path from it now leads to an
+  // element of another node (the page changed and positions moved), the edit is not for that one
+  const anchor = selectorNode(override.selector);
+  if (anchor && nodeOf(element, root) !== anchor) return false;
   const actual = element.getAttribute(SOURCE_ATTR);
   if (!actual || !override.source) return true;
   return sourceFile(actual) === sourceFile(override.source);
@@ -262,7 +268,7 @@ function apply(mount: Mount) {
   const css = overrides
     .map((override) => {
       const element = findElement(mount.root, override.selector);
-      if (!element || !matches(element, override)) {
+      if (!element || !matches(element, override, mount.root)) {
         unmatched.push(override.selector);
         return '';
       }

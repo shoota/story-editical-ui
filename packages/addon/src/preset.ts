@@ -43,10 +43,20 @@ export const viteFinal = async (config: InlineConfig, options: Options & AddonOp
  * The part of the preview that renders design pages needs React (it is a decorator that builds
  * elements), so it is added only for a React framework. The rest of the addon does not depend on it
  */
+/**
+ * `@storybook/react-vite`, `@storybook/nextjs`, `storybook-react-rsbuild`: the package's own name,
+ * whether the framework is configured by name or by the absolute path of its package (not
+ * `preact-vite`, and not a directory called "react" somewhere above the package)
+ */
+export const isReactFramework = (name: string) =>
+  /(?:^|[\\/])(?:@storybook[\\/]|storybook-)?(?:react|nextjs)(?:-[a-z0-9]+)*$/.test(
+    name.replace(/[\\/]+$/, ''),
+  );
+
 export const previewAnnotations = async (entry: string[] = [], options: Options) => {
   const framework = await options.presets.apply<unknown>('framework');
   const name = typeof framework === 'string' ? framework : (framework as { name?: string })?.name;
-  if (typeof name !== 'string' || !/react/.test(name)) return entry;
+  if (typeof name !== 'string' || !isReactFramework(name)) return entry;
   return [...entry, fileURLToPath(new URL('./preview-react.ts', import.meta.url))];
 };
 
@@ -98,7 +108,9 @@ export const experimental_serverChannel = async (
   }));
 
   handle<DuplicateRequest>(EVENTS.DUPLICATE_REQUEST, (request) =>
-    serialize(async () => duplicateStory(await resolveStoryFile(request.importPath), request)),
+    serialize(async () =>
+      duplicateStory(await resolveStoryFile(request.importPath), request, features.design),
+    ),
   );
 
   handle<PasteRequest>(EVENTS.PASTE_REQUEST, (request) =>

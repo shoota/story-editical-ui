@@ -100,7 +100,9 @@ function Page({
 
   // New nodes go into the selected node when it can hold them, otherwise at the end of the page
   const selected = selection?.node ? findNode(design, selection.node) : undefined;
-  const parent = selected && canHaveChildren(selected) ? selected : undefined;
+  // Only an element is a container: what is put into a component is passed to it as `children`,
+  // and a component that does not render them would show nothing
+  const parent = selected?.kind === 'element' && canHaveChildren(selected) ? selected : undefined;
 
   const insert = async (make: () => Promise<{ node: unknown; dropped: string[] }>) => {
     setBusy(true);
@@ -124,7 +126,7 @@ function Page({
       <Note>
         {parent
           ? `New items go into ${nodeLabel(parent)}`
-          : 'New items go at the end of the page. Select a container to add into it'}
+          : 'New items go at the end of the page. Select a container element to add into it'}
       </Note>
       <Layers story={story} design={design} selection={selection} />
       <Row>
@@ -278,6 +280,11 @@ function NewScreen({ story, serverAvailable }: Pick<Props, 'story' | 'serverAvai
     setBusy(true);
     setStatus(undefined);
     try {
+      // The title is always `Screens/<Name>`, whichever file the page is written to, so a name that
+      // is taken in another directory would make two stories with one id
+      const id = `screens-${name.trim().toLowerCase()}--default`;
+      if (api.getData(id))
+        throw new Error(`A story with the id ${id} exists already. Choose another name`);
       const result = await request<NewScreenResult>(EVENTS.NEW_SCREEN_REQUEST, {
         importPath: story.importPath,
         name: name.trim(),

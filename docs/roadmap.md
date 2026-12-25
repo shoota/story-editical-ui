@@ -75,7 +75,7 @@ Nothing in the document is evaluated as code: text is rendered as text, props ar
 
 ### 4.3 Palette (using the design system's own stories)
 
-The palette lists every story in the Storybook index, grouped by title. Inserting "Button / Primary" creates a `component` node with that story's `initialArgs` as `props`. Args that are not plain JSON (functions, elements, class instances) are dropped, as component paste does. A string `children` stays a prop. Layout presets (container, row, column, heading, paragraph, image) insert `element` nodes. The content of an insert originates in the preview (only the preview can load a story's args), so the manager treats it as untrusted and runs `sanitizeDesign` on it.
+The palette lists every story in the Storybook index, grouped by title. Inserting "Button / Primary" creates a `component` node with that story's `initialArgs` as `props`. Args that are not plain JSON (functions, elements, class instances) are dropped, as component paste does. A string `children` becomes a `text` child node, so it can be edited as text. Layout presets (container, heading, paragraph, link, divider) insert `element` nodes; row, column and image come with the layout work of M4. An insert goes into the selected node when that is an `element` that can hold children (what is put into a component is passed as its `children`, and a component that does not render them would show nothing), else at the end of the page. The content of an insert originates in the preview (only the preview can load a story's args), so the manager treats it as untrusted and runs `sanitizeDesign` on it.
 
 ### 4.4 Text, props and Controls
 
@@ -87,7 +87,7 @@ The document is part of the same per-story draft and undo history as the overrid
 
 ### 4.6 Creating a screen
 
-"New screen" asks for a title and writes `<dir>/<Name>.stories.tsx` (the directory comes from the Storybook `stories` globs) containing one story with an empty document. The file has no imports of types, so it does not depend on the framework package. The file name and title are validated; an existing file is never overwritten (`wx`).
+"New screen" asks for a title and writes `<dir>/<Name>.stories.tsx` (the directory is that of the story that is open: the manager knows its file, and the server never has to guess from the `stories` globs; the file is always `.tsx`, and a name whose story id exists already is refused by the manager) containing one story with an empty document. The file has no imports of types, so it does not depend on the framework package. The file name and title are validated; an existing file is never overwritten (`wx`).
 
 ### 4.7 What was checked about the Storybook runtime
 
@@ -225,13 +225,12 @@ The addon reads and writes project files and runs in a dev server. The rules bel
 
 **Design document rules**
 
-- `tag` is from an allowlist: layout and text-level HTML only. No `script`, `style`, `link`, `iframe`, `object`, `embed`, `base`, `form`, `meta`, `svg` (initially), or custom elements.
-- Attributes: an allowlist (`id`, `title`, `role`, `aria-*`, `alt`, `src`, `href`, `target`, `rel`, `type`, `placeholder`, `value`, `name`, `for`, `tabindex`, `lang`, `dir`) and no `on*`, no `style` attribute (use `style` through the validated path). `href` and `src` must be relative, `#…`, or `http(s):`. No `javascript:`, `data:` (except image `data:` in `src` of `img`) or `vbscript:`.
-- Component props are plain data (as in component paste). Props named `dangerouslySetInnerHTML`, `ref`, `key`, or starting with `on` followed by an upper-case letter are rejected, and string props that begin with `javascript:` are rejected.
+- `tag` is from an allowlist of 29 layout and text-level tags (`div`, `section`, `article`, `header`, `footer`, `main`, `nav`, `aside`, `ul`, `ol`, `li`, `p`, `span`, `h1`–`h6`, `a`, `img`, `hr`, `br`, `strong`, `em`, `small`, `figure`, `figcaption`, `blockquote`). No `script`, `style`, `link`, `iframe`, `object`, `embed`, `base`, `form`, `meta`, `svg`, or custom elements.
+- Attributes: `href` (on `a`), `src` and `alt` (on `img`), `title`, `role`, `aria-label`, at most 500 characters and no control characters; no `on*`, no `style`, no `class`. `href` and `src` must be `http(s)://`, `#…`, or a path with no scheme (and no `//`, no backslash). More attributes arrive with the milestone that needs them, one at a time.
+- Component props are plain data (as in component paste). Props named `dangerouslySetInnerHTML`, `srcDoc`, `__proto__`, `constructor`, `prototype`, `data-se-…`, an event handler (`on` and a capital letter, or any string under a name starting with `on`) are rejected at any depth, and `ref`, `key` and `style` in the props object itself (inside data they are data), and a string that a browser would read as a `javascript:`, `vbscript:` or non-image `data:` URL (tabs and line breaks dropped, leading controls trimmed) is rejected in any prop. Depth is at most 8 and the JSON at most 10,000 characters.
 - Text is always rendered as text. `dangerouslySetInnerHTML` is never used by the addon.
-- `style` values go through `styleEntries` (no `url()`, no `@`, no `{}`).
-- `component` must be the id of an entry in the Storybook index.
-- Class names match the pattern in §6.
+- A node has no `style` or `className`. Visual edits are overrides, whose values go through `styleEntries` (no `url()`, no `@`, no `{}`) and whose class names match the pattern in §6; an override on a design page is anchored to a node id, and an id that matches no node matches nothing.
+- `story` must be a story id (`^[a-z0-9][a-z0-9-]*--[a-z0-9][a-z0-9-]*$`, 200 characters at most). A story that is not in the index shows a placeholder; the index is not consulted on the server (it has no access to it), so the check there is the shape.
 
 **Acceptance review.** At the end of each milestone, a security pass checks every new event, file write, parser and renderer against the lists above, with hostile inputs run against the server handlers directly (not only through the GUI). Findings are fixed before the merge or recorded in the pull request with a reason.
 

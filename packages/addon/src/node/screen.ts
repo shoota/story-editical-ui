@@ -6,6 +6,8 @@ import type { NewScreenRequest, NewScreenResult } from '../shared/protocol.ts';
 import { StoryEditorError } from './story-file.ts';
 
 const NAME = /^[A-Z][A-Za-z0-9]{0,39}$/;
+/** Names the Windows file system reserves: a file called `Con.stories.tsx` cannot be opened there */
+const RESERVED = /^(?:con|prn|aux|nul|com\d|lpt\d)$/i;
 
 /** The text of a story file that holds one empty design page */
 export function screenSource(name: string) {
@@ -32,7 +34,7 @@ export async function createScreen(
   { name }: Pick<NewScreenRequest, 'name'>,
   cwd = process.cwd(),
 ): Promise<NewScreenResult> {
-  if (typeof name !== 'string' || !NAME.test(name)) {
+  if (typeof name !== 'string' || !NAME.test(name) || RESERVED.test(name)) {
     throw new StoryEditorError(
       'The name must start with a capital letter and use only letters and digits (at most 40)',
     );

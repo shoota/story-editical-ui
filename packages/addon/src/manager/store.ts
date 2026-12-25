@@ -15,6 +15,7 @@ import {
   removeNode,
   sanitizeDesign,
   selectorNode,
+  walkNodes,
 } from '../shared/design.ts';
 import {
   DRAFT_KEY,
@@ -23,6 +24,7 @@ import {
   parseDrafts,
   sameDraft,
   updateOverrides,
+  withoutStrayDesign,
 } from '../shared/overrides.ts';
 import {
   type AgentEvent,
@@ -126,8 +128,13 @@ export function writeDraft(storyId: string, draft: Draft | null) {
   const drafts = { ...state.drafts };
   if (draft) drafts[storyId] = draft;
   else delete drafts[storyId];
-  // The preview iframe picks this up through the storage event
-  sessionStorage.setItem(DRAFT_KEY, JSON.stringify(drafts));
+  // The preview iframe picks this up through the storage event. A full storage is not a reason to
+  // lose the edit on screen: the draft stays in memory and the preview is told nothing new
+  try {
+    sessionStorage.setItem(DRAFT_KEY, JSON.stringify(drafts));
+  } catch {
+    // The edits in the manager's state are the ones that get saved
+  }
   setState({ drafts });
 }
 
@@ -152,7 +159,23 @@ export const savedDraftOf = (storyId: string): Draft => {
 };
 
 /** The edits currently shown: the draft, or what is saved in the story if there is no draft. */
-export const effective = (storyId: string): Draft => state.drafts[storyId] ?? savedDraftOf(storyId);
+export const effective = (storyId: string): Draft => {
+  const draft = state.drafts[storyId];
+  if (!draft) return savedDraftOf(storyId);
+  return withoutStrayDesign(draft, draft.design && savedDesignOf(storyId)) ?? savedDraftOf(storyId);
+};
+
+/** An edit never names a node that is not on the page: the node's id could come back for another */
+function withoutOrphans(draft: Draft): Draft {
+  if (!draft.design) return draft;
+  const ids = new Set<string>();
+  walkNodes(draft.design.nodes, (node) => ids.add(node.id));
+  const overrides = draft.overrides.filter((override) => {
+    const node = selectorNode(override.selector);
+    return !node || ids.has(node);
+  });
+  return overrides.length === draft.overrides.length ? draft : { ...draft, overrides };
+}
 
 interface History {
   past: Draft[];
@@ -188,7 +211,8 @@ export function commitList(storyId: string, next: ElementOverride[], coalesce?: 
 }
 
 /** One undo step over the overrides and the document together */
-export function commitDraft(storyId: string, next: Draft, coalesce?: string) {
+export function commitDraft(storyId: string, draft: Draft, coalesce?: string) {
+  const next = withoutOrphans(draft);
   const before = effective(storyId);
   if (sameDraft(before, next)) return;
   const history = historyOf(storyId);
@@ -271,7 +295,11 @@ function runCommand(command: EditCommand) {
     const { selection } = state;
     // On a design page the element of a node is the node: deleting it takes it out of the page
     // (and can be undone), rather than hiding what it renders
-    if (selection.node && selection.selector === nodeSelector(selection.node)) {
+    if (
+      state.features.design &&
+      selection.node &&
+      selection.selector === nodeSelector(selection.node)
+    ) {
       deleteDesignNode(storyId, selection.node);
     } else {
       editElement(storyId, selectionTarget(selection), { hidden: true });
@@ -312,6 +340,11 @@ export function deleteDesignNode(storyId: string, id: string) {
     return !node || !gone.has(node);
   });
   commitDraft(storyId, { overrides, design: doc });
+  // The selection may be what was deleted: an edit from it would name a node that is gone
+  if (state.selection?.node && gone.has(state.selection.node)) {
+    setState({ selection: undefined });
+    addons.getChannel().emit(EVENTS.SELECT_ELEMENT, null);
+  }
 }
 
 /** Asks the preview to describe a story of the design system as a node that can be inserted */
@@ -363,6 +396,19 @@ export async function pasteClip() {
   const entry = api?.getCurrentStoryData();
   const { clip, paste } = state;
   if (!clip || paste.running || entry?.type !== 'story') return;
+  // A design page renders its document and never calls `render`, so a paste would not show
+  if (effective(entry.id).design) {
+    setState({
+      paste: {
+        running: false,
+        status: {
+          text: 'A design page cannot take a pasted component. Add one from the palette instead',
+          tone: 'error',
+        },
+      },
+    });
+    return;
+  }
   setState({ paste: { running: true } });
   try {
     const result = await request<PasteResult>(EVENTS.PASTE_REQUEST, {

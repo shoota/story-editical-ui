@@ -282,7 +282,11 @@ export async function save(file: string, csf: CsfFile) {
 export async function duplicateStory(
   file: string,
   { storyId, newName, overrides, design }: DuplicateRequest,
+  allowDesign = true,
 ): Promise<DuplicateResult> {
+  if (design !== undefined && design !== null && !allowDesign) {
+    throw new StoryEditorError('Design pages are turned off (addon option "features")');
+  }
   const { csf, story } = await readStory(file, storyId);
   duplicateInCsf(
     csf,

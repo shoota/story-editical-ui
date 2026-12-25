@@ -55,6 +55,8 @@ export const MAX_NODE_TEXT = 2000;
 export const MAX_NODE_NAME = 80;
 export const MAX_ATTR_VALUE = 500;
 export const MAX_PROPS_JSON = 10_000;
+/** The whole document, as JSON: 2000 nodes of full props would otherwise be written to a story file */
+export const MAX_DESIGN_JSON = 400_000;
 const MAX_PROP_DEPTH = 8;
 
 interface NodeBase {
@@ -128,10 +130,26 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => {
   return proto === Object.prototype || proto === null;
 };
 
-/** The key names a props object can never carry: they would make the component run something */
-const FORBIDDEN_PROP =
-  /^(?:dangerouslySetInnerHTML|ref|key|style|on[A-Z].*|__proto__|constructor|prototype)$/;
+/** Props the component's own props object can never carry (`key` and `ref` are common names in data) */
+const FORBIDDEN_PROP = /^(?:ref|key|style)$/;
+/** Key names refused at any depth, because a component may spread any of its props into an element */
 const FORBIDDEN_KEY = /^(?:__proto__|constructor|prototype)$/;
+const FORBIDDEN_KEY_ANY_CASE = /^(?:dangerouslySetInnerHTML|srcDoc)$/i;
+/** The editor's own marks: a prop that forges one would make two elements answer to one node */
+const EDITOR_MARK = /^data-se-/i;
+/**
+ * An event handler under any spelling. A prop named `onClick` can only be a handler. A string under
+ * a name that starts with "on" is refused wherever it is: React turns `onclick="…"` on a custom
+ * element into an inline handler attribute, and a browser runs whatever it holds
+ */
+const isHandlerName = (key: string, value: unknown) =>
+  /^on[A-Z]/.test(key) || (typeof value === 'string' && /^on/i.test(key));
+
+const isForbiddenKey = (key: string, value: unknown) =>
+  FORBIDDEN_KEY.test(key) ||
+  FORBIDDEN_KEY_ANY_CASE.test(key) ||
+  EDITOR_MARK.test(key) ||
+  isHandlerName(key, value);
 
 /**
  * A string a browser would take for a URL it can run or that carries a document: refused wherever
@@ -164,7 +182,7 @@ function checkJson(value: unknown, path: string, depth: number): Json {
   if (!isPlainObject(value)) return fail(`${path} is not plain data`);
   const result: Record<string, Json> = {};
   for (const [key, item] of Object.entries(value)) {
-    if (FORBIDDEN_KEY.test(key)) fail(`${path} has a key that is not allowed`);
+    if (isForbiddenKey(key, item)) fail(`${path} has a key that is not allowed`);
     result[key] = checkJson(item, `${path}.${key}`, depth + 1);
   }
   return result;
@@ -174,7 +192,9 @@ function checkProps(value: unknown, where: string): Record<string, Json> {
   if (!isPlainObject(value)) return fail(`${where}: props must be an object`);
   const result: Record<string, Json> = {};
   for (const [key, item] of Object.entries(value)) {
-    if (FORBIDDEN_PROP.test(key)) fail(`${where}: prop "${key.slice(0, 40)}" is not allowed`);
+    if (FORBIDDEN_PROP.test(key) || isForbiddenKey(key, item)) {
+      fail(`${where}: prop "${key.slice(0, 40)}" is not allowed`);
+    }
     result[key] = checkJson(item, `${where}: prop "${key.slice(0, 40)}"`, 1);
   }
   if (JSON.stringify(result).length > MAX_PROPS_JSON) {
@@ -314,6 +334,9 @@ export function sanitizeDesign(input: unknown): DesignResult {
     if (!Array.isArray(input.nodes)) return fail('nodes must be a list');
     const walk: Walk = { seen: new Set(), count: 0 };
     const nodes = input.nodes.map((node) => checkNode(node, 1, walk));
+    if (JSON.stringify(nodes).length > MAX_DESIGN_JSON) {
+      fail(`The document is too large (max ${MAX_DESIGN_JSON} characters as JSON)`);
+    }
     return { ok: true, doc: { version: DESIGN_VERSION, nodes } };
   } catch (error) {
     if (error instanceof DesignError) return { ok: false, error: error.message };

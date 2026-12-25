@@ -178,6 +178,28 @@ export const Default = { parameters: { storyEditor: { design: makeDesign() } } }
   });
 });
 
+describe('design pages switched off', () => {
+  test('a duplicate that carries a document is refused, one without is not', async () => {
+    const { file } = await setup();
+    const before = await readFile(file, 'utf8');
+    await assert.rejects(
+      duplicateStory(
+        file,
+        { ...request({ overrides: [override], design: page }), newName: 'Second' },
+        false,
+      ),
+      /turned off/,
+    );
+    assert.equal(await readFile(file, 'utf8'), before);
+    await duplicateStory(
+      file,
+      { storyId: request({}).storyId, importPath: '', newName: 'Third', overrides: [override] },
+      false,
+    );
+    assert.match(await readFile(file, 'utf8'), /Third/);
+  });
+});
+
 describe('createScreen', () => {
   test('writes a story file that holds an empty page', async () => {
     const { dir, file } = await setup();
@@ -226,5 +248,48 @@ describe('createScreen', () => {
 
   test('the source it writes is a valid design', () => {
     assert.match(screenSource('Profile'), /title: 'Screens\/Profile'/);
+  });
+});
+
+describe('which frameworks get the design page renderer', () => {
+  test('React ones do, by name or by the absolute path of the package', async () => {
+    const { isReactFramework } = await import('../src/preset.ts');
+    for (const name of [
+      '@storybook/react-vite',
+      '@storybook/react-webpack5',
+      '@storybook/nextjs',
+      '@storybook/nextjs-vite',
+      '@storybook/react-native-web-vite',
+      'storybook-react-rsbuild',
+      '/work/app/node_modules/@storybook/react-vite',
+      '/work/app/node_modules/.pnpm/@storybook+react-vite@11.0.1/node_modules/@storybook/react-vite/',
+      'C:\\work\\node_modules\\@storybook\\react-vite',
+    ]) {
+      assert.equal(isReactFramework(name), true, name);
+    }
+    for (const name of [
+      '@storybook/preact-vite',
+      '@storybook/vue3-vite',
+      '@storybook/web-components-vite',
+      '/home/react/projects/app/node_modules/@storybook/vue3-vite',
+      '/work/app/node_modules/@storybook/angular',
+      '',
+    ]) {
+      assert.equal(isReactFramework(name), false, name);
+    }
+  });
+});
+
+describe('screen names', () => {
+  test('reserved Windows file names are refused', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'story-editor-screen-'));
+    await writeFile(join(dir, 'Neighbor.stories.tsx'), "export default { title: 'A' };\n");
+    for (const name of ['Con', 'Nul', 'Aux', 'Prn', 'Com1', 'Lpt9']) {
+      await assert.rejects(
+        createScreen(join(dir, 'Neighbor.stories.tsx'), { name }, dir),
+        /capital letter/,
+        name,
+      );
+    }
   });
 });

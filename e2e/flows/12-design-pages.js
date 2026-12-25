@@ -75,6 +75,13 @@ async (page) => {
         (await frame.locator('#storybook-root > div > *').count()) === 4,
       );
       expect('layers listed', out.welcome.layers.length === 8, out.welcome.layers);
+      // The project's own decorators run on a page: the example's theme decorator sets data-theme on <html>
+      out.welcome.theme = await frame.locator('html').getAttribute('data-theme');
+      expect(
+        'project decorators wrap a design page',
+        out.welcome.theme === 'light',
+        out.welcome.theme,
+      );
       await open('example-button--primary', '#storybook-root button');
       out.plain = { stamps: (await stamps()).length, html: await root() };
       expect(
@@ -139,6 +146,35 @@ async (page) => {
       await page.waitForTimeout(400);
       expect('redo puts it back', (await buttons()) === before + 1);
       await undo();
+
+      // (3b) Delete on a node's own element takes the node out of the page (not just hides it), and undo puts it back
+      await click('#storybook-root > div > button.button-secondary');
+      await page.keyboard.press('Delete');
+      await page.waitForTimeout(500);
+      const dNode = (await draft())?.['screens-welcome--default'];
+      out.deleteKey = {
+        stamps: await stamps(),
+        overrides: dNode?.overrides?.length,
+        children: dNode?.design?.nodes?.[0]?.children?.length,
+      };
+      expect(
+        'Delete on a node element removes the node',
+        !out.deleteKey.stamps.includes('n7:button') &&
+          out.deleteKey.overrides === 0 &&
+          out.deleteKey.children === 3,
+        out.deleteKey,
+      );
+      await undo();
+      expect('undo puts the node back', (await stamps()).includes('n7:button'));
+
+      // (3c) A copied component cannot be pasted into a design page (it would be written and never shown)
+      await click('#storybook-root > div > button.button-primary');
+      await panel.getByRole('button', { name: 'Copy component' }).click();
+      await page.waitForTimeout(300);
+      await panel.getByRole('button', { name: 'Paste into this story' }).click();
+      await page.waitForTimeout(800);
+      out.paste = await panel.getByText(/cannot take a pasted component/).count();
+      expect('paste into a design page is refused', out.paste === 1, out.paste);
 
       // (4) An edit to an element inside a component stays on that element when an earlier node goes away
       await click('h2.card-name');
@@ -226,6 +262,24 @@ async (page) => {
       );
       await tool.click();
 
+      // (4b) A name whose story id is taken is refused, also when the new file would be in another directory
+      await open('example-button--primary', '#storybook-root button');
+      await panel.getByRole('textbox', { name: 'Name of the new screen' }).fill('Welcome');
+      await panel.getByRole('button', { name: 'New screen' }).click();
+      await page.waitForTimeout(800);
+      out.idTaken = {
+        message: await panel.getByText(/exists already/).count(),
+        url: page.url().split('?')[1],
+      };
+      expect(
+        'a taken id is refused',
+        out.idTaken.message === 1 && /example-button--primary/.test(out.idTaken.url),
+        out.idTaken,
+      );
+      await open('screens-welcome--default', '#storybook-root h2');
+      await tool.click();
+      await page.waitForTimeout(400);
+
       // (5) New screen: the file is written next to this one, the page starts empty, three components go in, and it survives a reload
       await panel.getByRole('textbox', { name: 'Name of the new screen' }).fill('FlowTemp');
       await panel.getByRole('button', { name: 'New screen' }).click();
@@ -288,27 +342,67 @@ async (page) => {
         beforeSave: beforeSave.slice(0, 300),
         afterReload: afterReload.slice(0, 300),
       });
-      // And an edit on the saved page, saved again, does not lose the structure
+      // Edits made with the token, class and style editors on elements of the page (the first button's
+      // own element, an element inside the card), then a new node, saved together: all of it survives
       await tool.click();
       await page.waitForTimeout(500);
       await click('h2.card-name');
       await page.keyboard.press('Delete');
       await page.waitForTimeout(400);
+      await click('#storybook-root > button.button-primary');
+      await panel.getByRole('button', { name: 'Add a class' }).click();
+      await page.getByRole('textbox', { name: 'Search classes' }).fill('u-uppercase');
+      await page
+        .getByRole('option', { name: /u-uppercase/ })
+        .first()
+        .click();
+      await page.waitForTimeout(500);
+      const width = panel.getByRole('textbox', { name: 'width', exact: true });
+      await width.fill('200');
+      await width.blur();
+      await page.waitForTimeout(500);
+      // With a component selected, an insert goes to the end of the page, not into the component
+      await panel.getByRole('button', { name: '+ Divider' }).click();
+      await page.waitForTimeout(500);
+      const draftNow = (await draft())?.['screens-flowtemp--default'];
+      out.editorsDraft = {
+        selectors: draftNow?.overrides?.map((o) => o.selector),
+        nodes: draftNow?.design?.nodes?.map(
+          (n) => `${n.id}:${n.kind === 'element' ? n.tag : n.kind}`,
+        ),
+      };
+      expect(
+        'the node element has its own override, and the divider went to the end of the page',
+        out.editorsDraft.selectors?.includes('[data-se-node="n4"]') &&
+          out.editorsDraft.nodes?.at(-1)?.endsWith(':hr') &&
+          out.editorsDraft.nodes.length === 5,
+        out.editorsDraft,
+      );
       await panel.getByRole('button', { name: 'Save to this story' }).click();
       await panel.getByText('Saved to the story file').waitFor({ timeout: 20000 });
       await page.waitForTimeout(2500);
       await page.evaluate(() => sessionStorage.clear());
       await open('screens-flowtemp--default', '#storybook-root > *');
-      out.afterOverrideSave = {
-        stamps: await stamps(),
-        nameDisplay: await frame
-          .locator('h2.card-name')
-          .evaluate((e) => getComputedStyle(e).display),
-      };
+      out.afterEditorsSave = await frame.locator('#storybook-root').evaluate((root) => {
+        const first = root.querySelector(':scope > button.button-primary');
+        return {
+          stamps: [...root.querySelectorAll('[data-se-node]')].length,
+          classes: first && [...first.classList].sort(),
+          width: first && getComputedStyle(first).width,
+          dividers: root.querySelectorAll(':scope > hr').length,
+          dividerInsideButton: root.querySelectorAll('button hr').length,
+          nameDisplay: getComputedStyle(root.querySelector('h2.card-name')).display,
+        };
+      });
       expect(
-        'overrides saved without losing the page',
-        out.afterOverrideSave.stamps.length === 4 && out.afterOverrideSave.nameDisplay === 'none',
-        out.afterOverrideSave,
+        'class, style, hidden and the new node all survive a save and a reload',
+        out.afterEditorsSave.stamps === 5 &&
+          out.afterEditorsSave.classes?.includes('u-uppercase') &&
+          out.afterEditorsSave.width === '200px' &&
+          out.afterEditorsSave.dividers === 1 &&
+          out.afterEditorsSave.dividerInsideButton === 0 &&
+          out.afterEditorsSave.nameDisplay === 'none',
+        out.afterEditorsSave,
       );
       await tool.click();
 
@@ -382,11 +476,7 @@ async (page) => {
         await open('screens-flowtemp--default', '#storybook-root > *');
         return root();
       })();
-      expect(
-        'nothing was written by them',
-        afterForged === beforeSave || (await stamps()).length === 4,
-        await stamps(),
-      );
+      expect('nothing was written by them', (await stamps()).length === 5, await stamps());
 
       // As a draft in sessionStorage: the document is dropped, the saved page stays
       await page.evaluate(() => {
@@ -417,7 +507,7 @@ async (page) => {
       };
       expect(
         'hostile draft ignored, saved page shown',
-        out.hostileDraft.stamps === 4 && out.hostileDraft.pwned === null,
+        out.hostileDraft.stamps === 5 && out.hostileDraft.pwned === null,
         out.hostileDraft,
       );
       await page.evaluate(() => sessionStorage.clear());

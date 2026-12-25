@@ -41,6 +41,25 @@ export function parseDrafts(raw: string | null): Drafts {
 let lastRaw: string | null | undefined;
 let lastDrafts: Drafts | undefined;
 
+/**
+ * What a draft keeps of its overrides: objects with a tag and the selector shape the editor writes.
+ * Anything can be in sessionStorage, and a selector that is not of that shape could close its
+ * rule or reach outside the story's root
+ */
+const keepOverrides = (list: unknown[]) =>
+  list.filter((item): item is ElementOverride => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+    const { selector, tag } = item as { selector?: unknown; tag?: unknown };
+    return typeof selector === 'string' && isOverrideSelector(selector) && typeof tag === 'string';
+  });
+
+/**
+ * The document of a draft counts only for a story that has one saved: the preview ignores it
+ * otherwise, so nothing else may act on it (it would be saved into a story that is not a page)
+ */
+export const withoutStrayDesign = (draft: Draft | undefined, savedDesign: unknown) =>
+  draft?.design && !savedDesign ? { overrides: draft.overrides } : draft;
+
 function readDrafts(raw: string | null): Drafts {
   try {
     const parsed: unknown = JSON.parse(raw ?? '{}');
@@ -48,10 +67,12 @@ function readDrafts(raw: string | null): Drafts {
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return drafts;
     for (const [storyId, value] of Object.entries(parsed)) {
       if (Array.isArray(value)) {
-        drafts[storyId] = { overrides: value };
+        drafts[storyId] = { overrides: keepOverrides(value) };
       } else if (value && typeof value === 'object') {
         const { overrides, design } = value as { overrides?: unknown; design?: unknown };
-        const draft: Draft = { overrides: Array.isArray(overrides) ? overrides : [] };
+        const draft: Draft = {
+          overrides: Array.isArray(overrides) ? keepOverrides(overrides) : [],
+        };
         const doc = design === undefined ? undefined : parseDesign(design);
         if (doc) draft.design = doc;
         drafts[storyId] = draft;

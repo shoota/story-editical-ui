@@ -9,6 +9,7 @@ import {
   STYLE_PROPERTIES,
 } from '../shared/protocol.ts';
 import { describeComponent } from './component.ts';
+import { nodeOf } from './design/node.ts';
 import { leafTextNodes, type Mount, originalClasses, originalText } from './apply.ts';
 
 /** What the inspector shows of an element's class list */
@@ -16,18 +17,6 @@ const MAX_CLASS_NAME = 80;
 
 export const isBoundary = (mount: Mount, node: Element | null) =>
   !node || node === mount.root || node === document.body;
-
-/**
- * The design page node an element belongs to: the element itself or the nearest one above it that
- * a node stands for
- */
-export function nodeOf(element: Element, root: Element) {
-  for (let node: Element | null = element; node && node !== root; node = node.parentElement) {
-    const id = node.getAttribute(NODE_ATTR);
-    if (isNodeId(id)) return id;
-  }
-  return undefined;
-}
 
 /**
  * Selector relative to the story's root. Portals (outside the root) use `body > ...`. On a design

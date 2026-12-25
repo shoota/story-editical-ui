@@ -98,6 +98,29 @@ async (page) => {
       return answers.map((a) => ({ id: a.requestId, ok: a.ok, error: a.error }));
     }),
   };
+  // Delete on the element of a node hides it (an override) rather than taking the node out of
+  // the page, which could not be saved with the feature off
+  await tool.click();
+  await page.waitForTimeout(500);
+  const box = await frame.locator('#storybook-root > div > button').first().boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.waitForTimeout(600);
+  await page.keyboard.press('Delete');
+  await page.waitForTimeout(500);
+  out.deleteWithDesignOff = await page.evaluate(() => {
+    const draft = JSON.parse(sessionStorage.getItem('story-editor:drafts') ?? '{}')[
+      'screens-welcome--default'
+    ];
+    return {
+      selectors: draft?.overrides?.map((o) => o.selector),
+      hidden: draft?.overrides?.map((o) => o.hidden),
+      children: draft?.design?.nodes?.[0]?.children?.length,
+    };
+  });
+  out.nodeStillInPage = await frame
+    .locator('[data-se-node="n5"]')
+    .evaluate((e) => getComputedStyle(e).display);
+  await page.evaluate(() => sessionStorage.clear());
   out.consoleErrors = errors;
   return out;
 }
