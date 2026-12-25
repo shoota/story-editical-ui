@@ -13,12 +13,14 @@ import {
   MAX_DESIGN_NODES,
   nodeLabel,
   nodeSelector,
+  reanchorSelector,
   plainProps,
   removeNode,
   sanitizeDesign,
   selectorNode,
 } from '../src/shared/design.ts';
 import {
+  isDraftKey,
   isOverrideSelector,
   parseDrafts,
   sameDraft,
@@ -549,6 +551,16 @@ describe('selectors anchored to a node', () => {
     }
   });
 
+  test('moves a path to another node', () => {
+    assert.equal(reanchorSelector('[data-se-node="n3"]', 'n9'), '[data-se-node="n9"]');
+    assert.equal(
+      reanchorSelector('[data-se-node="n3"] > h2:nth-of-type(1) > span:nth-of-type(2)', 'n12'),
+      '[data-se-node="n12"] > h2:nth-of-type(1) > span:nth-of-type(2)',
+    );
+    // A path that is not anchored to a node is left as it is
+    assert.equal(reanchorSelector('> p:nth-of-type(1)', 'n9'), '> p:nth-of-type(1)');
+  });
+
   test('builds and reads them', () => {
     assert.equal(nodeSelector('n3'), '[data-se-node="n3"]');
     assert.equal(selectorNode('[data-se-node="n3"] > p:nth-of-type(1)'), 'n3');
@@ -589,6 +601,23 @@ describe('drafts', () => {
       assert.ok(drafts && typeof drafts === 'object');
     }
     assert.deepEqual(parseDrafts('{"a":{"overrides":5}}'), { a: { overrides: [] } });
+  });
+
+  test('a key that would reach the prototype is not a draft, other ids are (they are not only ASCII)', () => {
+    const accented = 'caf\u00e9--primary';
+    const japanese = '\u30dc\u30bf\u30f3--\u4e3b';
+    const drafts = parseDrafts(
+      JSON.stringify({ [accented]: { overrides: [] }, [japanese]: { overrides: [] } }).replace(
+        '{',
+        '{"__proto__":{"overrides":[]},"constructor":{"overrides":[]},"prototype":{"overrides":[]},',
+      ),
+    );
+    assert.deepEqual(Object.keys(drafts), [accented, japanese]);
+    assert.equal(Object.getPrototypeOf(drafts), Object.prototype);
+    assert.ok(isDraftKey(accented) && isDraftKey(japanese) && isDraftKey('a--b'));
+    for (const key of ['__proto__', 'constructor', 'prototype', '', 5, null, {}]) {
+      assert.equal(isDraftKey(key), false);
+    }
   });
 
   test('keeps only the overrides that have a tag and the selector shape the editor writes', () => {

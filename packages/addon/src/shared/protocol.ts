@@ -34,6 +34,8 @@ export const EVENTS = {
   CLASSES: `${ADDON_ID}/classes`,
   /** The answer to `DESIGN_DESCRIBE`: a node to insert, or why there is none */
   DESIGN_DESCRIBED: `${ADDON_ID}/design-described`,
+  /** A node was dragged on the canvas to a new place (ids and a position; the manager decides whether it can be done) */
+  DESIGN_MOVE: `${ADDON_ID}/design-move`,
   /**
    * The editor has set up its handlers. The preview announces itself because the manager's first
    * requests (sent when the preview initializes) can arrive before the first story has rendered
@@ -315,6 +317,14 @@ export interface DesignDescribeRequest {
   requestId: string;
   /** The story of the design system whose component is to be inserted */
   story: string;
+}
+
+/** Where a drag on the canvas dropped a node: next to another node or inside it */
+export interface DesignMove {
+  storyId: string;
+  id: string;
+  target: string;
+  position: 'before' | 'after' | 'inside';
 }
 
 export type DesignDescribed =

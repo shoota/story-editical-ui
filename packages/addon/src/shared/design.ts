@@ -111,6 +111,12 @@ export const nodeSelector = (id: string) => `[${NODE_ATTR}="${id}"]`;
 export const selectorNode = (selector: string) =>
   /^\[data-se-node="(n\d{1,6})"\]/.exec(selector)?.[1];
 
+/** The same path, anchored to another node: what an edit becomes when the node is copied */
+export const reanchorSelector = (selector: string, id: string) =>
+  selectorNode(selector)
+    ? nodeSelector(id) + selector.slice(nodeSelector(selectorNode(selector)!).length)
+    : selector;
+
 /** The story ids look like `example-button--primary` */
 export const isStoryId = (id: unknown): id is string =>
   typeof id === 'string' && id.length <= 200 && /^[a-z0-9][a-z0-9-]*--[a-z0-9][a-z0-9-]*$/.test(id);
