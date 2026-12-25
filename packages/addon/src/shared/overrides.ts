@@ -1,12 +1,5 @@
 import { applyClassPatch, normalizeClasses } from './classes.ts';
-import {
-  type DesignDoc,
-  isStoryId,
-  parseDesign,
-  sameDesign,
-  selectorNode,
-  walkNodes,
-} from './design.ts';
+import { type DesignDoc, parseDesign, sameDesign, selectorNode, walkNodes } from './design.ts';
 import {
   type EditPatch,
   type EditTarget,
@@ -37,6 +30,18 @@ export type Drafts = Record<string, Draft>;
  * list of overrides and is read as such. The document inside a draft is checked here, so nothing
  * that reads drafts has to check it again; a draft whose document is not valid loses the document
  */
+/**
+ * Whether a story id may be a key of the drafts. Ids are not limited to ASCII (Storybook keeps
+ * letters of other scripts), so only what would reach the object's prototype is refused
+ */
+export const isDraftKey = (key: unknown): key is string =>
+  typeof key === 'string' &&
+  key.length > 0 &&
+  key.length <= 400 &&
+  key !== '__proto__' &&
+  key !== 'constructor' &&
+  key !== 'prototype';
+
 export function parseDrafts(raw: string | null): Drafts {
   // The preview reads the drafts on every change of the page, and the same text arrives many times
   if (raw === lastRaw && lastDrafts) return lastDrafts;
@@ -85,8 +90,7 @@ function readDrafts(raw: string | null): Drafts {
     const drafts: Drafts = {};
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return drafts;
     for (const [storyId, value] of Object.entries(parsed)) {
-      // A key that is not a story id (`__proto__`, say) is not a draft of any story
-      if (!isStoryId(storyId)) continue;
+      if (!isDraftKey(storyId)) continue;
       if (Array.isArray(value)) {
         drafts[storyId] = { overrides: keepOverrides(value) };
       } else if (value && typeof value === 'object') {

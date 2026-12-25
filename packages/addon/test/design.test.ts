@@ -20,6 +20,7 @@ import {
   selectorNode,
 } from '../src/shared/design.ts';
 import {
+  isDraftKey,
   isOverrideSelector,
   parseDrafts,
   sameDraft,
@@ -599,15 +600,24 @@ describe('drafts', () => {
       const drafts = parseDrafts(raw);
       assert.ok(drafts && typeof drafts === 'object');
     }
-    assert.deepEqual(parseDrafts('{"a--b":{"overrides":5}}'), { 'a--b': { overrides: [] } });
+    assert.deepEqual(parseDrafts('{"a":{"overrides":5}}'), { a: { overrides: [] } });
   });
 
-  test('a key that is not a story id is not a draft', () => {
+  test('a key that would reach the prototype is not a draft, other ids are (they are not only ASCII)', () => {
+    const accented = 'caf\u00e9--primary';
+    const japanese = '\u30dc\u30bf\u30f3--\u4e3b';
     const drafts = parseDrafts(
-      '{"__proto__":{"overrides":[]},"constructor":{"overrides":[]},"a":{"overrides":[]},"a--b":{"overrides":[]}}',
+      JSON.stringify({ [accented]: { overrides: [] }, [japanese]: { overrides: [] } }).replace(
+        '{',
+        '{"__proto__":{"overrides":[]},"constructor":{"overrides":[]},"prototype":{"overrides":[]},',
+      ),
     );
-    assert.deepEqual(Object.keys(drafts), ['a--b']);
+    assert.deepEqual(Object.keys(drafts), [accented, japanese]);
     assert.equal(Object.getPrototypeOf(drafts), Object.prototype);
+    assert.ok(isDraftKey(accented) && isDraftKey(japanese) && isDraftKey('a--b'));
+    for (const key of ['__proto__', 'constructor', 'prototype', '', 5, null, {}]) {
+      assert.equal(isDraftKey(key), false);
+    }
   });
 
   test('keeps only the overrides that have a tag and the selector shape the editor writes', () => {

@@ -10,7 +10,6 @@ import {
   appendNode,
   type DesignDoc,
   isNodeId,
-  isStoryId,
   nodeSelector,
   parseDesign,
   removeNode,
@@ -32,6 +31,7 @@ import {
   DRAFT_KEY,
   type Draft,
   type Drafts,
+  isDraftKey,
   parseDrafts,
   sameDraft,
   updateOverrides,
@@ -633,8 +633,8 @@ export function connect(channel: Channel, storybookApi: StorybookApi) {
     )
     .then(requestCatalogs);
   channel.on(EVENTS.COMMIT_EDIT, ({ storyId, target, patch, coalesce }: CommitEdit) => {
-    // The id is a key of the drafts: only the shape of a story id may be one (not `__proto__`)
-    if (isStoryId(storyId)) editElement(storyId, target, patch, coalesce);
+    // The id is a key of the drafts, so it must be one (not `__proto__`)
+    if (isDraftKey(storyId)) editElement(storyId, target, patch, coalesce);
   });
   channel.on(EVENTS.EDIT_COMMAND, runCommand);
   // A drag on the canvas. Anything in the preview can send this, so only a well-formed request for
@@ -642,7 +642,7 @@ export function connect(channel: Channel, storybookApi: StorybookApi) {
   channel.on(EVENTS.DESIGN_MOVE, (move: unknown) => {
     if (!move || typeof move !== 'object') return;
     const { storyId, id, target, position } = move as Partial<DesignMove>;
-    if (!isStoryId(storyId) || storyId !== api?.getCurrentStoryData()?.id) return;
+    if (typeof storyId !== 'string' || storyId !== api?.getCurrentStoryData()?.id) return;
     if (!isNodeId(id) || !isNodeId(target)) return;
     if (position !== 'before' && position !== 'after' && position !== 'inside') return;
     moveDesignNode(storyId, id, target, position);
