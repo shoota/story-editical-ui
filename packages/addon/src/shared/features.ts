@@ -7,6 +7,11 @@ export const FEATURE_DEFS = {
     summary:
       'Token picker (CSS custom properties) next to color, spacing, radius, shadow and font fields',
   },
+  classes: {
+    core: true,
+    summary:
+      "Class editor: add and remove an element's CSS classes, with a list of the classes the page's stylesheets define",
+  },
 } as const satisfies Record<string, { core: boolean; summary: string }>;
 
 export type FeatureId = keyof typeof FEATURE_DEFS;

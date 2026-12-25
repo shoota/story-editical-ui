@@ -17,8 +17,8 @@ export const EVENTS = {
   SELECT_ELEMENT: `${ADDON_ID}/select-element`,
   HOVER_ELEMENT: `${ADDON_ID}/hover-element`,
   REQUEST_TREE: `${ADDON_ID}/request-tree`,
-  /** Starts collecting design tokens in the preview, and sends the current catalog */
-  REQUEST_TOKENS: `${ADDON_ID}/request-tokens`,
+  /** Starts collecting the catalogs that are named (`{ tokens, classes }`) and sends them; sends them again when already started */
+  REQUEST_CATALOGS: `${ADDON_ID}/request-catalogs`,
   // preview -> manager
   EDIT_MODE_CHANGED: `${ADDON_ID}/edit-mode-changed`,
   ELEMENT_SELECTED: `${ADDON_ID}/element-selected`,
@@ -29,6 +29,7 @@ export const EVENTS = {
   EDIT_COMMAND: `${ADDON_ID}/edit-command`,
   TREE: `${ADDON_ID}/tree`,
   TOKENS: `${ADDON_ID}/tokens`,
+  CLASSES: `${ADDON_ID}/classes`,
   /**
    * The editor has set up its handlers. The preview announces itself because the manager's first
    * requests (sent when the preview initializes) can arrive before the first story has rendered
@@ -213,6 +214,23 @@ export interface ElementOverride {
   textFrom?: string;
   /** Keys are camelCase CSS property names. Properties not in `STYLE_PROPERTY_DEFS` can be written too */
   style?: Record<string, string>;
+  /** Classes added to and removed from the element's own `class` list (names as in `isClassName`) */
+  classes?: ClassChanges;
+}
+
+export interface ClassChanges {
+  add?: string[];
+  remove?: string[];
+}
+
+/**
+ * What one action does to the classes of an element. `forget` drops a name from both lists, which
+ * brings the element back to what the component rendered (an undo of the add or the remove)
+ */
+export interface ClassPatch {
+  add?: string[];
+  remove?: string[];
+  forget?: string[];
 }
 
 /** The element being edited. Same fields as the head of an override */
@@ -229,6 +247,7 @@ export interface EditPatch {
   /** `from` is the text before the replacement */
   text?: { value: string; from: string };
   style?: Record<string, string>;
+  classes?: ClassPatch;
 }
 
 export interface CommitEdit {
@@ -279,6 +298,8 @@ export interface ElementInfo {
   component?: ComponentClip;
   /** Design tokens that have no value on this element (declared only where it is not rendered) */
   missingTokens?: string[];
+  /** The classes the component rendered on this element: the GUI's additions are left out, its removals put back */
+  classes: string[];
 }
 
 export interface OverridesStatus {

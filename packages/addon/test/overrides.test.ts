@@ -184,6 +184,7 @@ describe('prompt', () => {
     display: 'block',
     text: 'Jane Cooper',
     computed: {} as ElementInfo['computed'],
+    classes: [],
   };
   const edited: ElementOverride = {
     ...base,
@@ -216,6 +217,7 @@ describe('prompt', () => {
       overrides: [edited],
     });
     assert.ok(prompt.includes('has already been edited in the GUI'));
+    assert.ok(prompt.includes('element labels, class names, JSX locations'));
     assert.ok(prompt.includes('original text: "Jane Cooper"'));
     assert.ok(prompt.includes('Text: "Jane Cooper" → "New name"'));
     // The rules mention the attribute name, so check that no attribute is left in the HTML, including the `="`
@@ -380,5 +382,97 @@ describe('free-form CSS (properties not in the table)', () => {
       { ...base, style: { gap: '4px', '--evil': '1', filter: 'url(#x)', 'bad name': 'x' } },
     ]);
     assert.deepEqual(result!.style, { gap: '4px' });
+  });
+});
+
+describe('edits that arrive from outside', () => {
+  test('only the fields of a target are used when an override is created', () => {
+    const target = {
+      selector: base.selector,
+      tag: base.tag,
+      label: base.label,
+      classes: { add: 5 },
+      style: { color: 'red' },
+      extra: 1,
+    } as never;
+    const [created] = updateOverrides([], target, { hidden: true });
+    assert.deepEqual(Object.keys(created!).sort(), ['hidden', 'label', 'selector', 'tag']);
+  });
+  test('stored class changes that are not lists are repaired when an edit is applied', () => {
+    const broken = { ...base, classes: { add: 5, remove: 'x' } } as never;
+    assert.equal(applyPatch(broken, { hidden: true }).classes, undefined);
+    assert.deepEqual(applyPatch(broken, { classes: { add: ['a'] } }).classes, { add: ['a'] });
+  });
+});
+
+describe('classes in overrides', () => {
+  test('an override with only classes is kept, and an empty one is dropped', () => {
+    assert.deepEqual(normalizeOverrides([{ ...base, classes: { add: ['b', 'a'] } }]), [
+      { ...base, classes: { add: ['a', 'b'] } },
+    ]);
+    for (const classes of [{}, { add: [] }, { add: ['x y'] }, { add: ['a'], remove: ['a'] }]) {
+      assert.deepEqual(normalizeOverrides([{ ...base, classes }]), [], JSON.stringify(classes));
+    }
+    // Not objects: ignored rather than thrown on, because drafts come from sessionStorage
+    for (const classes of ['a', 1, null, ['a']]) {
+      assert.deepEqual(normalizeOverrides([{ ...base, classes } as never]), []);
+    }
+  });
+
+  test('classes keep an element in the list alongside other edits, and are canonical', () => {
+    const [kept] = normalizeOverrides([
+      { ...base, hidden: true, classes: { remove: ['z', 'a', 'z'], add: ['b'] } },
+    ]);
+    assert.deepEqual(kept!.classes, { add: ['b'], remove: ['a', 'z'] });
+    assert.equal(
+      sameOverrides(
+        [{ ...base, classes: { add: ['b', 'a'] } }],
+        [{ ...base, classes: { add: ['a', 'b', 'a'] } }],
+      ),
+      true,
+    );
+    assert.equal(
+      sameOverrides(
+        [{ ...base, classes: { add: ['a'] } }],
+        [{ ...base, classes: { remove: ['a'] } }],
+      ),
+      false,
+    );
+    assert.equal(sameOverrides([{ ...base, classes: { add: ['a'] } }], []), false);
+  });
+
+  test('updateOverrides adds the element on the first class change and drops it on the last forget', () => {
+    const target = { selector: base.selector, tag: base.tag, label: base.label };
+    let list = updateOverrides([], target, { classes: { add: ['u-flex'] } });
+    assert.deepEqual(list[0]!.classes, { add: ['u-flex'] });
+    list = updateOverrides(list, target, { classes: { remove: ['card-name'] } });
+    assert.deepEqual(list[0]!.classes, { add: ['u-flex'], remove: ['card-name'] });
+    list = updateOverrides(list, target, { style: { color: 'red' } });
+    assert.deepEqual(list[0]!.classes, { add: ['u-flex'], remove: ['card-name'] });
+    list = updateOverrides(list, target, { classes: { forget: ['u-flex', 'card-name'] } });
+    assert.equal(list[0]!.classes, undefined);
+    list = updateOverrides(list, target, { style: { color: '' } });
+    assert.deepEqual(list, []);
+  });
+
+  test('applyPatch keeps classes when the patch does not mention them', () => {
+    const next = applyPatch({ ...base, classes: { add: ['a'] } }, { hidden: true });
+    assert.deepEqual(next.classes, { add: ['a'] });
+    assert.equal(applyPatch({ ...base }, { hidden: true }).classes, undefined);
+  });
+
+  test('the prompt for the agent says which classes changed', () => {
+    assert.match(
+      describeOverride({ ...base, classes: { add: ['u-flex'], remove: ['card-name'] } }),
+      /Classes: \+u-flex -card-name/,
+    );
+    assert.equal(describeOverride({ ...base, classes: { add: ['x y'] } }), '');
+  });
+
+  test('a class change is not CSS', () => {
+    assert.equal(
+      toCssRule('s', { ...base, classes: { add: ['a'] } }, () => true),
+      '',
+    );
   });
 });

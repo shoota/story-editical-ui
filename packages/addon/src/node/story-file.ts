@@ -3,6 +3,7 @@ import { isAbsolute, relative, resolve } from 'node:path';
 import { formatFileContent, getProjectRoot } from 'storybook/internal/common';
 import { sanitize, storyNameFromExport, toId } from 'storybook/internal/csf';
 import { type CsfFile, printCsf, readCsf, unwrapExpression } from 'storybook/internal/csf-tools';
+import { MAX_CLASS_CHANGES, normalizeClasses } from '../shared/classes.ts';
 import {
   isOverrideSelector,
   MAX_OVERRIDES,
@@ -53,13 +54,15 @@ function checkedText(value: unknown, name: string) {
 }
 
 /** Narrows overrides that came from the client down to a form that is safe to save */
+const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
+
 export function sanitizeOverrides(input: unknown): ElementOverride[] {
   if (!Array.isArray(input)) throw new StoryEditorError('Invalid overrides format');
   if (input.length > MAX_OVERRIDES) {
     throw new StoryEditorError(`Too many edited elements (max ${MAX_OVERRIDES})`);
   }
-  return input.map((item) => {
-    const { selector, tag, label, source, hidden, text, textFrom, style } = (item ??
+  const sanitized = input.map((item) => {
+    const { selector, tag, label, source, hidden, text, textFrom, style, classes } = (item ??
       {}) as ElementOverride;
     if (
       typeof selector !== 'string' ||
@@ -72,10 +75,11 @@ export function sanitizeOverrides(input: unknown): ElementOverride[] {
     const result: ElementOverride = {
       selector,
       tag,
-      // The editor writes at most 200 characters, so this changes nothing a real save contains
-      label: String(label ?? tag).slice(0, 300),
+      // The editor writes at most 200 characters, so this changes nothing a real save contains.
+      // One line only: both go into the agent's prompt, where a line break could start a section
+      label: oneLine(String(label ?? tag)).slice(0, 300),
     };
-    if (typeof source === 'string') result.source = source.slice(0, 300);
+    if (typeof source === 'string') result.source = oneLine(source).slice(0, 300);
     if (hidden === true) result.hidden = true;
     if (text !== undefined && checkedText(text, 'text').trim()) {
       result.text = text;
@@ -90,8 +94,29 @@ export function sanitizeOverrides(input: unknown): ElementOverride[] {
     }
     const entries = styleEntries(style && typeof style === 'object' ? style : undefined);
     if (entries.length > 0) result.style = Object.fromEntries(entries);
+    if (classes !== undefined) {
+      const lists = classes as { add?: unknown; remove?: unknown } | null;
+      if (
+        !lists ||
+        typeof lists !== 'object' ||
+        Array.isArray(lists) ||
+        [lists.add, lists.remove].some(
+          (list) => list !== undefined && (!Array.isArray(list) || list.length > MAX_CLASS_CHANGES),
+        )
+      ) {
+        // Refused rather than cut: a list cut to the limit would drop names without a word
+        throw new StoryEditorError(`Invalid classes (at most ${MAX_CLASS_CHANGES} names per list)`);
+      }
+      // Names that are not class names are dropped, as invalid style entries are
+      const normalized = normalizeClasses(lists);
+      if (normalized) result.classes = normalized;
+    }
     return result;
   });
+  // The manager edits the first override of a selector and the preview applies the last, so a
+  // file that has two would be shown differently in each: keep the first
+  const seen = new Set<string>();
+  return sanitized.filter((item) => !seen.has(item.selector) && seen.add(item.selector));
 }
 
 export async function readStory(file: string, storyId: string) {

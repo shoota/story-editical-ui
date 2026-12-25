@@ -34,6 +34,8 @@ async (page) => {
     'http://127.0.0.1:6006/?path=/story/example-profilecard--default&addonPanel=story-editor/panel',
     { timeout: 60000 },
   );
+  await page.evaluate(() => sessionStorage.clear()); // a draft left by another flow would change the page
+  await page.reload();
   await frame.locator('.card').waitFor({ timeout: 60000 });
   await tool.click();
   await page.waitForTimeout(400);

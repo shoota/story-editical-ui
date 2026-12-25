@@ -22,6 +22,7 @@ import {
 import { describe, labelFor, selectorFor, targetFor } from './describe.ts';
 import { type InlineEditor, openInlineEditor } from './inline-text.ts';
 import { createOverlay, type HandleName, isOwnUi } from './overlay.ts';
+import { watchClasses } from './classes.ts';
 import { missingTokens, watchTokens } from './tokens.ts';
 import { buildTree } from './tree.ts';
 
@@ -377,16 +378,23 @@ export function setupEditor(channel: Channel) {
   channel.on(EVENTS.SET_EDIT_MODE, ({ enabled }: { enabled: boolean }) => setEditMode(enabled));
   channel.on(EVENTS.SELECT_ELEMENT, (next: Selection | null) => select(next ?? undefined));
   channel.on(EVENTS.REQUEST_TREE, () => emitTree(true));
-  // Collecting tokens starts the first time the manager asks, so a page where the feature is off pays nothing
-  let refreshTokens: ((force?: boolean) => void) | undefined;
-  channel.on(EVENTS.REQUEST_TOKENS, () => {
-    if (refreshTokens) refreshTokens();
-    else {
-      refreshTokens = watchTokens((catalog) => {
-        channel.emit(EVENTS.TOKENS, catalog);
-        // Which tokens the selected element lacks depends on the catalog
-        requestAnimationFrame(refresh);
-      });
+  // Reading the stylesheets starts the first time the manager asks for a catalog, and only for the
+  // catalogs it names, so a page where a feature is off pays nothing for it
+  const catalogs: Partial<Record<'tokens' | 'classes', (force?: boolean) => void>> = {};
+  channel.on(EVENTS.REQUEST_CATALOGS, (want: { tokens?: boolean; classes?: boolean } | null) => {
+    if (want?.tokens === true) {
+      if (catalogs.tokens) catalogs.tokens();
+      else {
+        catalogs.tokens = watchTokens((catalog) => {
+          channel.emit(EVENTS.TOKENS, catalog);
+          // Which tokens the selected element lacks depends on the catalog
+          requestAnimationFrame(refresh);
+        });
+      }
+    }
+    if (want?.classes === true) {
+      if (catalogs.classes) catalogs.classes();
+      else catalogs.classes = watchClasses((catalog) => channel.emit(EVENTS.CLASSES, catalog));
     }
   });
   channel.on(EVENTS.HOVER_ELEMENT, (next: Selection | null) => {
@@ -410,7 +418,7 @@ export function setupEditor(channel: Channel) {
   // Re-rendering the same story (HMR, etc.) does not leave it
   onMounted((mount) => {
     // The theme or the root a token is read from can differ for a new story
-    refreshTokens?.(false);
+    for (const reread of Object.values(catalogs)) reread(false);
     inline?.close(false);
     if (editMode && (!isCanvas(mount) || mount.storyId !== editStory)) setEditMode(false);
   });

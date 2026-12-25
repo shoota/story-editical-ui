@@ -1,3 +1,4 @@
+import { applyClassPatch, normalizeClasses } from './classes.ts';
 import {
   type EditPatch,
   type EditTarget,
@@ -120,16 +121,18 @@ export function styleEntries(style: Record<string, string> | undefined): [string
 
 /** Removes empty edits, whitespace-only text, and text changes that match the original text */
 export function normalizeOverrides(overrides: ElementOverride[]): ElementOverride[] {
-  return overrides.flatMap(({ style, hidden, text, textFrom, ...rest }) => {
+  return overrides.flatMap(({ style, hidden, text, textFrom, classes: rawClasses, ...rest }) => {
     const entries = styleEntries(style);
+    const classes = normalizeClasses(rawClasses);
     const changed = typeof text === 'string' && text.trim() !== '' && text !== textFrom;
-    if (!hidden && !changed && entries.length === 0) return [];
+    if (!hidden && !changed && entries.length === 0 && !classes) return [];
     return [
       {
         ...rest,
         ...(hidden ? { hidden } : {}),
         ...(changed ? { text, ...(typeof textFrom === 'string' ? { textFrom } : {}) } : {}),
         ...(entries.length > 0 ? { style: Object.fromEntries(entries) } : {}),
+        ...(classes ? { classes } : {}),
       },
     ];
   });
@@ -152,6 +155,12 @@ export function applyPatch(current: ElementOverride, patch: EditPatch): ElementO
     if (textFrom !== undefined) next.textFrom = textFrom;
   }
   if (patch.style || current.style) next.style = { ...current.style, ...patch.style };
+  // `current` may come from a draft or a file, so what is kept is checked again
+  const classes = patch.classes
+    ? applyClassPatch(current.classes, patch.classes)
+    : normalizeClasses(current.classes);
+  if (classes) next.classes = classes;
+  else delete next.classes;
   return next;
 }
 
@@ -162,7 +171,11 @@ export function updateOverrides(
   patch: EditPatch,
 ): ElementOverride[] {
   const index = base.findIndex((override) => override.selector === target.selector);
-  const next = applyPatch(base[index] ?? { ...target }, patch);
+  // Only the fields of a target are used: it may arrive from the preview with anything on it
+  const { selector, tag, label, source } = target;
+  const fresh: ElementOverride = { selector, tag, label };
+  if (typeof source === 'string') fresh.source = source;
+  const next = applyPatch(base[index] ?? fresh, patch);
   const empty = normalizeOverrides([next]).length === 0;
   const list = [...base];
   if (index < 0) {

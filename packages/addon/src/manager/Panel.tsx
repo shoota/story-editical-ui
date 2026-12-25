@@ -27,6 +27,7 @@ import {
   type StylePropertyDef,
 } from '../shared/protocol.ts';
 import { APPLY_INSTRUCTION, buildPrompt, describeOverride } from '../shared/prompt.ts';
+import { ClassEditor } from './ClassEditor.tsx';
 import { openCompare } from './Compare.tsx';
 import { TokenPicker, useTokenResolver } from './TokenPicker.tsx';
 import {
@@ -501,6 +502,11 @@ function PartsSection(props: {
               Select parent
             </Button>
           </Row>
+          <ClassEditor
+            selection={selection}
+            current={current}
+            onPatch={(classes) => editElement(story.id, selectionTarget(selection), { classes })}
+          />
           <div>
             <Note>Text content</Note>
             {selection.text === null ? (

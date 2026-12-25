@@ -1,4 +1,4 @@
-// Needs `features: { tokens: false, bogus: true }` in the addon options of examples/react-vite/.storybook/main.ts
+// Needs `features: { tokens: false, classes: false, bogus: true }` in the addon options of examples/react-vite/.storybook/main.ts
 // (and a dev server restart). Checks that a feature that is switched off does no work: no picker,
 // and the preview never sends a catalog, even while another addon's tab is the one that is open.
 // Does not write story files.
@@ -22,6 +22,7 @@ async (page) => {
   await page.evaluate(() => {
     window.__catalogs = 0;
     window.__STORYBOOK_ADDONS_CHANNEL__.on('story-editor/tokens', () => window.__catalogs++);
+    window.__STORYBOOK_ADDONS_CHANNEL__.on('story-editor/classes', () => window.__catalogs++);
   });
   await page.evaluate(() => {
     const win = document.querySelector('#storybook-preview-iframe').contentWindow;
@@ -41,6 +42,10 @@ async (page) => {
   await page.waitForTimeout(800);
   out.fieldsShown = await panel.getByRole('textbox', { name: 'background-color', exact: true }).count();
   out.pickerButtons = await panel.getByRole('button', { name: /choose a token/ }).count();
+  out.classEditor = {
+    list: await panel.getByRole('list', { name: 'Element classes' }).count(),
+    addButton: await panel.getByRole('button', { name: 'Add a class' }).count(),
+  };
   await frame.locator('style').first().evaluate((s) => {
     const style = s.ownerDocument.createElement('style');
     style.textContent = ':root { --later-token: 2px; }';

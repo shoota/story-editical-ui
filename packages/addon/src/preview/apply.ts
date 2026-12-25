@@ -1,3 +1,4 @@
+import { normalizeClasses } from '../shared/classes.ts';
 import { DRAFT_KEY, parseDrafts, toCssRule } from '../shared/overrides.ts';
 import { type ElementOverride, ROOT_ATTR, SOURCE_ATTR } from '../shared/protocol.ts';
 
@@ -5,6 +6,19 @@ import { type ElementOverride, ROOT_ATTR, SOURCE_ATTR } from '../shared/protocol
 interface TextState {
   original: string;
   applied: string;
+}
+
+/**
+ * What the GUI changed on one element's `class` list, so it can be put back exactly. `written` is
+ * the attribute as we left it: if it is different the next time we look, the framework (or anyone)
+ * rewrote it, and what is there then is the new original.
+ */
+interface ClassState {
+  added: Set<string>;
+  removed: Set<string>;
+  /** The `class` attribute before we touched it (null: the element had none) */
+  original: string | null;
+  written: string | null;
 }
 
 export interface Mount {
@@ -22,6 +36,14 @@ export interface Mount {
   gesture: boolean;
   liveTimer?: ReturnType<typeof setTimeout>;
   texts: Map<Text, TextState>;
+  /** Elements whose classes the GUI has changed */
+  classes: Map<Element, ClassState>;
+  /** Elements that have a class override. Only these are watched for `class` changes */
+  classTargets: Set<Element>;
+  /** Watches `classTargets` (nothing while no element has a class override) */
+  classObserver: MutationObserver;
+  /** Re-applies triggered by `class` changes in the current second, to stop a tug of war */
+  classChurn: { since: number; count: number };
   /** Text nodes of the elements whose text is overridden. Other text updates do not trigger a re-apply */
   watched: Set<Node>;
   status?: string;
@@ -122,12 +144,113 @@ function applyTexts(mount: Mount, desired: Map<Text, string>) {
   }
 }
 
+const CLASS_CHURN_LIMIT = 200;
+
+// `getAttribute` rather than `className`, which is not a string on SVG elements
+const classAttribute = (element: Element) => element.getAttribute('class');
+
+/**
+ * The classes the component rendered on `element`: what it has now, without the ones the GUI added
+ * and with the ones the GUI removed. Used for the inspector, so a removed class stays visible
+ * (and can be put back) instead of vanishing.
+ */
+export function originalClasses(mount: Mount, element: Element): string[] {
+  const state = mount.classes.get(element);
+  const current = [...element.classList];
+  if (!state || classAttribute(element) !== state.written) return current;
+  return [...current.filter((name) => !state.added.has(name)), ...state.removed];
+}
+
+/**
+ * Adds and removes classes with `classList`, remembering what was changed. React only writes
+ * `className` when the prop changes, so a removal stays put until then, and then the observer
+ * calls this again; an addition is written again after a re-render that replaced the attribute.
+ * What is no longer wanted is put back, down to the exact attribute when nothing is left to change.
+ */
+function applyClasses(mount: Mount, desired: Map<Element, { add: string[]; remove: string[] }>) {
+  for (const [element, state] of mount.classes) {
+    if (!element.isConnected) {
+      mount.classes.delete(element);
+      continue;
+    }
+    const want = desired.get(element);
+    // Someone else changed the attribute since we wrote it
+    if (classAttribute(element) !== state.written) {
+      // Our additions are all still there and none of our removals came back: the page changed other
+      // classes on top of ours (`classList.toggle('open')`), so keep tracking and undo name by name.
+      // Anything else (a framework writing `className` again, which has no reason to contain our
+      // additions) means what is there now is the component's new rendering, and the new original
+      const now = element.classList;
+      const survived =
+        state.added.size > 0 &&
+        [...state.added].every((name) => now.contains(name)) &&
+        [...state.removed].every((name) => !now.contains(name));
+      if (!survived) {
+        state.added.clear();
+        state.removed.clear();
+        state.original = classAttribute(element);
+      }
+    }
+    for (const name of state.added) {
+      if (want?.add.includes(name)) continue;
+      element.classList.remove(name);
+      state.added.delete(name);
+    }
+    for (const name of state.removed) {
+      if (want?.remove.includes(name)) continue;
+      element.classList.add(name);
+      state.removed.delete(name);
+    }
+    if (!want && state.added.size === 0 && state.removed.size === 0) {
+      restoreAttribute(element, state);
+      mount.classes.delete(element);
+    }
+  }
+  for (const [element, want] of desired) {
+    let state = mount.classes.get(element);
+    if (!state) {
+      const original = classAttribute(element);
+      state = { added: new Set(), removed: new Set(), original, written: original };
+    }
+    for (const name of want.add) {
+      if (element.classList.contains(name)) continue;
+      element.classList.add(name);
+      state.added.add(name);
+    }
+    for (const name of want.remove) {
+      if (!element.classList.contains(name)) continue;
+      element.classList.remove(name);
+      state.removed.add(name);
+    }
+    if (state.added.size === 0 && state.removed.size === 0) {
+      restoreAttribute(element, state);
+      mount.classes.delete(element);
+    } else {
+      state.written = classAttribute(element);
+      mount.classes.set(element, state);
+    }
+  }
+}
+
+/** Nothing is changed any more: put the attribute back as it was (it may have been absent or oddly spaced) */
+function restoreAttribute(element: Element, state: ClassState) {
+  const now = classAttribute(element);
+  if (now === state.original) return;
+  const same = (a: string | null, b: string | null) =>
+    [...new Set((a ?? '').split(/\s+/).filter(Boolean))].sort().join(' ') ===
+    [...new Set((b ?? '').split(/\s+/).filter(Boolean))].sort().join(' ');
+  if (!same(now, state.original)) return;
+  if (state.original === null) element.removeAttribute('class');
+  else element.setAttribute('class', state.original);
+}
+
 function apply(mount: Mount) {
   const overrides = parseDrafts(readStorage())[mount.storyId] ?? mount.saved;
   const unmatched: string[] = [];
   const staleText: string[] = [];
   const desired = new Map<Text, string>();
   const watched = new Set<Node>();
+  const desiredClasses = new Map<Element, { add: string[]; remove: string[] }>();
 
   const css = overrides
     .map((override) => {
@@ -135,6 +258,11 @@ function apply(mount: Mount) {
       if (!element || !matches(element, override)) {
         unmatched.push(override.selector);
         return '';
+      }
+      // Drafts come from sessionStorage, so the names are checked again here
+      const classes = normalizeClasses(override.classes);
+      if (classes) {
+        desiredClasses.set(element, { add: classes.add ?? [], remove: classes.remove ?? [] });
       }
       if (override.text) {
         const nodes = leafTextNodes(element, mount);
@@ -155,12 +283,27 @@ function apply(mount: Mount) {
     .join('\n');
 
   applyTexts(mount, desired);
+  applyClasses(mount, desiredClasses);
+  watchClassTargets(mount, new Set([...desiredClasses.keys(), ...mount.classes.keys()]));
   mount.watched = watched;
   if (mount.style.textContent !== css) mount.style.textContent = css;
   const key = JSON.stringify({ unmatched, staleText });
   const changed = key !== mount.status;
   mount.status = key;
   listener(mount, changed ? { unmatched, staleText } : undefined);
+}
+
+/** Watches exactly the elements that have class changes, so a page without any pays nothing for it */
+function watchClassTargets(mount: Mount, targets: Set<Element>) {
+  const same =
+    targets.size === mount.classTargets.size &&
+    [...targets].every((el) => mount.classTargets.has(el));
+  if (same) return;
+  mount.classTargets = targets;
+  mount.classObserver.disconnect();
+  for (const element of targets) {
+    mount.classObserver.observe(element, { attributes: true, attributeFilter: ['class'] });
+  }
 }
 
 function readStorage() {
@@ -198,6 +341,15 @@ export function mountStory(root: HTMLElement, storyId: string, saved: ElementOve
     const relevant = records.some((r) => r.type !== 'characterData' || mount.watched.has(r.target));
     if (relevant) apply(mount);
   });
+  // Our own `class` writes trigger this too, but nothing is written when it already matches. If
+  // something else keeps writing the attribute back, give up for the rest of the second instead
+  // of answering each write with another one forever
+  const classObserver = new MutationObserver(() => {
+    const now = performance.now();
+    if (now - mount.classChurn.since > 1000) mount.classChurn = { since: now, count: 0 };
+    if (++mount.classChurn.count > CLASS_CHURN_LIMIT) return;
+    apply(mount);
+  });
   const mount: Mount = {
     storyId,
     root,
@@ -206,11 +358,17 @@ export function mountStory(root: HTMLElement, storyId: string, saved: ElementOve
     live,
     gesture: false,
     texts: new Map(),
+    classes: new Map(),
+    classTargets: new Set(),
+    classObserver,
+    classChurn: { since: 0, count: 0 },
     watched: new Set(),
     dispose: () => {
       if (mounts.get(root) !== mount) return;
       observer.disconnect();
+      classObserver.disconnect();
       applyTexts(mount, new Map());
+      applyClasses(mount, new Map());
       clearTimeout(mount.liveTimer);
       style.remove();
       live.remove();
