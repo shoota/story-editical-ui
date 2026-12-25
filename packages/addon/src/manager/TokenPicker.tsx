@@ -215,6 +215,8 @@ export function TokenPicker(props: {
   const current = currentName
     ? catalog?.tokens.find((token) => token.name === currentName)
     : undefined;
+  // "Not declared" is only certain when every stylesheet was read and nothing was left out
+  const completeCatalog = Boolean(catalog && !catalog.truncated && catalog.unreadable === 0);
   const notHere = (name: string) => Boolean(missingHere?.includes(name));
   const mismatch = current && !tokenFits(current, types);
   // The value refers to a token the stylesheets do not declare, or one this element cannot see
@@ -222,7 +224,7 @@ export function TokenPicker(props: {
   const title = mismatch
     ? `${current.name} is a ${current.type} token, but this field takes ${types === 'any' ? 'any value' : types.join(' or ')}`
     : unresolved
-      ? `${currentName} ${current ? 'has no value on this element (it is declared where this element is not rendered)' : 'is not declared in any stylesheet'}, so this property would be unset`
+      ? `${currentName} ${current ? 'has no value on this element (it is declared where this element is not rendered)' : completeCatalog ? 'is not declared in any stylesheet' : 'was not found in the stylesheets that could be read'}, so this property may be unset`
       : currentName
         ? `Token ${currentName}${current ? ` = ${current.value}` : ''}`
         : 'Choose a design token';

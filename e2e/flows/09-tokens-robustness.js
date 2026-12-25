@@ -90,6 +90,49 @@ async (page) => {
   out.scopedTitle = await picker('backgroundColor').getAttribute('title');
   await field('background-color').fill('');
 
+  // (3b) What the collector reaches: a declaration inside a nested at-rule, a <link> that finishes
+  // loading, a <link> switched off, and a change of the system color scheme
+  const pairs = () =>
+    page.getByRole('option').evaluateAll((els) =>
+      Object.fromEntries(
+        els.map((e) => [e.querySelector('.name').textContent, e.querySelector('.value').textContent]),
+      ),
+    );
+  await inPreview(() => {
+    const style = document.createElement('style');
+    style.textContent = `
+      :root { --scheme-probe: 1px; @media (min-width: 1px) { --nested-probe: 3px; } }
+      @media (prefers-color-scheme: dark) { :root { --scheme-probe: 55px; } }`;
+    document.head.append(style);
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.id = 'probe-link';
+    link.href = URL.createObjectURL(new Blob([':root { --link-probe: 11px; }'], { type: 'text/css' }));
+    document.head.append(link);
+  });
+  await page.waitForTimeout(1500);
+  await picker('paddingLeft').click();
+  const before = await pairs();
+  await page.keyboard.press('Escape');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.waitForTimeout(1200);
+  await picker('paddingLeft').click();
+  const dark = await pairs();
+  await page.keyboard.press('Escape');
+  await page.emulateMedia({ colorScheme: null });
+  await inPreview(() => document.getElementById('probe-link').setAttribute('disabled', ''));
+  await page.waitForTimeout(1200);
+  await picker('paddingLeft').click();
+  const disabled = await pairs();
+  await page.keyboard.press('Escape');
+  out.collector = {
+    nestedAtRule: before['--nested-probe'],
+    linkLoaded: before['--link-probe'],
+    schemeLight: before['--scheme-probe'],
+    schemeDark: dark['--scheme-probe'],
+    linkDisabledGone: !('--link-probe' in disabled),
+  };
+
   // (4) Hostile stylesheet and forged events must not make the manager fetch anything or crash
   await inPreview(() => {
     const style = document.createElement('style');

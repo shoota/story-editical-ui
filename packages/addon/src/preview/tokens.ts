@@ -100,7 +100,7 @@ export function collectTokens(): TokenCatalog {
   };
 
   const visit = (sheet: CSSStyleSheet, context: string[], depth: number) => {
-    if (seen.has(sheet) || isOwnSheet(sheet)) return;
+    if (seen.has(sheet) || sheet.disabled || isOwnSheet(sheet)) return;
     seen.add(sheet);
     let rules: CSSRuleList;
     try {
@@ -220,7 +220,16 @@ export function watchTokens(emit: (catalog: TokenCatalog) => void) {
   themeObserver.observe(document.body, { attributes: true });
 
   // A <link> added to the head is empty until it has loaded
-  document.addEventListener('load', schedule, true);
+  // (`load` does not bubble, so it is caught on the way down; images and scripts are not stylesheets)
+  document.addEventListener(
+    'load',
+    (event) => {
+      if (event.target instanceof HTMLLinkElement || event.target instanceof HTMLStyleElement) {
+        schedule();
+      }
+    },
+    true,
+  );
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', schedule);
 
   send(true);

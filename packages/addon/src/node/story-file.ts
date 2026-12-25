@@ -72,6 +72,7 @@ export function sanitizeOverrides(input: unknown): ElementOverride[] {
     const result: ElementOverride = {
       selector,
       tag,
+      // The editor writes at most 200 characters, so this changes nothing a real save contains
       label: String(label ?? tag).slice(0, 300),
     };
     if (typeof source === 'string') result.source = source.slice(0, 300);
