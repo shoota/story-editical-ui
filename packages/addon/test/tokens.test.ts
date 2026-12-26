@@ -4,6 +4,7 @@ import {
   classifyValue,
   clip,
   isTokenName,
+  MAX_TOKENS,
   parseCatalog,
   parseTokenReference,
   resolveAliases,
@@ -241,9 +242,9 @@ describe('parseCatalog', () => {
   });
 
   test('enforces the limits again', () => {
-    const many = Array.from({ length: 1500 }, (_, i) => ({ ...good, name: `--t${i}` }));
+    const many = Array.from({ length: MAX_TOKENS + 500 }, (_, i) => ({ ...good, name: `--t${i}` }));
     const catalog = parseCatalog({ tokens: many });
-    assert.equal(catalog?.tokens.length, 1000);
+    assert.equal(catalog?.tokens.length, MAX_TOKENS);
     assert.equal(catalog?.truncated, true);
     const declaration = { selector: 's'.repeat(999), value: 'v', context: ['c'.repeat(999)] };
     const long = parseCatalog({

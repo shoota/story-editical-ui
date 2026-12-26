@@ -1,0 +1,21 @@
+{
+  "name": "example-radix-themes",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "storybook": "storybook dev -p 6007 --host 127.0.0.1",
+    "build-storybook": "storybook build"
+  },
+  "dependencies": {
+    "@radix-ui/themes": "3.3.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@storybook/react-vite": "11.0.1",
+    "@vitejs/plugin-react": "6.3.1",
+    "storybook": "11.0.1",
+    "storybook-addon-story-editor": "*",
+    "vite": "8.4.1"
+  }
+}

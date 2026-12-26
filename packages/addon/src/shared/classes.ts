@@ -5,20 +5,29 @@ import { clip } from './tokens.ts';
 // adds and removes them on an element, and the choice is stored in the element's override.
 
 /** Limits. The preview builds the catalog within them and the manager checks them again */
-export const MAX_CLASSES = 2000;
+// Radix Themes has 650 classes and 2,700 more that carry a breakpoint (`sm:rt-r-size-2`)
+export const MAX_CLASSES = 6000;
 export const MAX_EXAMPLES = 3;
+/** A class with a variant prefix (`md:flex`) says the same thing as the one without it, so one example is enough */
+const MAX_VARIANT_EXAMPLES = 1;
+/** Names one compound holds: `:is()` copies the names of what it holds into the one around it, level after level */
+const MAX_COMPOUND_NAMES = 64;
 /** Names added or removed on one element (each list) */
 export const MAX_CLASS_CHANGES = 50;
 export const MAX_ELEMENT_CLASSES = 100;
 
 /**
- * A class name that can be added or removed. Names are only ever given to `classList` and written
- * as string literals, but the pattern is kept tight on purpose: it is also what the stylesheet
- * parser below accepts, so a name that needs CSS escapes (`md:flex`, `w-1/2`) is counted and
- * reported as skipped instead of being half-understood.
+ * The characters of a class name: ASCII letters and digits and what design systems put between
+ * them: `md:flex`, `w-1/2`, `p-0.5`, `!p-4`, `w-[10px]`, `@md:p-2`, `*:p-4`. No white space, quotes,
+ * backslash, angle brackets or `&`, and nothing outside ASCII. Names are only ever given to
+ * `classList` and written as string literals (never put into a selector or a style sheet), so this
+ * is not what keeps them safe; it keeps the list readable and a name on one line of a prompt.
  */
+const CLASS_NAME = /^[A-Za-z0-9_!#%*+,./:=@()[\]-]{1,80}$/;
+
+/** A class name that can be added or removed. It is also what the stylesheet parser below accepts */
 export const isClassName = (name: unknown): name is string =>
-  typeof name === 'string' && /^[A-Za-z_][A-Za-z0-9_-]{0,79}$/.test(name);
+  typeof name === 'string' && CLASS_NAME.test(name) && /[A-Za-z0-9_]/.test(name);
 
 const byName = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -135,7 +144,7 @@ export interface ClassCatalog {
   truncated: boolean;
   /** Stylesheets that could not be read (cross-origin) */
   unreadable: number;
-  /** Class names the selectors use that are not accepted (they need CSS escapes, or are not ASCII) */
+  /** Class names the selectors use that cannot be used (a decoded name with a quote or a space, not ASCII, digit first) */
   skipped: number;
 }
 
@@ -158,6 +167,11 @@ interface Compound {
 }
 
 const newCompound = (): Compound => ({ names: [], state: false, seen: false });
+
+/** Adds a name once, up to `MAX_COMPOUND_NAMES` */
+function addName(names: string[], name: string) {
+  if (names.length < MAX_COMPOUND_NAMES && !names.includes(name)) names.push(name);
+}
 
 const MAX_SELECTOR_CHARS = 2000;
 
@@ -204,10 +218,10 @@ export function classesInSelector(
       } else if (char === '.') {
         const read = identifier(text, i + 1);
         compound.seen = true;
-        if (!read.raw) {
+        if (!read.name) {
           // A lone dot (a decimal in a keyframe selector, for example)
-        } else if (read.escaped || !isClassName(read.raw)) skipped.push(read.raw);
-        else compound.names.push(read.raw);
+        } else if (read.digitFirst || !isClassName(read.name)) skipped.push(read.name);
+        else addName(compound.names, read.name);
         i = read.end;
       } else if (char === '[') {
         compound.seen = true;
@@ -220,10 +234,10 @@ export function classesInSelector(
         const read = identifier(text, i + (pseudoElement ? 2 : 1));
         i = read.end;
         if (text[i] === '(') {
-          if (!pseudoElement && TRANSPARENT.has(read.raw.toLowerCase())) {
+          if (!pseudoElement && TRANSPARENT.has(read.name.toLowerCase())) {
             const inner = parse(i + 1);
             for (const entry of inner.complexes.flat()) {
-              compound.names.push(...entry.names);
+              for (const name of entry.names) addName(compound.names, name);
               if (entry.state) compound.state = true;
             }
             i = inner.end + 1;
@@ -239,6 +253,12 @@ export function classesInSelector(
         i = identifier(text, i + 1).end;
       } else if (char === '(') {
         i = skipParens(text, i);
+      } else if (char === '\\') {
+        // An escaped character that starts a compound is part of a type selector (`\.foo` is the
+        // element named ".foo"), so what follows is not a class. A backslash before a line break
+        // reads nothing, so it must still move on
+        compound.seen = true;
+        i = Math.max(identifier(text, i).end, i + 1);
       } else {
         // A tag name, `&`, `*`, a namespace, a percentage in a keyframe selector, …
         compound.seen = true;
@@ -267,20 +287,45 @@ export function classesInSelector(
   return { found, skipped };
 }
 
-/** An identifier after `.`, `:` or `#`. A backslash escape marks it as escaped (and not usable) */
+/**
+ * An identifier after `.`, `:` or `#`, with its CSS escapes decoded: `sm\:flex` is `sm:flex` and
+ * `\32 xl` is `2xl`. `digitFirst` is for a name that starts with an unescaped digit (`.5` in
+ * `12.5%`), which is not an identifier at all
+ */
 function identifier(text: string, start: number) {
   let i = start;
-  let escaped = false;
+  let name = '';
   while (i < text.length) {
     const char = text[i]!;
     if (char === '\\') {
-      escaped = true;
-      i += 2;
-    } else if (/[A-Za-z0-9_-]/.test(char) || char.charCodeAt(0) > 127) i++;
-    else break;
+      const hex = /^[0-9a-fA-F]{1,6}/.exec(text.slice(i + 1, i + 7))?.[0];
+      if (hex) {
+        const code = Number.parseInt(hex, 16);
+        const valid = code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff);
+        name += valid ? String.fromCodePoint(code) : '\ufffd';
+        i += 1 + hex.length;
+        // One white space after a hex escape belongs to it
+        if (text[i] === '\r' && text[i + 1] === '\n') i += 2;
+        else if (/[ \t\n\r\f]/.test(text[i] ?? '')) i++;
+      } else if (i + 1 >= text.length) {
+        name += '\ufffd';
+        i++;
+      } else if (text[i + 1] === '\n' || text[i + 1] === '\r' || text[i + 1] === '\f') {
+        break; // A backslash before a line break is not an escape
+      } else {
+        name += text[i + 1];
+        i += 2;
+      }
+    } else if (/[A-Za-z0-9_-]/.test(char) || char.charCodeAt(0) > 127) {
+      name += char;
+      i++;
+    } else break;
   }
-  const raw = text.slice(start, i);
-  return { raw, escaped, end: Math.max(i, start) };
+  return {
+    name,
+    digitFirst: /^-?[0-9]/.test(text.slice(start, start + 2)),
+    end: Math.max(i, start),
+  };
 }
 
 function skipString(text: string, start: number) {
@@ -328,7 +373,8 @@ export function addClass(
     entries.set(found.name, entry);
   }
   if (!entry.roles.includes(found.role)) entry.roles.push(found.role);
-  if (entry.examples.length < MAX_EXAMPLES) entry.examples.push(example);
+  const room = found.name.includes(':') ? MAX_VARIANT_EXAMPLES : MAX_EXAMPLES;
+  if (entry.examples.length < room) entry.examples.push(example);
   else if (found.role === 'own' && entry.examples.every((e) => e.selector !== example.selector)) {
     // An example of the class on its own is worth more than one that needs something around it
     const weaker = entry.examples.findIndex((e) => e.selector.includes(' '));
@@ -337,9 +383,12 @@ export function addClass(
   return true;
 }
 
-/** The groups of the picker: `btn` for `btn`, `btn-primary`, `btn--lg` and `btn__icon` */
+/**
+ * The groups of the picker: `btn` for `btn`, `btn-primary`, `btn--lg` and `btn__icon`; a name with
+ * variants goes by them and its first word (`xs:rt` for `xs:rt-r-size-1`)
+ */
 export function classGroup(name: string) {
-  const match = /^([A-Za-z]+?)(?:[-_]|$)/.exec(name);
+  const match = /^((?:[^:\s]+:)*[A-Za-z]+?)(?:[-_]|$)/.exec(name);
   return match?.[1] ?? name;
 }
 

@@ -152,6 +152,93 @@ describe('propSpecsOf', () => {
   });
 });
 
+describe('propSpecsOf with the args of the story', () => {
+  const kinds = (argTypes: unknown, args: unknown) =>
+    Object.fromEntries(propSpecsOf(argTypes, args).map((spec) => [spec.name, spec.kind]));
+
+  test('args that cannot be fields do not use up the places of those that can', () => {
+    const args: Record<string, unknown> = {};
+    // More than MAX_SPECS args that a field is refused for (a name with a dash, a text under `on…`)
+    for (let i = 0; i < MAX_SPECS + 20; i++) args[i % 2 ? `aria-x${i}` : `onx${i}`] = 'text';
+    args.size = 2;
+    args.variant = 'solid';
+    assert.deepEqual(kinds({}, args), { size: 'number', variant: 'text' });
+  });
+
+  test('an arg that argTypes do not describe is a field typed by its value', () => {
+    assert.deepEqual(
+      kinds(
+        {},
+        { variant: 'solid', size: 2, loading: false, tags: ['a'], theme: { a: 1 }, children: 'x' },
+      ),
+      { variant: 'text', size: 'number', loading: 'boolean', tags: 'json', theme: 'json' },
+    );
+  });
+  test('argTypes win over the arg of the same name, and a disabled one stays disabled', () => {
+    const argTypes = {
+      color: { control: 'select', options: ['red', 'green'] },
+      hidden: { control: false },
+    };
+    const specs = propSpecsOf(argTypes, { color: 'red', hidden: 'x', size: '2' });
+    assert.deepEqual(
+      specs.map((spec) => [spec.name, spec.kind]),
+      [
+        ['color', 'select'],
+        ['size', 'text'],
+      ],
+    );
+    assert.deepEqual(specs[0]?.options, ['red', 'green']);
+  });
+  test('what a field cannot hold is left out', () => {
+    const element = { $$typeof: Symbol.for('react.element'), type: 'div', props: {} };
+    class Thing {}
+    assert.deepEqual(
+      kinds(undefined, {
+        onClick: () => 1,
+        icon: element,
+        thing: new Thing(),
+        nothing: null,
+        missing: undefined,
+        big: Number.POSITIVE_INFINITY,
+        sym: Symbol('x'),
+        ok: 'yes',
+        proto: Object.create(null),
+      }),
+      { ok: 'text', proto: 'json' },
+    );
+  });
+  test('names the document would refuse are left out', () => {
+    // `onSelect` as text would be refused when written, so it is not offered; `style` and the like too
+    const args = JSON.parse(
+      '{"onSelect": "x", "style": "x", "__proto__": "x", "constructor": "x", "ok": 1}',
+    );
+    assert.deepEqual(kinds({}, args), { ok: 'number' });
+  });
+  test('a getter that throws costs only its entry, and the answer is never longer than MAX_SPECS', () => {
+    const args = {
+      ok: 'x',
+      get bad(): string {
+        throw new Error('no');
+      },
+    };
+    assert.deepEqual(kinds({}, args), { ok: 'text' });
+    const many = Object.fromEntries(
+      Array.from({ length: MAX_SPECS + 30 }, (_, i) => [`p${i}`, 'x']),
+    );
+    assert.equal(propSpecsOf({}, many).length, MAX_SPECS);
+    const some = Object.fromEntries(
+      Array.from({ length: MAX_SPECS }, (_, i) => [`q${i}`, { control: 'text' }]),
+    );
+    assert.equal(propSpecsOf(some, { extra: 'x' }).length, MAX_SPECS);
+    for (const input of [undefined, null, 5, 'x', [], () => 1]) {
+      assert.deepEqual(propSpecsOf({}, input), []);
+    }
+    const revoked = Proxy.revocable({ a: 'x' }, {});
+    revoked.revoke();
+    assert.deepEqual(propSpecsOf({}, revoked.proxy), []);
+  });
+});
+
 describe('parsePropSpecs', () => {
   test('keeps well-formed entries once each and nothing else', () => {
     const specs = parsePropSpecs([

@@ -79,10 +79,13 @@ async (page) => {
   const half = await optionNames();
   out.listed = {
     utilities: utilities.filter((n) => n.startsWith('u-')).length,
-    // `.sm\\:hidden` and `.w-1\\/2` need escapes: they are counted, never read as `sm` or `w-1`
+    // `.sm\\:hidden` and `.w-1\\/2` need escapes: they are listed as `sm:hidden` and `w-1/2`, and
+    // never read as `sm`, `w-1` or `hidden`
     escapedMisread: [...small, ...half].filter((n) => n === 'sm' || n === 'w-1' || n === 'hidden')
       .length,
-    skippedNote: await page.getByText(/need CSS escapes/).textContent(),
+    escapedListed: ['sm:hidden', 'w-1/2'].every((n) => [...small, ...half].includes(n)),
+    // `.u-no\\22 name` decodes to a name with a quote in it: counted, never listed
+    skippedNote: await page.getByText(/have characters that cannot be used here/).textContent(),
   };
   await page.getByRole('textbox', { name: 'Search classes' }).fill('theme');
   out.containerNote = await page.getByRole('option', { name: /theme-contrast/ }).textContent();

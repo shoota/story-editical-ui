@@ -54,7 +54,7 @@ export async function describeProps(
   if (entry.status !== 'ready') {
     return { error: entry.status === 'error' ? entry.message : 'The story is still loading' };
   }
-  return { specs: propSpecsOf(entry.argTypes) };
+  return { specs: propSpecsOf(entry.argTypes, entry.initialArgs) };
 }
 
 export function setupDesignDescribe(channel: Channel) {

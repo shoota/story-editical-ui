@@ -190,6 +190,50 @@ describe('exportDesign', () => {
     );
   });
 
+  test('parts of one named export (Radix Themes: Callout.Root, Callout.Text) share one import', () => {
+    const radix = (tag: string) => ({
+      source: '@radix-ui/themes',
+      imported: tag.split('.')[0]!,
+      local: tag.split('.')[0]!,
+      tag,
+    });
+    const { code, notes } = exportDesign({
+      doc: doc([
+        {
+          id: 'n1',
+          kind: 'component',
+          story: 'radix-callout-root--default',
+          props: { color: 'indigo' },
+          children: [
+            {
+              id: 'n2',
+              kind: 'component',
+              story: 'radix-callout-text--default',
+              children: [text('n3', 'Your plan renews on the 1st.')],
+            },
+          ],
+        },
+        { id: 'n4', kind: 'component', story: 'radix-button--solid', children: [text('n5', 'Go')] },
+      ]),
+      imports: {
+        'radix-callout-root--default': radix('Callout.Root'),
+        'radix-callout-text--default': radix('Callout.Text'),
+        'radix-button--solid': radix('Button'),
+      },
+    });
+    assert.deepEqual(notes, []);
+    // A package is not a path: it is written as the story file wrote it, and once per name
+    assert.equal(code.match(/from "@radix-ui\/themes"/g)?.length, code.match(/^import /gm)?.length);
+    assert.equal(code.match(/\bCallout\b.*from/g)?.length, 1);
+    const tree = treeOf(code)!;
+    const [callout, button] = tree.children as Tree[];
+    assert.equal(callout!.tag, 'Callout.Root');
+    assert.deepEqual(callout!.attrs, { color: 'indigo' });
+    assert.equal((callout!.children[0] as Tree).tag, 'Callout.Text');
+    assert.deepEqual((callout!.children[0] as Tree).children, ['Your plan renews on the 1st.']);
+    assert.equal(button!.tag, 'Button');
+  });
+
   test('any text, attribute and prop value comes out as the same value', () => {
     const hostile = [
       '"double" \'single\' `tick` ${x} {brace} </script> <!-- --> & &amp; \\ back\\slash',
@@ -430,6 +474,20 @@ describe('exportDesign', () => {
       assert.deepEqual(tree.attrs.style, { display: 'flex', rowGap: '8px', paddingTop: '4px' });
       // Hidden wins over a display set by the same edit, and the code has no key twice
       assert.deepEqual((tree.children[0] as Tree).attrs.style, { display: 'none' });
+    });
+
+    test('class names with variants and brackets are printed as they are', () => {
+      const { code } = exportDesign({
+        doc: page,
+        imports,
+        overrides: [
+          overrideOf('[data-se-node="n1"]', {
+            classes: { add: ['md:flex', 'w-1/2', 'w-[10px]', 'xs:rt-r-size-1'] },
+          }),
+        ],
+      });
+      const tree = treeOf(code) as Tree;
+      assert.equal(tree.attrs.className, 'md:flex w-1/2 w-[10px] xs:rt-r-size-1');
     });
 
     test('the text edit of an element that holds only text replaces its text', () => {

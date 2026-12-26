@@ -265,7 +265,7 @@ export function ClassEditor(props: {
                     ? `${catalog.unreadable} stylesheet(s) could not be read. `
                     : ''}
                   {catalog.skipped > 0
-                    ? `${catalog.skipped} class name(s) need CSS escapes and cannot be used here.`
+                    ? `${catalog.skipped} class name(s) have characters that cannot be used here.`
                     : ''}
                 </span>
               )}

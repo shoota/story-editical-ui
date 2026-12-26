@@ -30,8 +30,13 @@ const KINDS: readonly PropKind[] = ['text', 'number', 'boolean', 'select', 'json
 /** What the manager shows when the component says nothing more: a prop it has no `argTypes` for */
 export const MAPPED = 'Storybook maps this arg to another value, which a design page does not do';
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
+const isRecord = (value: unknown): value is Record<string, unknown> => {
+  try {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+  } catch {
+    return false; // `Array.isArray` throws on a revoked proxy
+  }
+};
 
 /** Reads a field of data that may be anything (a getter that throws, a proxy) without throwing */
 const read = (value: unknown, key: string): unknown => {
@@ -196,27 +201,73 @@ function specOf(name: string, argType: unknown): PropSpec | undefined {
 /**
  * What the preview sends for a story: its `argTypes` reduced to the props that a field can edit.
  * `argTypes` may be anything (it comes from the project's stories and from docgen), so nothing in
- * it is trusted to be there, and a getter that throws costs only its entry
+ * it is trusted to be there, and a getter that throws costs only its entry.
+ *
+ * A component that comes from a compiled package has no docgen, and Storybook does not make
+ * `argTypes` out of `args` here, so its stories describe nothing. The args a story gives are then
+ * the props the author thought worth showing: each one `argTypes` does not describe becomes a field
+ * typed by its value (what Storybook's own Controls do in a project that has docgen).
  */
-export function propSpecsOf(argTypes: unknown): PropSpec[] {
-  if (!isRecord(argTypes)) return [];
+export function propSpecsOf(argTypes: unknown, initialArgs?: unknown): PropSpec[] {
   const specs: PropSpec[] = [];
-  let names: string[];
-  try {
-    names = Object.keys(argTypes).slice(0, MAX_SPECS * 4);
-  } catch {
-    return [];
-  }
-  for (const name of names) {
+  const described = new Set<string>();
+  if (isRecord(argTypes)) {
+    let names: string[] = [];
     try {
-      const spec = specOf(name, argTypes[name]);
-      if (spec) specs.push(spec);
+      names = Object.keys(argTypes).slice(0, MAX_SPECS * 4);
     } catch {
-      // an entry that cannot be read is left out
+      // an object that cannot list its keys describes nothing
     }
-    if (specs.length >= MAX_SPECS) break;
+    for (const name of names) {
+      described.add(name);
+      try {
+        const spec = specOf(name, argTypes[name]);
+        if (spec) specs.push(spec);
+      } catch {
+        // an entry that cannot be read is left out
+      }
+      if (specs.length >= MAX_SPECS) break;
+    }
+  }
+  if (isRecord(initialArgs) && specs.length < MAX_SPECS) {
+    let names: string[] = [];
+    try {
+      names = Object.keys(initialArgs).slice(0, MAX_SPECS * 4);
+    } catch {
+      // as above
+    }
+    for (const name of names) {
+      if (described.has(name) || name === 'children') continue;
+      try {
+        const kind = kindOfArg(initialArgs[name]);
+        // A name that would be refused later must not take one of the places
+        if (kind && isSpecName(name, kind)) specs.push({ name, kind });
+      } catch {
+        // a getter that throws costs its entry
+      }
+      if (specs.length >= MAX_SPECS) break;
+    }
   }
   return parsePropSpecs(specs);
+}
+
+/** The field for an arg of a story, by its value; nothing for what a field cannot hold (a function, an element) */
+function kindOfArg(value: unknown): PropKind | undefined {
+  if (typeof value === 'string') return 'text';
+  if (typeof value === 'number') return Number.isFinite(value) ? 'number' : undefined;
+  if (typeof value === 'boolean') return 'boolean';
+  if (Array.isArray(value)) return 'json';
+  if (isRecord(value)) {
+    const prototype = Object.getPrototypeOf(value);
+    // A plain object, and not a React element (`$$typeof`), a class instance or a proxy of one
+    if (
+      (prototype === Object.prototype || prototype === null) &&
+      read(value, '$$typeof') === undefined
+    ) {
+      return 'json';
+    }
+  }
+  return undefined;
 }
 
 // ---- Rows --------------------------------------------------------------------------------------
