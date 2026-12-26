@@ -109,7 +109,12 @@ export const experimental_serverChannel = async (
 
   handle<DuplicateRequest>(EVENTS.DUPLICATE_REQUEST, (request) =>
     serialize(async () =>
-      duplicateStory(await resolveStoryFile(request.importPath), request, features.design),
+      duplicateStory(
+        await resolveStoryFile(request.importPath),
+        request,
+        features.design,
+        features.args,
+      ),
     ),
   );
 
@@ -119,7 +124,12 @@ export const experimental_serverChannel = async (
 
   handle<SaveRequest>(EVENTS.SAVE_REQUEST, (request) =>
     serialize(async () =>
-      saveOverrides(await resolveStoryFile(request.importPath), request, features.design),
+      saveOverrides(
+        await resolveStoryFile(request.importPath),
+        request,
+        features.design,
+        features.args,
+      ),
     ),
   );
 

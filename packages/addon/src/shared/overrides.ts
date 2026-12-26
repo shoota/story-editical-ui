@@ -1,3 +1,4 @@
+import { type Args, sameArgs, sanitizeArgs } from './args.ts';
 import { applyClassPatch, normalizeClasses } from './classes.ts';
 import { type DesignDoc, parseDesign, sameDesign, selectorNode, walkNodes } from './design.ts';
 import {
@@ -21,6 +22,8 @@ export const DRAFT_KEY = 'story-editor:drafts';
 export interface Draft {
   overrides: ElementOverride[];
   design?: DesignDoc;
+  /** Args the editor has set (a text that is the value of an arg is edited through the arg) */
+  args?: Args;
 }
 
 export type Drafts = Record<string, Draft>;
@@ -32,14 +35,14 @@ export type Drafts = Record<string, Draft>;
  */
 /**
  * Whether a story id may be a key of the drafts. Ids are not limited to ASCII (Storybook keeps
- * letters of other scripts), so only what would reach the object's prototype is refused
+ * letters of other scripts), so only what would reach the object's prototype is refused: every
+ * name an object has before anything is put in it (`toString`, `hasOwnProperty`, `__proto__`...)
  */
 export const isDraftKey = (key: unknown): key is string =>
   typeof key === 'string' &&
   key.length > 0 &&
   key.length <= 400 &&
-  key !== '__proto__' &&
-  key !== 'constructor' &&
+  !(key in Object.prototype) &&
   key !== 'prototype';
 
 export function parseDrafts(raw: string | null): Drafts {
@@ -70,7 +73,9 @@ const keepOverrides = (list: unknown[]) =>
  * otherwise, so nothing else may act on it (it would be saved into a story that is not a page)
  */
 export const withoutStrayDesign = (draft: Draft | undefined, savedDesign: unknown) =>
-  draft?.design && !savedDesign ? { overrides: draft.overrides } : draft;
+  draft?.design && !savedDesign
+    ? { overrides: draft.overrides, ...(draft.args ? { args: draft.args } : {}) }
+    : draft;
 
 /** An edit never names a node that is not on the page: the node's id could be handed out again */
 export function withoutOrphanOverrides(draft: Draft): Draft {
@@ -94,12 +99,18 @@ function readDrafts(raw: string | null): Drafts {
       if (Array.isArray(value)) {
         drafts[storyId] = { overrides: keepOverrides(value) };
       } else if (value && typeof value === 'object') {
-        const { overrides, design } = value as { overrides?: unknown; design?: unknown };
+        const { overrides, design, args } = value as {
+          overrides?: unknown;
+          design?: unknown;
+          args?: unknown;
+        };
         const draft: Draft = {
           overrides: Array.isArray(overrides) ? keepOverrides(overrides) : [],
         };
         const doc = design === undefined ? undefined : parseDesign(design);
         if (doc) draft.design = doc;
+        const kept = sanitizeArgs(args);
+        if (Object.keys(kept).length > 0) draft.args = kept;
         drafts[storyId] = draft;
       }
     }
@@ -110,7 +121,9 @@ function readDrafts(raw: string | null): Drafts {
 }
 
 export const sameDraft = (a: Draft, b: Draft) =>
-  sameOverrides(a.overrides, b.overrides) && sameDesign(a.design, b.design);
+  sameOverrides(a.overrides, b.overrides) &&
+  sameDesign(a.design, b.design) &&
+  sameArgs(a.args, b.args);
 
 const KINDS = new Map<string, string>(STYLE_PROPERTY_DEFS.map((def) => [def.name, def.kind]));
 const ORDER = new Map<string, number>(STYLE_PROPERTIES.map((name, index) => [name, index]));
@@ -238,7 +251,9 @@ export function applyPatch(current: ElementOverride, patch: EditPatch): ElementO
   if (nextHidden) next.hidden = true;
   if (patch.text) {
     const { value, from } = patch.text;
-    if (value.trim() && value !== from) {
+    // The patch may come from the preview. Storybook's channel turns a text that looks like a date
+    // into a `Date`, so a value that is not text is left out (the edit is ignored, nothing throws)
+    if (typeof value === 'string' && typeof from === 'string' && value.trim() && value !== from) {
       next.text = value;
       next.textFrom = from;
     }

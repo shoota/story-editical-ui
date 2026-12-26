@@ -615,7 +615,18 @@ describe('drafts', () => {
     assert.deepEqual(Object.keys(drafts), [accented, japanese]);
     assert.equal(Object.getPrototypeOf(drafts), Object.prototype);
     assert.ok(isDraftKey(accented) && isDraftKey(japanese) && isDraftKey('a--b'));
-    for (const key of ['__proto__', 'constructor', 'prototype', '', 5, null, {}]) {
+    for (const key of [
+      '__proto__',
+      'constructor',
+      'prototype',
+      'toString',
+      'valueOf',
+      'hasOwnProperty',
+      '',
+      5,
+      null,
+      {},
+    ]) {
       assert.equal(isDraftKey(key), false);
     }
   });

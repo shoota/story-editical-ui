@@ -12,6 +12,11 @@ export const FEATURE_DEFS = {
     summary:
       "Class editor: add and remove an element's CSS classes, with a list of the classes the page's stylesheets define",
   },
+  args: {
+    core: true,
+    summary:
+      "Story args: a text that is an arg's value is edited through the arg (the Controls panel follows), and a design page's text or props can follow an arg",
+  },
   design: {
     core: true,
     summary:

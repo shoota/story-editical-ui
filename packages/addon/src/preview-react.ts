@@ -15,6 +15,7 @@ interface StoryContext {
   id: string;
   parameters?: Record<string, unknown>;
   canvasElement?: unknown;
+  args?: unknown;
 }
 
 /**
@@ -23,14 +24,17 @@ interface StoryContext {
  * A story with one is rendered by Storybook's own render function with `DesignRoot` as its
  * component, not by returning the page from here. The project's decorators (a theme provider, a
  * router, a layout) sit between this decorator and the render function, so they wrap the page the
- * way they wrap any story. They see `args` of `{ storyId, saved, canvas }`.
+ * way they wrap any story. They see `args` of `{ storyId, saved, canvas, values }`, where `values` is the story's own args.
  */
 export const decorators = [
   (Story: (update?: Record<string, unknown>) => unknown, context: StoryContext) => {
     const saved = designOf(context.parameters);
     if (saved === undefined) return Story();
     const canvas = context.canvasElement instanceof Element ? context.canvasElement : undefined;
-    return Story({ component: DesignRoot, args: { storyId: context.id, saved, canvas } });
+    return Story({
+      component: DesignRoot,
+      args: { storyId: context.id, saved, canvas, values: context.args },
+    });
   },
 ];
 

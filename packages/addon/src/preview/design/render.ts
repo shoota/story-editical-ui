@@ -15,8 +15,11 @@ import {
   type ElementNode,
   isVoidTag,
   NODE_ATTR,
+  propsOf,
   sanitizeDesign,
+  textOf,
 } from '../../shared/design.ts';
+import { type Args, MAX_READ_ARGS, sanitizeArgs } from '../../shared/args.ts';
 import { DRAFT_KEY, parseDrafts } from '../../shared/overrides.ts';
 import { SeNode, stampNodes } from './stamp.ts';
 import { loadStoryEntry, storiesVersion, storyEntry, subscribeStories } from './stories.ts';
@@ -71,15 +74,17 @@ class Boundary extends Component<BoundaryProps, { error?: string; key?: string }
   }
 }
 
-function renderNodes(nodes: DesignNode[] | undefined): ReactNode[] {
-  return (nodes ?? []).map(renderNode);
+function renderNodes(nodes: DesignNode[] | undefined, args: Args): ReactNode[] {
+  return (nodes ?? []).map((node) => renderNode(node, args));
 }
 
-function renderComponent(node: ComponentNode): ReactNode {
+function renderComponent(node: ComponentNode, args: Args): ReactNode {
   const entry = storyEntry(node.story);
   // Not loaded yet: ask. The page renders again when it arrives
   if (!entry || entry.status === 'loading') void loadStoryEntry(node.story);
-  const kids = renderNodes(node.children);
+  const kids = renderNodes(node.children, args);
+  // What the props follow is checked again here, whatever set the arg (see `propsOf`)
+  const props = propsOf(node, args);
   const reason =
     !entry || entry.status === 'loading'
       ? `Loading ${node.story}…`
@@ -91,26 +96,26 @@ function renderComponent(node: ComponentNode): ReactNode {
       ? createElement(
           SeNode,
           { id: node.id },
-          createElement(entry.component as never, { ...(node.props ?? {}) }, ...kids),
+          createElement(entry.component as never, { ...props }, ...kids),
         )
       : undefined;
   return createElement(
     Boundary,
-    { key: node.id, id: node.id, reason, kids, resetKey: JSON.stringify(node.props ?? null) },
+    { key: node.id, id: node.id, reason, kids, resetKey: JSON.stringify(props) },
     inner,
   );
 }
 
-function renderElement(node: ElementNode): ReactNode {
+function renderElement(node: ElementNode, args: Args): ReactNode {
   const props: Record<string, unknown> = { key: node.id, [NODE_ATTR]: node.id, ...node.attrs };
   return isVoidTag(node.tag)
     ? createElement(node.tag, props)
-    : createElement(node.tag, props, ...renderNodes(node.children));
+    : createElement(node.tag, props, ...renderNodes(node.children, args));
 }
 
-function renderNode(node: DesignNode): ReactNode {
-  if (node.kind === 'text') return node.text;
-  return node.kind === 'component' ? renderComponent(node) : renderElement(node);
+function renderNode(node: DesignNode, args: Args): ReactNode {
+  if (node.kind === 'text') return textOf(node, args);
+  return node.kind === 'component' ? renderComponent(node, args) : renderElement(node, args);
 }
 
 // ---- The document a page shows ----------------------------------------------------------------
@@ -157,8 +162,16 @@ export const stampDesign = (root: HTMLElement) => {
   if (designRoots.has(root)) stampNodes(root);
 };
 
-export function DesignRoot(props: { storyId: string; saved: unknown; canvas?: Element }) {
-  const { storyId, saved, canvas } = props;
+export function DesignRoot(props: {
+  storyId: string;
+  saved: unknown;
+  canvas?: Element;
+  /** The story's args as Storybook holds them: what the nodes that follow an arg show */
+  values?: unknown;
+}) {
+  const { storyId, saved, canvas, values } = props;
+  // Anything in the preview can set an arg, so only plain values are let through
+  const args = useMemo(() => sanitizeArgs(values, MAX_READ_ARGS), [values]);
   const drafts = useSyncExternalStore(subscribeDrafts, readDrafts);
   // Re-render when a story finishes loading
   useSyncExternalStore(subscribeStories, storiesVersion);
@@ -180,5 +193,5 @@ export function DesignRoot(props: { storyId: string; saved: unknown; canvas?: El
       `The design of this story is not valid: ${result.error}`,
     );
   }
-  return createElement(Fragment, null, ...renderNodes(result.doc.nodes));
+  return createElement(Fragment, null, ...renderNodes(result.doc.nodes, args));
 }

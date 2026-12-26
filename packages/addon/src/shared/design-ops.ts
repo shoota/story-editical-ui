@@ -5,6 +5,7 @@ import {
   ELEMENT_TAGS,
   findNode,
   isVoidTag,
+  type Json,
   MAX_NODE_NAME,
   sanitizeDesign,
   walkNodes,
@@ -223,4 +224,62 @@ export function renameNode(doc: DesignDoc, id: string, name: string): Done {
     }),
   );
   return finish(placed);
+}
+
+// ---- Text, props and the args they follow ------------------------------------------------------
+
+/** Replaces one node. `change` returns the new node or why it cannot be done */
+function changeNode(
+  doc: DesignDoc,
+  id: string,
+  change: (node: DesignNode) => DesignNode | string,
+): Done {
+  const node = findNode(doc, id);
+  const spot = where(doc, id);
+  if (!node || !spot) return { error: 'The element no longer exists' };
+  const next = change(node);
+  if (typeof next === 'string') return { error: next };
+  return finish(
+    editList(doc, spot.parent, (list) => list.map((item) => (item.id === id ? next : item))),
+  );
+}
+
+/** The text of a text node (the fallback, when the node follows an arg) */
+export function setText(doc: DesignDoc, id: string, text: string): Done {
+  return changeNode(doc, id, (node) =>
+    node.kind === 'text' ? { ...node, text } : 'That is not a text',
+  );
+}
+
+/** One prop of a component node. `undefined` takes the prop off */
+export function setProp(doc: DesignDoc, id: string, prop: string, value: Json | undefined): Done {
+  return changeNode(doc, id, (node) => {
+    if (node.kind !== 'component') return 'That is not a component';
+    const props = { ...node.props };
+    if (value === undefined) delete props[prop];
+    else props[prop] = value;
+    const { props: _, ...rest } = node;
+    return (Object.keys(props).length > 0 ? { ...rest, props } : rest) as DesignNode;
+  });
+}
+
+/** Makes a text node follow the arg `arg`, or stop following one (`null`) */
+export function linkText(doc: DesignDoc, id: string, arg: string | null): Done {
+  return changeNode(doc, id, (node) => {
+    if (node.kind !== 'text') return 'That is not a text';
+    const { arg: _, ...rest } = node;
+    return arg === null ? rest : { ...rest, arg };
+  });
+}
+
+/** Makes a prop of a component node follow the arg `arg`, or stop following one (`null`) */
+export function linkProp(doc: DesignDoc, id: string, prop: string, arg: string | null): Done {
+  return changeNode(doc, id, (node) => {
+    if (node.kind !== 'component') return 'That is not a component';
+    const bind = { ...node.bind };
+    if (arg === null) delete bind[prop];
+    else bind[prop] = arg;
+    const { bind: _, ...rest } = node;
+    return (Object.keys(bind).length > 0 ? { ...rest, bind } : rest) as DesignNode;
+  });
 }
