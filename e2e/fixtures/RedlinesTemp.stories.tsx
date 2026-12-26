@@ -1,0 +1,76 @@
+// Boxes at known places for the distances of `redlines`: every pair a flow measures has its own
+// numbers, so that a swapped axis, a swapped edge or a mixed-up pair cannot give the right label.
+// All boxes are placed with absolute px inside one stage, so the distances are the differences
+// of the numbers below (the stage's own place on the page does not matter).
+//
+//   a   x  20..120  y  20..80          b   x 170..250  y  50..140   a to b: a row, 50 apart
+//   c   x  60..210  y 120..160         a to c: a column, 40 apart (the columns a and c share: 60..120)
+//   d   x 300..390  y 200..270         a to d: a diagonal, 180 across and 120 down
+//   p   x  20..320  y 320..480         e is inside p: insets 25 (left), 155 (right), 30 (top), 80 (bottom)
+//   e   x  45..165  y 350..400
+//   f   x 360.5..410.5  y 320..360     g   x 470.75..520.75  y 320..360    f to g: 60.25, written 60.3
+//   t   x 490..520 (moved by a transform from 460..490)  y 210..240         d to t: 100 as it looks (70 in the layout)
+//   s   a scroller, x 420..620  y 20..140, with j (x 10..70 of its content, y 10..40) and
+//       k (x 110..160, y 20..50): j to k is 40 apart; scrolling moves both
+//   txt x 560..650  y 160..190, a box with text only (double-click edits the text in place)
+//   portal: a fixed box in <body>, outside the story's root
+//
+// Used by e2e/flows/27-redlines-*.js: copy this file into examples/radix-themes/src/screens/
+// before a run and delete it afterwards.
+import { createPortal } from 'react-dom';
+
+export default { title: 'Screens/RedlinesTemp' };
+
+const box = (
+  left: number,
+  top: number,
+  width: number,
+  height: number,
+  background: string,
+): React.CSSProperties => ({
+  position: 'absolute',
+  boxSizing: 'border-box',
+  left,
+  top,
+  width,
+  height,
+  background,
+});
+
+function Screen() {
+  return (
+    <div id="rl-stage" style={{ position: 'relative', width: 700, height: 1300 }}>
+      <div id="rl-a" style={box(20, 20, 100, 60, '#cfe8ff')} />
+      <div id="rl-b" style={box(170, 50, 80, 90, '#ffe3c4')} />
+      <div id="rl-c" style={box(60, 120, 150, 40, '#d8f5d0')} />
+      <div id="rl-d" style={box(300, 200, 90, 70, '#f3d4f5')} />
+      <div id="rl-p" style={box(20, 320, 300, 160, '#e9ecef')}>
+        <div id="rl-e" style={box(25, 30, 120, 50, '#ffd6d6')} />
+      </div>
+      <div id="rl-f" style={box(360.5, 320, 50, 40, '#fff3bf')} />
+      <div id="rl-g" style={box(470.75, 320, 50, 40, '#d0ebff')} />
+      <div
+        id="rl-t"
+        style={{ ...box(460, 210, 30, 30, '#e5dbff'), transform: 'translateX(30px)' }}
+      />
+      <div id="rl-txt" style={{ ...box(560, 160, 90, 30, '#fff'), border: '1px solid #868e96' }}>
+        Label
+      </div>
+      <div id="rl-s" style={{ ...box(420, 20, 200, 120, '#f1f3f5'), overflow: 'auto' }}>
+        <div style={{ position: 'relative', width: 180, height: 500 }}>
+          <div id="rl-j" style={box(10, 10, 60, 30, '#c5f6fa')} />
+          <div id="rl-k" style={box(110, 20, 50, 30, '#ffec99')} />
+        </div>
+      </div>
+      {createPortal(
+        <div
+          id="rl-portal"
+          style={{ ...box(0, 0, 60, 40, '#b2f2bb'), position: 'fixed', left: 520, top: 420 }}
+        />,
+        document.body,
+      )}
+    </div>
+  );
+}
+
+export const Default = { render: () => <Screen /> };
