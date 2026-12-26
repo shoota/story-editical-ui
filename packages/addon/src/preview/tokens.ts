@@ -10,6 +10,7 @@ import {
   type TokenDeclaration,
 } from '../shared/tokens.ts';
 import { mounts } from './apply.ts';
+import { UI_ATTR } from './overlay.ts';
 import { onStylesChanged, walkStyleSheets } from './stylesheets.ts';
 
 interface Found {
@@ -19,6 +20,28 @@ interface Found {
 }
 
 const collator = new Intl.Collator('en', { numeric: true });
+
+/** How far down from the story's root the chain of only children is followed */
+const MAX_SCOPE_DEPTH = 4;
+/** At-rules kept for where a declaration applies (`@media`, `@supports`, … around it) */
+const MAX_CONTEXT = 4;
+
+/**
+ * The elements a token is read on: the story's root, then its only child, and that one's only
+ * child, down to the first element that has none or several (at most `MAX_SCOPE_DEPTH` levels).
+ * Custom properties inherit, so the last one holds what the content of the story sees. A design
+ * system that wraps its stories in a theme element (Radix Themes declares its scales on
+ * `.radix-themes`, not on `:root`) is read right, where reading the root would find them empty.
+ */
+export function tokenScope(): Element[] {
+  const chain: Element[] = [[...mounts.values()][0]?.root ?? document.documentElement];
+  while (chain.length <= MAX_SCOPE_DEPTH) {
+    const children = [...chain.at(-1)!.children].filter((child) => !child.hasAttribute(UI_ATTR));
+    if (children.length !== 1) break;
+    chain.push(children[0]!);
+  }
+  return chain;
+}
 
 /**
  * Finds every custom property declared in the stylesheets of this page: rules at the top level, in
@@ -45,7 +68,8 @@ export function collectTokens(): TokenCatalog {
         current.declarations.push({
           selector: clip(selector),
           value: clip(style.getPropertyValue(name).trim(), 200),
-          context,
+          // The innermost at-rules say when it applies; a hostile sheet could nest many
+          context: context.length > MAX_CONTEXT ? context.slice(-MAX_CONTEXT) : context,
         });
       }
     }
@@ -63,8 +87,7 @@ export function collectTokens(): TokenCatalog {
   });
 
   // Resolve values where the story is rendered, so theme attributes and `var()` aliases count
-  const scope = [...mounts.values()][0]?.root ?? document.documentElement;
-  const computed = getComputedStyle(scope);
+  const computed = getComputedStyle(tokenScope().at(-1)!);
   const supports = (property: string, value: string) => CSS.supports(property, value);
 
   const names = [...found.keys()].sort(collator.compare);
@@ -127,7 +150,45 @@ export function watchTokens(emit: (catalog: TokenCatalog) => void) {
     last = serialized;
     emit(catalog);
   };
-  onStylesChanged(() => send(false));
-  send(true);
-  return (force = true) => send(force);
+
+  // A theme switch that is not on `html` or `body` is on the element the tokens are read on (the
+  // `light` and `dark` class of a Radix `Theme`, a `data-theme` on a wrapper), and a story that
+  // renders its wrapper after the catalog was first read gives a new element to read them on
+  let scopeTimer: ReturnType<typeof setTimeout> | undefined;
+  // How long the last read took: a page that keeps changing its wrapper is read at most about a
+  // tenth of the time, whatever the size of the catalog
+  let lastCost = 0;
+  const scopeObserver = new MutationObserver((records) => {
+    const relevant = records.some(
+      (record) =>
+        record.type === 'childList' ||
+        !(record.attributeName === 'style' || record.attributeName?.startsWith('data-se-')),
+    );
+    if (!relevant) return;
+    scopeTimer ??= setTimeout(
+      () => {
+        scopeTimer = undefined;
+        collect(false);
+      },
+      Math.max(250, lastCost * 10),
+    );
+  });
+  const watchScope = () => {
+    scopeObserver.disconnect();
+    const chain = tokenScope();
+    // Children matter all along the chain: one that is replaced anywhere in it leaves the chain on
+    // elements that are no longer in the page, and where it ends it grows when the story renders more
+    for (const element of chain)
+      scopeObserver.observe(element, { attributes: true, childList: true });
+  };
+  const collect = (force: boolean) => {
+    const started = performance.now();
+    send(force);
+    lastCost = performance.now() - started;
+    watchScope();
+  };
+
+  onStylesChanged(() => collect(false));
+  collect(true);
+  return (force = true) => collect(force);
 }

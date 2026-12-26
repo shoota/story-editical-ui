@@ -78,6 +78,38 @@ describe('resolveExportImports', () => {
     });
   });
 
+  test('a part of a named export (Radix Themes: import { Callout }, component: Callout.Root)', async () => {
+    const dir = await project({
+      'src/Root.stories.tsx': stories(
+        'Callout.Root',
+        "import { Callout } from '@radix-ui/themes';",
+      ),
+      'src/Text.stories.tsx': stories(
+        'Callout.Text',
+        "import { Callout, Button } from '@radix-ui/themes';",
+      ),
+    });
+    const answers = await resolve(dir, [
+      { storyId: 'example-thing--primary', importPath: 'src/Root.stories.tsx' },
+      { storyId: 'example-text--primary', importPath: 'src/Text.stories.tsx' },
+    ]);
+    // The package is kept as written (it is not a path to rebase), and the member is the tag
+    assert.deepEqual(answers['example-thing--primary'], {
+      source: '@radix-ui/themes',
+      imported: 'Callout',
+      local: 'Callout',
+      tag: 'Callout.Root',
+    });
+    // A second part of the same component comes from the same package, next to `Button`
+    assert.deepEqual(answers['example-text--primary'], {
+      source: '@radix-ui/themes',
+      imported: 'Callout',
+      local: 'Callout',
+      tag: 'Callout.Text',
+    });
+    assert.deepEqual(Object.keys(answers).length, 2);
+  });
+
   test('relative imports are made relative to the file the code goes next to', async () => {
     const dir = await project({
       'src/components/Button.stories.tsx': stories('Button', "import { Button } from './Button';"),

@@ -24,15 +24,45 @@ describe('isClassName', () => {
       assert.ok(isClassName(ok), ok);
     }
   });
+  test('accepts what design systems put between the letters', () => {
+    for (const ok of [
+      'md:flex',
+      'sm:rt-r-size-2',
+      'w-1/2',
+      'p-0.5',
+      '!p-4',
+      '-mt-2',
+      '2xl:flex',
+      'w-[10px]',
+      '@md:p-2',
+      '*:p-4',
+      'grid-cols-[1fr,2fr]',
+      'min-h-[calc(100%-2rem)]',
+      'bg-[#fff]',
+      'hover:bg-blue-500/50',
+    ]) {
+      assert.ok(isClassName(ok), ok);
+    }
+  });
   test('rejects everything else', () => {
     for (const bad of [
       '',
-      '1a',
-      '-a',
+      '-',
+      '...',
       'a b',
-      'a.b',
-      'md:flex',
-      'w-1/2',
+      'a\tb',
+      'a\u00a0b',
+      "a'b",
+      'a`b',
+      'a\\b',
+      'a<b',
+      'a>b',
+      'a&b',
+      'a;b',
+      'a{b}',
+      'a|b',
+      'a$b',
+      'a?b',
       'a'.repeat(81),
       'ä',
       'a\nb',
@@ -88,7 +118,9 @@ describe('applyClassPatch', () => {
     assert.deepEqual(applyClassPatch({ add: ['a'] }, { remove: ['a'] }), { remove: ['a'] });
   });
   test('invalid names in a patch are ignored', () => {
-    assert.equal(applyClassPatch(undefined, { add: ['a b', '', 'x:y'] }), undefined);
+    assert.equal(applyClassPatch(undefined, { add: ['a b', '', "x'y", 'x<y', 'a\nb'] }), undefined);
+    // A name with a variant prefix is a name
+    assert.deepEqual(applyClassPatch(undefined, { add: ['x:y'] }), { add: ['x:y'] });
   });
   test('at the limit a new name is ignored, and what is there is kept', () => {
     const names = Array.from(
@@ -191,11 +223,116 @@ describe('classesInSelector', () => {
     assert.deepEqual(roles('50.5%'), {});
     assert.deepEqual(roles('[data-x="a.b"] .c'), { c: 'dependent' });
   });
-  test('escaped names are skipped and counted, not misread', () => {
-    const result = classesInSelector('.md\\:flex, .w-1\\/2, .ok');
-    assert.deepEqual(result.found, [{ name: 'ok', role: 'own' }]);
-    assert.equal(result.skipped.length, 2);
-    assert.deepEqual(roles('.md\\:flex'), {});
+  test('escapes are decoded: the name is the one the class attribute holds', () => {
+    assert.deepEqual(roles('.md\\:flex'), { 'md:flex': 'own' });
+    assert.deepEqual(roles('.w-1\\/2'), { 'w-1/2': 'own' });
+    assert.deepEqual(roles('.p-0\\.5'), { 'p-0.5': 'own' });
+    assert.deepEqual(roles('.\\!p-4'), { '!p-4': 'own' });
+    assert.deepEqual(roles('.w-\\[10px\\]'), { 'w-[10px]': 'own' });
+    assert.deepEqual(roles('.\\@md\\:p-2'), { '@md:p-2': 'own' });
+    assert.deepEqual(roles('.sm\\:rt-r-size-2'), { 'sm:rt-r-size-2': 'own' });
+    assert.deepEqual(roles('.hover\\:bg-blue-500\\/50:hover'), {
+      'hover:bg-blue-500/50': 'dependent',
+    });
+  });
+  test('a hex escape is decoded, and the white space after it is part of it', () => {
+    assert.deepEqual(roles('.\\32 xl\\:flex'), { '2xl:flex': 'own' });
+    assert.deepEqual(roles('.\\000032xl'), { '2xl': 'own' });
+    assert.deepEqual(roles('.\\31 0'), { '10': 'own' });
+    // Without the white space the next character is part of the number: `\3a` is `:`
+    assert.deepEqual(roles('.a\\3a b'), { 'a:b': 'own' });
+    assert.deepEqual(roles('.a\\3ab'), {});
+  });
+  test('an escape that decodes to something a name cannot hold is skipped and counted', () => {
+    for (const selector of [
+      '.a\\22 b', // a quote
+      '.a\\3c b', // <
+      '.a\\20 b', // a space
+      '.a\\ b', // a space
+      '.a\\0 b', // NUL
+      '.a\\d800 b', // a lone surrogate
+      '.a\\110000 b', // past the last code point
+      '.a\\e9', // a letter with an accent
+    ]) {
+      const result = classesInSelector(selector);
+      assert.deepEqual(result.found, [], selector);
+      assert.equal(result.skipped.length, 1, selector);
+    }
+    const mixed = classesInSelector('.md\\:flex, .a\\22 b, .ok');
+    assert.deepEqual(
+      mixed.found.map((f) => f.name),
+      ['md:flex', 'ok'],
+    );
+    assert.equal(mixed.skipped.length, 1);
+  });
+  test('a name that starts with an unescaped digit is not a class', () => {
+    assert.deepEqual(roles('.5'), {});
+    assert.deepEqual(roles('.-5x'), {});
+    assert.equal(classesInSelector('.5').skipped.length, 1);
+    assert.deepEqual(roles('.\\35 x'), { '5x': 'own' });
+  });
+  test('escapes inside :is() and :where() count for the compound that holds them', () => {
+    assert.deepEqual(roles(':where(.sm\\:a, .md\\:a)'), { 'sm:a': 'own', 'md:a': 'own' });
+    assert.deepEqual(roles('.a:is(.sm\\:b) .c'), {
+      a: 'container',
+      'sm:b': 'container',
+      c: 'dependent',
+    });
+  });
+  test('a backslash at the end or before a line break does not run away', () => {
+    assert.deepEqual(roles('.a\\'), {});
+    assert.equal(classesInSelector('.a\\').skipped.length, 1);
+    // The line break is white space, so `.a` and `.b` are two compounds
+    assert.deepEqual(roles('.a\\\n.b'), { a: 'container', b: 'dependent' });
+  });
+  test('a hex escape swallows one white space of any kind, a CRLF as one', () => {
+    for (const space of [' ', '\t', '\n', '\f', '\r\n']) {
+      assert.deepEqual(roles(`.\\32${space}xl`), { '2xl': 'own' }, JSON.stringify(space));
+    }
+    // A second white space is a combinator
+    assert.deepEqual(roles('.\\32  .b'), { '2': 'container', b: 'dependent' });
+  });
+  test('an escape where a compound starts is a type selector, not the start of a class', () => {
+    // `\.foo` is the element named ".foo", so `foo` is not a class
+    assert.deepEqual(roles('\\.foo'), {});
+    assert.deepEqual(roles('\\.foo.bar'), { bar: 'own' });
+    assert.deepEqual(roles('\\66 oo.bar'), { bar: 'own' });
+    assert.deepEqual(roles('.a \\.b'), { a: 'container' });
+    // At the very end, and before a line break, it must still move on
+    assert.deepEqual(roles('\\'), {});
+    assert.deepEqual(roles('\\\n.a'), { a: 'dependent' });
+  });
+  test('every name that is found can be used', () => {
+    const selectors = [
+      '.sm\\:flex',
+      '.w-1\\/2',
+      '.\\32 xl\\:p-4',
+      '.a\\22 b',
+      '.a\\.b',
+      '.\\31 23',
+      '.-x',
+      '.--x',
+      '.x\\\\y',
+      '.\\@sm\\:x',
+      '.a\\;b',
+      ':is(.m\\:a, .n\\:b) .c',
+    ];
+    for (const selector of selectors) {
+      for (const { name } of classesInSelector(selector).found) {
+        assert.ok(isClassName(name), `${selector} gave ${JSON.stringify(name)}`);
+      }
+    }
+  });
+  test('deeply nested :is() with many names does not blow up', () => {
+    // 2,000 characters of `:is(` around distinct names: every level used to copy all of them
+    let selector = '';
+    for (let i = 0; i < 120; i++) selector += `.n${i}:is(`;
+    selector += '.x';
+    const started = performance.now();
+    const found = classesInSelector(selector.slice(0, 2000)).found;
+    assert.ok(performance.now() - started < 500);
+    // A compound holds a bounded number of names
+    assert.ok(found.length <= 64 + 1, String(found.length));
   });
   test('non-ASCII names are skipped', () => {
     const result = classesInSelector('.ä, .ok');
@@ -270,6 +407,24 @@ describe('addClass and classGroup', () => {
     assert.equal(classGroup('u-flex'), 'u');
     assert.equal(classGroup('_x'), '_x');
   });
+  test('groups a name with variants by its variants and its first word', () => {
+    // Without this every `xs:rt-r-size-N` would be a group of its own
+    assert.equal(classGroup('xs:rt-r-size-1'), 'xs:rt');
+    assert.equal(classGroup('sm:rt-r-size-2'), 'sm:rt');
+    assert.equal(classGroup('hover:md:bg-red-500'), 'hover:md:bg');
+    assert.equal(classGroup('w-1/2'), 'w');
+    assert.equal(classGroup('2xl:flex'), '2xl:flex');
+  });
+  test('a name with a variant keeps one example, the others a few', () => {
+    const entries = new Map<string, ClassEntry>();
+    const example = (selector: string) => ({ selector, css: 'color: red', context: [] });
+    for (const selector of ['.a', '.b', '.c']) {
+      addClass(entries, { name: 'md:flex', role: 'own' }, example(selector));
+      addClass(entries, { name: 'flex', role: 'own' }, example(selector));
+    }
+    assert.equal(entries.get('md:flex')!.examples.length, 1);
+    assert.equal(entries.get('flex')!.examples.length, MAX_EXAMPLES);
+  });
 });
 
 describe('parseClassCatalog', () => {
@@ -300,6 +455,8 @@ describe('parseClassCatalog', () => {
         good,
         { ...good, name: 'a b' },
         { ...good, name: 'md:flex' },
+        { ...good, name: 'a"b' },
+        { ...good, name: 'a\\b' },
         null,
         'x',
         { name: 'ok', roles: 'x', examples: 'y' },
@@ -318,10 +475,10 @@ describe('parseClassCatalog', () => {
     });
     assert.deepEqual(
       catalog?.classes.map((c) => c.name),
-      ['btn', 'ok', 'long'],
+      ['btn', 'md:flex', 'ok', 'long'],
     );
-    assert.deepEqual(catalog?.classes[1], { name: 'ok', roles: [], examples: [] });
-    const long = catalog!.classes[2]!;
+    assert.deepEqual(catalog?.classes[2], { name: 'ok', roles: [], examples: [] });
+    const long = catalog!.classes[3]!;
     assert.deepEqual(long.roles, ['own']);
     assert.equal(long.examples.length, MAX_EXAMPLES);
     assert.ok(long.examples[0]!.selector.length <= 120 && long.examples[0]!.css.length <= 200);

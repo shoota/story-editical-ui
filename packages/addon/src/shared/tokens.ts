@@ -29,7 +29,10 @@ export interface TokenCatalog {
   unreadable: number;
 }
 
-export const MAX_TOKENS = 1000;
+// A design system's scales run long: Radix Themes declares 1,243 (twelve steps of every color, in
+// light, dark and alpha). The catalog is sorted by name, so a limit that is too low drops whole
+// families (everything after `--shadow-2` there) and not the least useful ones
+export const MAX_TOKENS = 3000;
 export const MAX_DECLARATIONS = 6;
 const MAX_TEXT = 120;
 

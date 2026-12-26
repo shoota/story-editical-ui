@@ -13,7 +13,8 @@ const MAX_SKIPPED_NAMES = 10_000;
 /**
  * Finds the classes the page's stylesheets name in their selectors, with how each is used (alone,
  * as a container for descendants, or only together with something else) and a few of the rules
- * that use it. Class names that need CSS escapes (`md:flex`) are counted, not listed.
+ * that use it. Escapes in a selector are decoded (`md\:flex` is the class `md:flex`); a name that
+ * cannot be used even then (a quote, a space, not ASCII) is counted, not listed.
  */
 export function collectClasses(): ClassCatalog {
   const entries = new Map<string, ClassEntry>();

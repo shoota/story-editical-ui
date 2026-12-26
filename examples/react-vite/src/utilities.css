@@ -28,6 +28,9 @@
 /* A container class: it changes how the descendants look */
 .theme-contrast .card-name { color: var(--color-primary); }
 
-/* Names the editor cannot use, to see that they are counted and not listed */
+/* Names that need CSS escapes: the editor lists them as the class names they stand for */
 .sm\:hidden { display: none; }
 .w-1\/2 { width: 50%; }
+
+/* A name the editor cannot use (it decodes to a quote): counted, never listed */
+.u-no\22 name { outline: none; }

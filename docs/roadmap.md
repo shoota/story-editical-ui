@@ -147,8 +147,8 @@ Implemented in M2; the details and the checks are in [design.md §3.11](design.m
 - **Discovery (preview).** Walk the same stylesheets as tokens; for every selector, collect the class names that appear in it (`.btn`, `.btn--primary`, `.u-flex`). Keep up to three example rules per class and group by prefix (`btn`, `u-`). A class has a role: `own` (it styles an element by itself), `container` (it only appears on an ancestor, like a theme class) or `dependent` (it needs another class or a state, like `.btn:hover`).
 - **Use on existing stories.** The selected element's classes are listed; adding or removing one is stored in the element's override (`classes: { add, remove }`) and applied to the live element through `classList`, re-applied when the framework re-renders it. Undo restores the exact original `class` attribute. A search box lists classes with the declarations they bring.
 - **Use on design pages.** A node has no `className`: classes on a design page are overrides anchored to the node, so this editor works on a page as it is (M3, §4.1).
-- **Safety.** A class name must match `^[A-Za-z_][A-Za-z0-9_-]{0,79}$`, checked in the manager, the preview and the server. Names are never put into a selector or a style sheet.
-- **Left for later.** Names that need CSS escapes (Tailwind's `md:flex`, `w-1/2`) are counted but not offered. This matters for M7 if the chosen design system uses them; the fix is to accept any name that `CSS.escape` can round-trip, and to keep the strict pattern only where a name is written to a file.
+- **Safety.** A class name must match `^[A-Za-z0-9_!#%*+,./:=@()[\]-]{1,80}$` and hold a letter, a digit or an underscore (widened in M7 from `^[A-Za-z_][A-Za-z0-9_-]{0,79}$`, so that `md:flex` and `w-1/2` are names), checked in the manager, the preview and the server. Names are never put into a selector or a style sheet.
+- **Escaped names (done in M7).** Radix Themes' responsive classes (`xs:rt-r-size-1`) are written with an escape in its stylesheet. The scanner decodes escapes and the name rule above admits them; the strict pattern was not kept for files, because a name is only ever written as a string literal: by Storybook's CSF writer into a story file, and as a JSON literal in the exported code (design.md §3.18).
 
 ## 7. Structure operations (design pages)
 
@@ -198,7 +198,7 @@ Milestones are ticked when they are merged. Each optional feature in §9 is one 
 | M5b props inspector | done: a field per prop from the story's `argTypes` (select, checkbox, number, text, JSON), props the story does not describe typed by their value, reset, props that follow an arg change the arg (design.md §3.15) |
 | M6a export | done: a design page as a TSX component with imports from the story files, edits as `style`, `className` and text, the rest in the notes; copy as HTML (§4.4c, design.md §3.16) |
 | M6b file undo | done: the server keeps what each write replaced and takes it back only while the file is as the write left it; a list of file changes in the panel; the draft comes back (§4.5b, design.md §3.17) |
-| M7 OSS design system example | not started |
+| M7 OSS design system example | done: `examples/radix-themes` (Radix Themes 3.3.0); tokens (3,000, read where the theme wrapper declares them), class names with escapes, props from the story's args, flow 19; portals, component nodes as drop targets and other design systems left (design.md §3.18) |
 | `pseudoStates` | not started |
 | `contrast` | not started |
 | `viewports` | not started |

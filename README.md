@@ -7,7 +7,8 @@ See [docs/design.md](docs/design.md) for the design and verification results, an
 
 ```sh
 npm install
-npm run storybook   # http://127.0.0.1:6006
+npm run storybook         # http://127.0.0.1:6006 (a small hand-written design system)
+npm run storybook:radix   # http://127.0.0.1:6007 (Radix Themes, a design system from npm)
 npm test
 npm run typecheck
 ```
@@ -29,13 +30,14 @@ Open the **Story Editor** panel (the example puts it on the right).
 | Undo / redo | The "Undo" / "Redo" buttons in the panel, or Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z |
 | Change layout, color, size, spacing | Enter values in "Properties" in the panel (a length given as just a number is px, colors can also be picked with the color button, ↑↓ keys increment). For properties not listed, use "Add CSS" |
 | Use a design token | Next to a color, spacing, radius, shadow or font field, click the ◆ button and pick a token. It saves `var(--name)`, so the value follows theme changes. Only tokens of the right type are listed (see [Tokens](docs/design.md#310-design-tokens)) |
-| Add or remove CSS classes | Select an element and use "Classes" in the panel: click × on a class to take it away (↺ restores it), or "+ Add class" to search the classes found in the page's stylesheets (or type a name). The canvas follows, undo restores the exact original `class` attribute, and saving writes `classes: { add, remove }` (see [Classes](docs/design.md#311-classes)) |
+| Add or remove CSS classes | Select an element and use "Classes" in the panel: click × on a class to take it away (↺ restores it), or "+ Add class" to search the classes found in the page's stylesheets (or type a name; names such as `md:flex`, `w-1/2` and `sm:rt-r-size-2` work, escapes in the stylesheet are read as the name in the `class` attribute). The canvas follows, undo restores the exact original `class` attribute, and saving writes `classes: { add, remove }` (see [Classes](docs/design.md#311-classes)) |
 | Build a screen from the design system | Use "New screen" in the panel to start a design page next to the open story, then add stories of your design system ("+ Primary") and elements into the page, select and delete them, and save. The page is a document in `parameters.storyEditor.design`; every component keeps its own markup (see [Design pages](docs/design.md#312-design-pages)) |
 | Arrange a page | On a design page, select a layer: Up and Down, Duplicate, Wrap in a container, Unwrap and a name are in the panel; "Row" and "Column" lay a container out (gaps and padding take tokens). Drag layers in the panel, or drag a node on the canvas in edit mode: a line shows where it lands (Escape cancels). Every step can be undone, and a node keeps its edits when it moves or is duplicated (see [Structure operations](docs/design.md#313-structure-operations)) |
 | Edit text through the story's args | In edit mode, double-click a text that is an arg's value (a button's `children`, a card's `name`): the edit goes to the arg, so the Controls panel shows it, and "Save to this story" writes it to the story's `args`. On a design page, select a layer and use "Controls links" to make its text or a string, number or boolean prop follow an arg (a field appears in Controls after a save, with a control written to `argTypes`). Turn off with `features: { args: false }` |
 | Take a file write back | The "File changes" section lists the files the addon wrote in this session (a save, a pasted component, a copy of a story, a new screen). "Take back" puts the file as it was, as long as it still holds what the write left; the edits of a saved story come back as its draft, and a copy or a new screen is deleted. The server forgets them when it restarts, and what the agent writes is not covered; after a copy that took edits along was taken back, a later paste in the same dev-server session was seen to reload the preview (restart the dev server to clear it) (see [Taking a write back](docs/design.md#317-taking-a-file-write-back)) |
 | Export | On a design page, "Copy as component (TSX)" gives a React component that renders what the page renders: elements, components (imported the way their story files import them) with the props the page shows, and the layout and class edits of its elements. Edits it cannot put in code are listed next to it. "Copy as HTML" gives the markup of any story's canvas without the editor's marks. Nothing is written to a file (see [Export](docs/design.md#316-export)) |
-| Edit a component's props | On a design page, select a component: the "Props" group has a field for each prop its story describes in `argTypes` (a select for a list of choices, a checkbox, a number, text, JSON for a list or an object), and for the props the node has that the story does not describe. "Reset" takes a prop off, so the component's own default applies. A prop that follows an arg changes the arg (see [Props inspector](docs/design.md#315-props-inspector)) |
+| Edit a component's props | On a design page, select a component: the "Props" group has a field for each prop its story describes in `argTypes` (a select for a list of choices, a checkbox, a number, text, JSON for a list or an object), and for the props the node has that the story does not describe, and for the args the story gives when it has no `argTypes` (a component from a package has none), typed by their value. "Reset" takes a prop off, so the component's own default applies. A prop that follows an arg changes the arg (see [Props inspector](docs/design.md#315-props-inspector)) |
+| Try it on a design system from npm | `npm run storybook:radix` starts a second example that uses [Radix Themes](https://www.radix-ui.com/themes) as it comes from the package: its 1,200 tokens, its classes (the breakpoint ones too), and its components on a design page, with `Callout.Root` and `Callout.Text` as parts of one component. What it showed and what it still cannot do: [docs/design.md §3.18](docs/design.md#318-a-second-example-on-a-design-system-from-npm-radix-themes) |
 | Copy a component to another story | In edit mode, select an element, click "Copy component" (or press Cmd/Ctrl+C), open another story, and click "Paste into this story" (or press Cmd/Ctrl+V). The component is added after what that story renders, and the story file is rewritten (dev server only) |
 | Save edits | "Save to this story" (writes to `parameters.storyEditor` in the story file) |
 | Ask the AI | Write an instruction and click "Run". If an element is selected, its location is passed too |
@@ -79,7 +81,8 @@ addons: [
 
 ```
 packages/addon/      The addon itself (manager / preview / preset) and tests
-examples/react-vite/ A Storybook for manual verification
+examples/react-vite/ A Storybook for manual verification (a small hand-written design system)
+examples/radix-themes/ A second Storybook on a real design system from npm (Radix Themes)
 docs/design.md       Investigation, design, and verification results
 docs/roadmap.md      Plan, specification of the next features, security rules
 e2e/flows/           Browser interaction scripts for verification (for Playwright MCP's `browser_run_code_unsafe`)
