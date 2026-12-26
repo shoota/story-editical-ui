@@ -530,6 +530,10 @@ async (page) => {
         'prototype-key',
         'same-id-twice',
         'not-a-document',
+        'arg-name-prototype',
+        'bind-handler',
+        'bind-html',
+        'bind-prototype',
       ]) {
         await page.goto(
           `http://127.0.0.1:6006/iframe.html?id=screens-hostiletemp--${name}&viewMode=story`,

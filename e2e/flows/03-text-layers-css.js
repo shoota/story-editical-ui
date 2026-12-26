@@ -50,8 +50,10 @@ async (page) => {
   await page.keyboard.press('Enter');
   await page.waitForTimeout(600);
   out.afterEnter = { text: await text(), color: await name.evaluate((e) => getComputedStyle(e).color), urlSame: page.url() === url0 };
-  const d1 = Object.values(await drafts())[0]?.overrides;
-  out.draftText = d1?.[0] && { text: d1[0].text, textFrom: d1[0].textFrom };
+  // A text that is an arg's value (here `name`) is edited through the arg (M5), not as an override
+  const d0 = Object.values(await drafts())[0];
+  const d1 = d0?.overrides;
+  out.draftText = d1?.[0] ? { text: d1[0].text, textFrom: d1[0].textFrom } : { args: d0?.args };
   out.inputsGone = await frame.getByRole('textbox', { name: 'Edit text in place' }).count();
 
   // (3) Esc cancels; nothing changes

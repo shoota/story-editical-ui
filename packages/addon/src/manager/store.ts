@@ -3,6 +3,7 @@ import type { Channel } from 'storybook/internal/channels';
 import {
   PREVIEW_INITIALIZED,
   RESET_STORY_ARGS,
+  STORY_ARGS_UPDATED,
   STORY_RENDERED,
   UPDATE_STORY_ARGS,
 } from 'storybook/internal/core-events';
@@ -900,6 +901,25 @@ export function connect(channel: Channel, storybookApi: StorybookApi) {
     if (!isDraftKey(storyId)) return;
     if (!routeTextEdit(storyId, target, patch, coalesce))
       editElement(storyId, target, patch, coalesce);
+  });
+  // The args the editor set follow an edit in the Controls panel, so a reload or a save does not
+  // bring back the value the editor had. Only names the draft already holds are followed, and
+  // only plain values: anything in the preview can send this event
+  channel.on(STORY_ARGS_UPDATED, (event: unknown) => {
+    const { storyId, args } = (event ?? {}) as { storyId?: unknown; args?: unknown };
+    if (typeof storyId !== 'string' || !isDraftKey(storyId) || !state.features.args) return;
+    const draft = state.drafts[storyId];
+    if (!draft?.args) return;
+    const shown = sanitizeArgs(args);
+    const next = { ...draft.args };
+    let changed = false;
+    for (const name of Object.keys(next)) {
+      if (Object.hasOwn(shown, name) && shown[name] !== next[name]) {
+        next[name] = shown[name]!;
+        changed = true;
+      }
+    }
+    if (changed) writeDraft(storyId, { ...draft, args: next });
   });
   // A story was drawn: the args of its draft are put back (after a reload, or a change of story)
   channel.on(STORY_RENDERED, (id: unknown) => {

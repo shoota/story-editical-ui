@@ -54,3 +54,27 @@ export const SameIdTwice = page(
   { id: 'n1', kind: 'text', text: 'b' },
 );
 export const NotADocument = { parameters: { storyEditor: { design: 'nodes' } } };
+export const ArgNamePrototype = page({
+  id: 'n1',
+  kind: 'text',
+  text: 'x',
+  arg: '__proto__',
+});
+export const BindHandler = page({
+  id: 'n1',
+  kind: 'component',
+  story: 'example-button--primary',
+  bind: { onClick: 'handler' },
+});
+export const BindHtml = page({
+  id: 'n1',
+  kind: 'component',
+  story: 'example-button--primary',
+  bind: { dangerouslySetInnerHTML: 'html' },
+});
+export const BindPrototype = page({
+  id: 'n1',
+  kind: 'component',
+  story: 'example-button--primary',
+  bind: JSON.parse('{"__proto__": "x"}'),
+});

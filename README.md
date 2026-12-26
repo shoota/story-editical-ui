@@ -32,6 +32,7 @@ Open the **Story Editor** panel (the example puts it on the right).
 | Add or remove CSS classes | Select an element and use "Classes" in the panel: click × on a class to take it away (↺ restores it), or "+ Add class" to search the classes found in the page's stylesheets (or type a name). The canvas follows, undo restores the exact original `class` attribute, and saving writes `classes: { add, remove }` (see [Classes](docs/design.md#311-classes)) |
 | Build a screen from the design system | Use "New screen" in the panel to start a design page next to the open story, then add stories of your design system ("+ Primary") and elements into the page, select and delete them, and save. The page is a document in `parameters.storyEditor.design`; every component keeps its own markup (see [Design pages](docs/design.md#312-design-pages)) |
 | Arrange a page | On a design page, select a layer: Up and Down, Duplicate, Wrap in a container, Unwrap and a name are in the panel; "Row" and "Column" lay a container out (gaps and padding take tokens). Drag layers in the panel, or drag a node on the canvas in edit mode: a line shows where it lands (Escape cancels). Every step can be undone, and a node keeps its edits when it moves or is duplicated (see [Structure operations](docs/design.md#313-structure-operations)) |
+| Edit text through the story's args | In edit mode, double-click a text that is an arg's value (a button's `children`, a card's `name`): the edit goes to the arg, so the Controls panel shows it, and "Save to this story" writes it to the story's `args`. On a design page, select a layer and use "Controls links" to make its text or a string, number or boolean prop follow an arg (a field appears in Controls after a save, with a control written to `argTypes`). Turn off with `features: { args: false }` |
 | Copy a component to another story | In edit mode, select an element, click "Copy component" (or press Cmd/Ctrl+C), open another story, and click "Paste into this story" (or press Cmd/Ctrl+V). The component is added after what that story renders, and the story file is rewritten (dev server only) |
 | Save edits | "Save to this story" (writes to `parameters.storyEditor` in the story file) |
 | Ask the AI | Write an instruction and click "Run". If an element is selected, its location is passed too |
@@ -55,9 +56,9 @@ addons: [
       // To use another CLI: { command: 'my-agent', args: [], timeoutMs: 600000 }
       // To stop embedding JSX locations
       // sourceStamp: false,
-      // Core features (tokens, classes, design) are on by default and can be switched off. Optional
+      // Core features (tokens, classes, design, args) are on by default and can be switched off. Optional
       // features (none yet) are off until listed here.
-      // features: { tokens: false, classes: false, design: false },
+      // features: { tokens: false, classes: false, design: false, args: false },
     },
   },
 ],

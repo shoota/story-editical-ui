@@ -1,4 +1,4 @@
-// Needs `features: { tokens: false, classes: false, design: false, bogus: true }` in the addon options of examples/react-vite/.storybook/main.ts
+// Needs `features: { tokens: false, classes: false, design: false, args: false, bogus: true }` in the addon options of examples/react-vite/.storybook/main.ts
 // (and a dev server restart). Checks that a feature that is switched off does no work: no picker,
 // and the preview never sends a catalog, even while another addon's tab is the one that is open.
 // Does not write story files.
@@ -149,6 +149,52 @@ async (page) => {
   });
   await page.waitForTimeout(800);
   out.forgedMoveWithDesignOff = (await drafts()) === beforeMoves;
+  await page.evaluate(() => sessionStorage.clear());
+
+  // (5) Args off: a text that is an arg's value stays an override of the element, no arg is set,
+  // and the server refuses to write args whoever asks
+  await page.goto('http://127.0.0.1:6006/?path=/story/example-button--primary', { timeout: 60000 });
+  await frame.locator('#storybook-root button').waitFor({ timeout: 60000 });
+  await page.waitForTimeout(3000);
+  await page.getByRole('tab', { name: 'Story Editor' }).click();
+  await page.waitForTimeout(400);
+  await tool.click();
+  await page.waitForTimeout(500);
+  await frame.locator('#storybook-root button').dblclick();
+  await page.waitForTimeout(500);
+  await page.keyboard.press('Meta+a');
+  await page.keyboard.type('Buy now');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(1500);
+  out.argsOff = await page.evaluate(() => {
+    const draft = JSON.parse(sessionStorage.getItem('story-editor:drafts') ?? '{}')[
+      'example-button--primary'
+    ];
+    return { overrides: draft?.overrides?.length, args: draft?.args ?? null, url: location.search };
+  });
+  out.argsOff.canvas = await frame.locator('#storybook-root button').innerText();
+  out.argsOff.answers = await frame.locator('body').evaluate(async () => {
+    const channel = window.__STORYBOOK_ADDONS_CHANNEL__;
+    const answers = [];
+    channel.on('story-editor/response', (r) => answers.push(r));
+    const importPath = './src/components/Button.stories.tsx';
+    channel.emit('story-editor/save-request', {
+      requestId: 'c',
+      storyId: 'example-button--primary',
+      importPath,
+      overrides: [],
+      args: { children: 'Forged' },
+    });
+    channel.emit('story-editor/duplicate-request', {
+      requestId: 'd',
+      storyId: 'example-button--primary',
+      importPath,
+      newName: 'ShouldNotExist',
+      args: { children: 'Forged' },
+    });
+    await new Promise((r) => setTimeout(r, 2000));
+    return answers.map((a) => ({ id: a.requestId, ok: a.ok, error: a.error }));
+  });
   await page.evaluate(() => sessionStorage.clear());
   out.consoleErrors = errors;
   return out;

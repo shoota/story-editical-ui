@@ -61,7 +61,7 @@ type Props = Record<string, Json>; // plain data only
 - **Structure only.** A node has no `style` or `className`. Visual edits (style, classes, text, hidden) are overrides, exactly as on any story, and they are anchored to the node (§4.2). One mechanism, one validation path, and the M1 and M2 editors work unchanged.
 - **`story`, not a component id.** A component node names a story of the design system (for example `example-button--primary`). The index holds only story entries, so a component id would be a derived prefix, and a meta without `component` could not be resolved. The renderer loads that story, takes its `component` and `initialArgs`, and merges the node's `props` over them. Palette entries are stories, so a story is also a preset.
 - `element` covers layout wrappers and plain HTML (the allowlist is in §10). Text is a node of its own, so a container can hold text and components in any order.
-- A prop bound to a story arg (`{ arg }`) is M5, not M3.
+- A text or a prop that follows a story arg is recorded on the node (`arg` on a text, `bind` on a component), not as a value that looks like data: see §4.4.
 
 ### 4.2 Rendering
 
@@ -79,7 +79,17 @@ The palette lists every story in the Storybook index, grouped by title. Insertin
 
 ### 4.4 Text, props and Controls
 
-In M3, text is edited with the text override on the node's element, as on any story. Writing text into the document, binding a prop or text to a story arg, and the Controls link are M5.
+Roadmap M5a. A text edit on the canvas (the inline editor, `patch.text`) has a home that is better than an override of the element, when the home is clear. The manager decides where it goes (`routeText` and `routeArg` in `shared/design-args.ts`, run from the `COMMIT_EDIT` receiver); anything else stays an override, as before:
+
+1. **A design page, the element of a node that is made of one text**: the text node's `text` (a text that follows an arg: the arg, and the text keeps the new value as its fallback).
+2. **A design page, text that is a string prop of the component that draws it**, when exactly one prop has that value: the prop in the document (a prop that follows an arg: the arg, and the prop keeps the value). Two props with the same value are not told apart, so it stays an override.
+3. **A story that is not a design page**: the one string arg whose value is the text and that takes free text (not `options`, `mapping` or a control other than `text`). Two args with the text, or none, stay an override.
+
+**Following an arg.** `TextNode.arg` and `ComponentNode.bind` (prop name → arg name) are fields of their own, so no value in `props` can imitate a link. The node keeps its own `text` or prop value as a fallback; `textOf` and `propsOf` (`shared/design.ts`) give what is rendered. The renderer gets the story's args from the decorator (`values`), reduces them to plain values (`sanitizeArgs`: names that are identifiers and not prototype names, text up to 2000 characters, finite numbers, booleans, at most 50), and for a prop checks the value again as a document's own prop value is checked (a string a browser would take for a script URL or a document is not used; so is a prop named like an event handler or `dangerouslySetInnerHTML`). An arg that fails the check shows the fallback. Anything in the preview can set args, which is why the check is at the place the value is used.
+
+**Where the args live.** The args the editor sets are `Draft.args`, part of the draft and the undo history. The manager pushes them to Storybook (`UPDATE_STORY_ARGS`, and `RESET_STORY_ARGS` when an undo takes one away) and puts them back when the story is drawn again (a reload); it follows an edit made in the Controls panel for the names the draft holds (`STORY_ARGS_UPDATED`), so a save or a reload does not bring back an older value. Saving writes `args` with the values the story shows, one name at a time (the args the file has stay), and, for an arg that a page follows and the story has no `argTypes` entry for, `argTypes[name] = { control: 'text' | 'number' | 'boolean' }`: a shape of its own, never text from a request. A draft whose args the story file now holds is dropped, as one whose overrides are saved is. Controls shows no field for an arg that is in neither `args` nor `argTypes`, so a link made on a page gets its field with the first save.
+
+Not done: editing a component's props from its `argTypes` (a props inspector, M5b), removing an arg from the story file when a link is removed (it stays in `args`), linking an object or array prop, a link to an arg that a story shares through a variable (the write is refused with a message).
 
 ### 4.5 History and saving
 
@@ -139,7 +149,8 @@ Each milestone is one pull request, written, accepted and merged before the next
 | M2 (done) | **Classes.** Discovery, add/remove on existing stories, search, preview of declarations | Add and remove survive re-render and reload after saving; invalid names are rejected; undo restores |
 | M3 (done) | **Design pages core.** Document, renderer (no wrapper elements, node-anchored overrides), palette from the index, New screen, append-insert, delete, select, save; one history with overrides | A screen is built from three components, saved, reloaded and identical; the document file passes the schema check; hostile documents are rejected |
 | M4 (done) | **Structure and layout.** Move, reorder, duplicate, wrap, unwrap, canvas drag and drop, auto-layout controls | Wrap and unwrap are inverse; dragging into a different parent works; undo and redo over every operation |
-| M5 | **Text, props and Controls.** Props editing from `argTypes`, bind to control, text linking | A bound text edited on the canvas changes the Controls panel and the reverse; the saved story file has `args` and `argTypes` |
+| M5a (done) | **Text and Controls.** Text routing (document, prop, arg), text and props that follow an arg, `args` and `argTypes` in the saved story | A bound text edited on the canvas changes the Controls panel and the reverse; the saved story file has `args` and `argTypes` |
+| M5b | **Props inspector.** Props of a component node edited from its story's `argTypes` | A prop edited in the panel changes the page; undo restores; the value is checked like any document value |
 | M6 | **Export and file undo.** Export as JSX/TSX component, copy as HTML, server-side snapshot undo for file writes | Exported code compiles (`tsc`) and renders the same DOM as the design page; undo of a file write is refused when the file changed |
 | M7 | **OSS design system example.** A second example on a real design system with React components, CSS variables and classes | The whole flow (tokens, classes, compose, export) runs on it; gaps found are fixed or documented |
 | M8+ | Optional features (§9), one pull request each | Off by default, on through config, documented |
@@ -155,7 +166,8 @@ Milestones are ticked when they are merged. Each optional feature in §9 is one 
 | M2 classes | done |
 | M3 design pages core | done: document and renderer without wrapper elements, node-anchored overrides, palette from the index, New screen, insert and delete with one history, save; React only (design.md §3.12) |
 | M4 structure and layout | done: move, reorder, duplicate, wrap, unwrap, rename, drag in the layers and on the canvas, Row and Column presets, auto-layout buttons; undo over every operation (design.md §3.13) |
-| M5 text, props and Controls | not started |
+| M5a text and Controls | done: text routing, text and props that follow an arg, args and argTypes in the saved story, `args` feature flag (design.md §3.14) |
+| M5b props inspector | not started |
 | M6 export and file undo | not started |
 | M7 OSS design system example | not started |
 | `pseudoStates` | not started |
