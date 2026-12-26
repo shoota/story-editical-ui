@@ -111,7 +111,7 @@ async (page) => {
       await page.waitForTimeout(8000);
       const churn = await labelsOf();
       out.data.churn = churn;
-      expect('every frame says that it stopped following the page', churn.slice(1).every((t) => t.endsWith(': Stopped: the page rewrites its text too fast')) && churn.length === 6, churn);
+      expect('every frame says that it stopped following the page', churn.slice(1).every((t) => t.endsWith(': Stopped: the page changes its text too fast')) && churn.length === 6, churn);
       expect('the default frame is not stopped', churn[0] === 'Default: The page as it loads', churn[0]);
       const busy = await responsive();
       expect('the page is responsive', busy < 1500, busy);

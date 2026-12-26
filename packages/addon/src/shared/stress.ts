@@ -7,10 +7,10 @@
 export type StressMode = 'long' | 'empty' | 'pseudo' | 'cjk' | 'rtl';
 
 export const STRESS_MODES: readonly { id: StressMode; label: string; note: string }[] = [
-  { id: 'long', label: 'Long', note: 'Three times as long, at least 60 characters' },
-  { id: 'empty', label: 'Empty', note: 'No text at all' },
-  { id: 'pseudo', label: 'Pseudo-localized', note: 'Accented letters, 40% longer, in brackets' },
-  { id: 'cjk', label: 'CJK', note: 'Kana and Chinese characters, one for each letter' },
+  { id: 'long', label: 'Long', note: 'three times as long, at least 60 characters' },
+  { id: 'empty', label: 'Empty', note: 'no text at all' },
+  { id: 'pseudo', label: 'Pseudo-localized', note: 'accented letters, 40% longer, in brackets' },
+  { id: 'cjk', label: 'CJK', note: 'kana and Chinese characters, one for each letter' },
   { id: 'rtl', label: 'Right-to-left', note: 'Arabic letters, one for each letter' },
 ];
 

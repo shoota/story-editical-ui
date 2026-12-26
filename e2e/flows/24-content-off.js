@@ -1,7 +1,8 @@
 // Content stress (M8, `contentStress`), part 5: switched off, as it is unless the config says so
 // (the first example does not list it). The toolbar has no Content button, however the page is
-// used (edit mode, a story switch); no extra frame is ever made; nothing is asked of the preview;
-// no console error. Port 6006.
+// used (edit mode, a story switch); no extra frame and no dialog is ever made; no console error.
+// The view sends nothing over the channel in any case (it works in its frames only), so there is
+// no traffic to count: what is checked is what can be seen. Port 6006.
 async (page) => {
   const out = { failed: [] };
   try {
@@ -23,13 +24,6 @@ async (page) => {
       await frame.locator('#storybook-root button').first().waitFor({ timeout: 60000 });
       await page.waitForTimeout(2500);
 
-      // Anything this addon says about content is counted in the preview
-      await frame.locator('body').evaluate(() => {
-        window.__addonEvents = 0;
-        for (const name of ['story-editor/content', 'story-editor/content-done', 'story-editor/stress']) {
-          window.__STORYBOOK_ADDONS_CHANNEL__.on(name, () => window.__addonEvents++);
-        }
-      });
       expect('the edit tool is there, so the addon is', (await tool.count()) === 1);
       expect('there is no Content button', (await contentButton().count()) === 0);
       expect('and no Content text in the toolbar', (await page.getByText('Content', { exact: true }).count()) === 0);
@@ -46,7 +40,6 @@ async (page) => {
       await secondary.first().click();
       await page.waitForTimeout(2500);
       expect('nor does a story switch', (await contentButton().count()) === 0);
-      expect('the manager sent nothing about it to the preview', (await frame.locator('body').evaluate(() => window.__addonEvents)) === 0);
       expect('no dialog and no extra frame', (await page.getByRole('dialog').count()) === 0 && (await page.locator('iframe').count()) === 1, await page.locator('iframe').count());
       expect('no console errors', errors.length === 0, errors.slice(0, 3));
     })();

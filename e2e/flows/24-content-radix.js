@@ -8,7 +8,10 @@
 // here; the text of each mode; what is left alone (spaces between elements, texts with no letter,
 // a textarea, a style, a placeholder, Storybook's own hidden pages); a portal, a text that comes in
 // late and one the story rewrites with letters; the story rendering again; no direction change;
-// and that the main preview, its markup and its drafts are the same before, during and after.
+// and that the main preview, its markup and its drafts are the same before, during and after. The
+// count made here copies the skip list of the view (script, style, noscript, template, textarea,
+// title and Storybook's hidden pages), so that it shows the two agree, not that the list is right:
+// the fixture checks that each of those is left alone are explicit, further down.
 // Writes no file.
 async (page) => {
   const out = { failed: [], data: {} };
@@ -86,7 +89,26 @@ async (page) => {
       expect('Empty: every text that is not blank is counted', labels[2] === `Empty: ${sourceNodes.length} texts replaced`, [labels[2], sourceNodes.length]);
 
       // ---- What each frame holds ----------------------------------------------------------------------------------------
+      // Storybook's own pages are blank in this story, so a text is put into each of them, after
+      // the first pass: it comes in as a change, and has to be left alone as the rest of the page is not
+      for (let i = 0; i < 6; i++) {
+        await inFrame(i, () => {
+          const add = (tag, attrs, text) => {
+            const el = document.createElement(tag);
+            for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+            el.setAttribute('data-injected', '');
+            el.textContent = text;
+            document.body.append(el);
+          };
+          add('div', { class: 'sb-wrapper' }, 'Wrapper text');
+          add('div', { id: 'storybook-docs' }, 'Docs text');
+          add('div', { id: 'storybook-highlights-root' }, 'Highlights text');
+          add('div', { id: 'ct-injected-control' }, 'Control text');
+        });
+      }
+      await page.waitForTimeout(1200);
       const read = () => ({
+        injected: [...document.querySelectorAll('[data-injected]')].map((el) => el.textContent).join('|'),
         title: document.getElementById('ct-title').textContent,
         lead: document.getElementById('ct-lead').textContent,
         hello: document.getElementById('ct-a').textContent,
@@ -113,7 +135,7 @@ async (page) => {
       for (let i = 1; i < 6; i++) {
         const f = frames[i];
         expect(`frame ${i}: spaces between elements stay`, JSON.stringify(f.pairShape) === JSON.stringify(d.pairShape), f.pairShape);
-        expect(`frame ${i}: a textarea, a style, a placeholder and Storybook's hidden pages are not text to replace`, f.area === d.area && f.plain === d.plain && d.plain === 'Child text that stays|Child text that stays' && f.style === d.style && f.placeholder === d.placeholder && f.chrome === d.chrome && d.chrome.length > 0, [f.area, f.plain, f.style, f.placeholder, f.chrome.slice(0, 40)]);
+        expect(`frame ${i}: a textarea, a style, a placeholder and Storybook's hidden pages are not text to replace`, f.area === d.area && f.plain === d.plain && d.plain === 'Child text that stays|Child text that stays' && f.style === d.style && f.placeholder === d.placeholder && f.chrome === d.chrome && d.chrome.length > 0 && f.injected.startsWith('Wrapper text|Docs text|Highlights text|') && d.injected === 'Wrapper text|Docs text|Highlights text|Control text' && f.injected.split('|')[3] !== 'Control text', [f.injected, f.area, f.plain, f.style, f.placeholder, f.chrome.slice(0, 40)]);
         expect(`frame ${i}: the direction of the page is not changed`, f.dir === d.dir, f.dir);
         expect(`frame ${i}: a portal, a late text and a text the story rewrites are all replaced`, f.portal !== d.portal && f.late !== d.late && f.word !== d.word, [f.portal, f.late, f.word]);
         if (i !== 2) expect(`frame ${i}: a count and a price have no letter, and stay`, f.count === '42' && f.price === '$9.99', [f.count, f.price]);

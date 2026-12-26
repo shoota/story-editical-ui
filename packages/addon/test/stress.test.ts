@@ -71,8 +71,18 @@ describe('what every mode leaves alone', () => {
     const at = 'a'.repeat(MAX_SOURCE);
     for (const mode of MODES) {
       const started = performance.now();
-      stressText(mode, at);
+      const out = stressText(mode, at);
       assert.ok(performance.now() - started < 500, mode);
+      if (mode === 'long') assert.equal(out, at, 'it is long already');
+      if (mode === 'empty') assert.equal(out, '');
+      if (mode === 'pseudo') {
+        assert.equal(out.length, 1 + MAX_SOURCE + 1 + MAX_SOURCE * 0.4 + 1, 'the room is 40%');
+        assert.ok(out.startsWith('[\u00e5\u00e5') && out.endsWith('~]'));
+      }
+      if (mode === 'cjk' || mode === 'rtl') {
+        assert.equal([...out].length, MAX_SOURCE, mode);
+        assert.ok(out !== at && ![...out].some((char) => char === 'a'), mode);
+      }
     }
   });
 
@@ -194,10 +204,93 @@ describe('cjk and rtl', () => {
     assert.ok(stressText('cjk', 'Hi \u{1f600}').endsWith('\u{1f600}'));
   });
 
-  test('every mode answers with a string, for any text up to the limit', () => {
-    const samples = ['a', 'Z', '\u00e9', 'A1', 'x y z', '\u{1f600}x', 'caf\u0065\u0301'];
-    for (const mode of MODES as StressMode[]) {
-      for (const sample of samples) assert.equal(typeof stressText(mode, sample), 'string');
+  test('every mode keeps what it promises, for a thousand texts of every shape', () => {
+    // A small generator of its own, so that the same texts come every time. The alphabet has
+    // letters of four scripts, digits, every kind of space, marks, an emoji and lone surrogates
+    let seed = 20261226;
+    const random = () => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const alphabet = [
+      'a',
+      'b',
+      'Z',
+      'x',
+      '\u00e9',
+      '\u3042',
+      '\u4e2d',
+      '\u0627',
+      '\u05d0',
+      '1',
+      '9',
+      ' ',
+      ' ',
+      '\t',
+      '\n',
+      '\u00a0',
+      '\u3000',
+      ',',
+      '.',
+      '$',
+      '%',
+      '\u0301',
+      '\u200f',
+      '\u{1f600}',
+      '\ud800',
+      '\udc00',
+    ];
+    const isLetter = (char: string) => /\p{L}/u.test(char);
+    for (let n = 0; n < 1000; n++) {
+      let text = '';
+      const length = Math.floor(random() * 40);
+      for (let i = 0; i < length; i++) text += alphabet[Math.floor(random() * alphabet.length)];
+      const lead = /^\s*/.exec(text)?.[0] ?? '';
+      const trail = text.trim() === '' ? '' : (/\s*$/.exec(text)?.[0] ?? '');
+      const core = text.trim();
+      for (const mode of MODES as StressMode[]) {
+        const out = stressText(mode, text);
+        const label = `${mode} ${JSON.stringify(text)}`;
+        assert.equal(typeof out, 'string', label);
+        assert.equal(out, stressText(mode, text), `${label}: the same answer`);
+        if (core === '') {
+          assert.equal(out, text, `${label}: blank stays`);
+          continue;
+        }
+        assert.ok(out.startsWith(lead) && out.endsWith(trail), `${label}: the spaces around stay`);
+        if (mode === 'empty') {
+          assert.equal(out, lead + trail, label);
+          continue;
+        }
+        if (![...core].some(isLetter)) {
+          assert.equal(out, text, `${label}: no letter, no change`);
+          continue;
+        }
+        if (mode === 'long') {
+          assert.ok(out.startsWith(lead + core) || out === text, `${label}: it begins as it was`);
+          assert.ok(out.length >= text.length, label);
+        }
+        if (mode === 'pseudo') {
+          assert.ok(out.startsWith(`${lead}[`) && out.endsWith(`]${trail}`), label);
+        }
+        if (mode === 'cjk' || mode === 'rtl') {
+          const before = [...core];
+          const after = [...out.slice(lead.length, out.length - trail.length)];
+          assert.equal(after.length, before.length, `${label}: one for each`);
+          before.forEach((char, i) => {
+            if (!isLetter(char)) assert.equal(after[i], char, `${label}: ${i} is not a letter`);
+            else
+              assert.ok(
+                (mode === 'cjk' ? /^[\u3041-\u3093\u4e00-\u56cf]$/u : /^[\u0627-\u0648]$/u).test(
+                  after[i] ?? '',
+                ),
+                `${label}: ${i}`,
+              );
+          });
+        }
+      }
     }
   });
 });

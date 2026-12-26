@@ -82,7 +82,7 @@ const CELLS: Cell[] = [
 
 type Reads = Record<
   string,
-  { ready: boolean; replaced: number; stopped: boolean; limited: boolean }
+  { ready: boolean; replaced: number; stopped: boolean; limited: boolean; held: number }
 >;
 
 const sameReads = (a: Reads, b: Reads) => {
@@ -94,7 +94,8 @@ const sameReads = (a: Reads, b: Reads) => {
         b[key]?.ready === a[key]?.ready &&
         b[key]?.replaced === a[key]?.replaced &&
         b[key]?.stopped === a[key]?.stopped &&
-        b[key]?.limited === a[key]?.limited,
+        b[key]?.limited === a[key]?.limited &&
+        b[key]?.held === a[key]?.held,
     )
   );
 };
@@ -187,6 +188,7 @@ function StressView({ storyId, onClose }: { storyId: string; onClose: () => void
             replaced: stress.replaced(),
             stopped: stress.stopped(),
             limited: stress.limited(),
+            held: stress.held(),
           };
         } catch {
           // A frame that is not ours to read has nothing to say
@@ -245,9 +247,9 @@ function StressView({ storyId, onClose }: { storyId: string; onClose: () => void
       <Header aria-label="About the stress">
         <Note>
           The text of the story is replaced in each frame:{' '}
-          {STRESS_MODES.map((mode) => `${mode.label} (${mode.note.toLowerCase()})`).join('; ')}.
-          Only the text on the page changes, not its markup or styles, and nothing is saved.
-          Placeholders, alt text, text in a shadow root and text drawn by CSS are not replaced.
+          {STRESS_MODES.map((mode) => `${mode.label} (${mode.note})`).join('; ')}. Only the text on
+          the page changes, not its markup or styles, and nothing is saved. Placeholders, alt text,
+          text in a shadow root and text drawn by CSS are not replaced.
         </Note>
       </Header>
       <Area ref={area} style={{ flexWrap: 'wrap', alignContent: 'flex-start' }}>
@@ -258,14 +260,20 @@ function StressView({ storyId, onClose }: { storyId: string; onClose: () => void
             : !mine?.ready
               ? 'Loading…'
               : mine.stopped
-                ? 'Stopped: the page rewrites its text too fast'
-                : mine.replaced === 0
-                  ? 'No text to replace'
-                  : `${mine.replaced} ${mine.replaced === 1 ? 'text' : 'texts'} replaced${
-                      mine.limited
-                        ? ` (the first ${MAX_NODES.toLocaleString('en-US')} text nodes only)`
-                        : ''
-                    }`;
+                ? 'Stopped: the page changes its text too fast'
+                : `${
+                    mine.replaced === 0
+                      ? 'No text to replace'
+                      : `${mine.replaced} ${mine.replaced === 1 ? 'text' : 'texts'} replaced`
+                  }${
+                    mine.limited
+                      ? ` (the first ${MAX_NODES.toLocaleString('en-US')} text nodes only)`
+                      : ''
+                  }${
+                    mine.held > 0
+                      ? ` (${mine.held} left alone: the page rewrites ${mine.held === 1 ? 'it' : 'them'} too often)`
+                      : ''
+                  }`;
           return (
             <Column key={cell.id} style={{ width: width * scale }}>
               <Label title={`${cell.label}: ${status}`}>

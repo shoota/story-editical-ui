@@ -49,7 +49,7 @@ async (page) => {
       await page.waitForTimeout(7500);
       const labels = await labelsOf();
       out.data.labels = labels;
-      expect('then each frame has replaced the one text with letters', labels.slice(1, 6).every((t, i) => t === `${['Long', 'Empty', 'Pseudo-localized', 'CJK', 'Right-to-left'][i]}: 1 text replaced` || (i === 1 && t === 'Empty: 2 texts replaced')), labels);
+      expect('then each frame has replaced the one text with letters', labels.slice(1, 6).every((t, i) => t === (i === 1 ? 'Empty: 2 texts replaced' : `${['Long', 'Empty', 'Pseudo-localized', 'CJK', 'Right-to-left'][i]}: 1 text replaced`)), labels);
       const read = [];
       for (let i = 0; i < 6; i++) {
         read.push(await (await (await dialog.locator('iframe').nth(i).elementHandle()).contentFrame()).evaluate(() => ({
