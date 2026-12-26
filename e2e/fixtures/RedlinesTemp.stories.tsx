@@ -13,6 +13,9 @@
 //   s   a scroller, x 420..620  y 20..140, with j (x 10..70 of its content, y 10..40) and
 //       k (x 110..160, y 20..50): j to k is 40 apart; scrolling moves both
 //   h   x  20..60   y 600..641         i   x 100..140  y 600..641    h to i: 40 apart, on rows 600..641 (the middle is at 620.5, half a pixel)
+//   tz1 x 20..70 y 700..740, tz2 x 70..120 y 700..740   tz1 to tz2: touching, 0 apart
+//   fp  x 200..300 y 700..760 with fc inside (x 0..40, y 10..40 of it): insets 0, 60, 10 and 20
+//   sp  x 350..450 y 700..760 with sc inside that sticks out below (x 20..60, y 20..100 of it): nothing to measure
 //   txt x 560..650  y 160..190, a box with text only (double-click edits the text in place)
 //   portal: a fixed box in <body>, outside the story's root
 //
@@ -54,6 +57,14 @@ function Screen() {
         id="rl-t"
         style={{ ...box(460, 210, 30, 30, '#e5dbff'), transform: 'translateX(30px)' }}
       />
+      <div id="rl-tz1" style={box(20, 700, 50, 40, '#e8f5e9')} />
+      <div id="rl-tz2" style={box(70, 700, 50, 40, '#fce4ec')} />
+      <div id="rl-fp" style={box(200, 700, 100, 60, '#eceff1')}>
+        <div id="rl-fc" style={box(0, 10, 40, 30, '#ffcdd2')} />
+      </div>
+      <div id="rl-sp" style={box(350, 700, 100, 60, '#eceff1')}>
+        <div id="rl-sc" style={box(20, 20, 40, 80, '#c8e6c9')} />
+      </div>
       <div id="rl-h" style={box(20, 600, 40, 41, '#e7f5ff')} />
       <div id="rl-i" style={box(100, 600, 40, 41, '#fff0f6')} />
       <div id="rl-txt" style={{ ...box(560, 160, 90, 30, '#fff'), border: '1px solid #868e96' }}>

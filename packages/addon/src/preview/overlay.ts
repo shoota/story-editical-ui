@@ -276,11 +276,13 @@ export function createOverlay() {
         handle.style.display = resizable ? 'block' : 'none';
       }
       sizeLabel.textContent = size(rect);
-      sizeLabel.style.display = quiet ? 'none' : 'block';
+      // Shown while it is measured: a label that is not displayed has no width, and would be put off centre
+      sizeLabel.style.display = 'block';
       Object.assign(sizeLabel.style, {
         left: `${rect.left + rect.width / 2 - sizeLabel.offsetWidth / 2}px`,
         top: `${rect.bottom + 8}px`,
       });
+      if (quiet) sizeLabel.style.display = 'none';
     },
   };
 }

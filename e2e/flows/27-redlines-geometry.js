@@ -48,7 +48,11 @@ async (page) => {
           const pills = [...document.querySelectorAll('[data-se-ui] > div')]
             .filter((e) => !e.hasAttribute('data-se-redline') && e.style.display === 'block' && e.textContent)
             .map((e) => e.textContent);
+          const sizePill = [...document.querySelectorAll('[data-se-ui] > div')].find(
+            (e) => !e.hasAttribute('data-se-redline') && e.style.display === 'block' && /^\d+ × \d+$/.test(e.textContent || ''),
+          );
           return {
+            size: sizePill ? rect(sizePill) : null,
             lines: kind('line').map(rect),
             caps: kind('cap').map(rect),
             guides: kind('guide').map(rect),
@@ -164,8 +168,44 @@ async (page) => {
         const flat = d.guides.find((g) => g.height <= 1.5);
         expect('one guide runs up the left edge of d to the horizontal segment', upright && near(upright.left, D.left, 1) && near(upright.top, ac.y, 1) && near(upright.bottom, D.top, 1), { upright, D });
         expect('the other runs along the top edge of d to the vertical segment', flat && near(flat.top, D.top, 1) && near(flat.left, ac.x, 1) && near(flat.right, D.left, 1), { flat, D });
+        const label180 = d.labels.find((l) => l.text === '180');
+        const label120 = d.labels.find((l) => l.text === '120');
+        expect('the 180 label is by the horizontal segment, and 120 by the vertical one', label180 && label120 && centre(label180).x >= across.left && centre(label180).x <= across.right && centre(label120).y >= down.top && centre(label120).y <= down.bottom, { label180, label120, across, down });
       } else expect('both segments are there', false, d.lines);
       expect('the labels do not cover each other', disjoint(d.labels), d.labels);
+
+      // The same pair from the other side: d selected, a hovered (a is up and to the left of d)
+      await pick('d');
+      d = await at('a');
+      out.data.diagonalBack = d;
+      expect('d to a is 180 across and 120 down as well', JSON.stringify(texts(d)) === '["120","180"]', texts(d));
+      const across2 = d.lines.find((line) => line.height === 1);
+      const down2 = d.lines.find((line) => line.width === 1);
+      const dc = centre(D);
+      if (across2 && down2) {
+        expect('the horizontal one leaves d at the middle of its left side and ends at the right of a', near(across2.left, A.right) && near(across2.right, D.left) && near(across2.top, dc.y, 1), { across2, A, D });
+        expect('the vertical one leaves d at the middle of its top and ends at the bottom of a', near(down2.top, A.bottom) && near(down2.bottom, D.top) && near(down2.left, dc.x, 1), { down2, A, D });
+        const upright2 = d.guides.find((g) => g.width <= 1.5);
+        const flat2 = d.guides.find((g) => g.height <= 1.5);
+        expect('one guide runs down the right edge of a to the horizontal segment', upright2 && near(upright2.left, A.right, 1) && near(upright2.top, A.bottom, 1) && near(upright2.bottom, dc.y, 1), { upright2, A });
+        expect('the other runs along the bottom edge of a to the vertical segment', flat2 && near(flat2.top, A.bottom, 1) && near(flat2.left, A.right, 1) && near(flat2.right, dc.x, 1), { flat2, A });
+      } else expect('both segments are there (the other way)', false, d.lines);
+
+      // ---- a resize that starts takes them off, and the end of it does not bring them back ------------------------
+      // (d is selected and a is hovered, with the distances drawn; a press with no move changes nothing in the story)
+      const handleBox = await frame.locator('[data-se-handle="se"]').boundingBox();
+      await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2);
+      await page.waitForTimeout(200);
+      d = await drawn();
+      expect('(the pointer is on a handle of d, and the distances to a are still there)', d.labels.length === 2, d.labels);
+      await page.mouse.down();
+      await page.waitForTimeout(250);
+      d = await drawn();
+      expect('pressing a resize handle takes the distances off', d.labels.length === 0 && d.lines.length === 0, d);
+      await page.mouse.up();
+      await page.waitForTimeout(400);
+      d = await drawn();
+      expect('and when it ends they are not drawn again to the element that was pointed at before', d.labels.length === 0 && d.lines.length === 0, d);
 
       // ---- one inside the other: e in p -------------------------------------------------------------
       await pick('e');
@@ -177,6 +217,20 @@ async (page) => {
       expect('as the browser\'s own boxes say', E.left - P.left === 25 && P.right - E.right === 155 && E.top - P.top === 30 && P.bottom - E.bottom === 80, { E, P });
       expect('four segments', d.lines.length === 4 && d.caps.length === 8, d);
       expect('the labels do not cover each other', disjoint(d.labels), d.labels);
+      const ec = centre(E);
+      const insetSegments = {
+        25: { axis: 'x', from: P.left, to: E.left, at: ec.y },
+        155: { axis: 'x', from: E.right, to: P.right, at: ec.y },
+        30: { axis: 'y', from: P.top, to: E.top, at: ec.x },
+        80: { axis: 'y', from: E.bottom, to: P.bottom, at: ec.x },
+      };
+      for (const [text, want] of Object.entries(insetSegments)) {
+        const line = d.lines.find((l) => (want.axis === 'x' ? l.height === 1 && Math.round(l.width) === Number(text) : l.width === 1 && Math.round(l.height) === Number(text)));
+        const label = d.labels.find((l) => l.text === text);
+        const onIt = line && (want.axis === 'x' ? near(line.left, want.from) && near(line.right, want.to) && near(line.top, want.at, 1) : near(line.top, want.from) && near(line.bottom, want.to) && near(line.left, want.at, 1));
+        const byIt = label && line && (want.axis === 'x' ? centre(label).x >= line.left && centre(label).x <= line.right : centre(label).y >= line.top && centre(label).y <= line.bottom);
+        expect(`the ${text} inset is a segment between the right edges, with its label by it`, Boolean(onIt && byIt), { text, want, line, label });
+      }
       const wide = d.lines.filter((line) => line.height === 1).map((line) => [Math.round(line.left), Math.round(line.right)]).sort((x, y) => x[0] - y[0]);
       expect('the two horizontal ones span the left and the right inset', JSON.stringify(wide) === JSON.stringify([[Math.round(P.left), Math.round(E.left)], [Math.round(E.right), Math.round(P.right)]]), wide);
       // The same pair from the other side: p selected, e hovered
@@ -192,6 +246,20 @@ async (page) => {
       const G = await boxOf('g');
       expect('f to g is 60.25 px in the browser', Math.abs(G.left - F.right - 60.25) < 0.02, { F, G });
       expect('and is written 60.3', JSON.stringify(texts(d)) === '["60.3"]', texts(d));
+
+      // ---- touching, flush, and sticking out ------------------------------------------------------------------------
+      await pick('tz1');
+      d = await at('tz2');
+      out.data.touching = d;
+      const Z1 = await boxOf('tz1');
+      expect('two boxes that touch are 0 apart: the tick and its label', JSON.stringify(texts(d)) === '["0"]' && d.lines.length === 1 && d.lines[0].width === 0 && d.caps.length === 2 && near(d.lines[0].left, Z1.right), d);
+      await pick('fc');
+      d = await at('fp', { x: 80, y: 40 });
+      out.data.flush = d;
+      expect('a box flush with its container on the left has 0 there: 0, 10, 20 and 60', JSON.stringify(texts(d)) === '["0","10","20","60"]', texts(d));
+      await pick('sc');
+      d = await at('sp', { x: 80, y: 10 });
+      expect('a box that sticks out of its container: nothing is measured', d.labels.length === 0 && d.lines.length === 0 && d.pills.length === 2, d);
 
       // ---- half a pixel: h to i, with the middle of the shared rows at 620.5 ------------------------------------------
       await pick('h');
@@ -215,12 +283,16 @@ async (page) => {
       d = await at('c', { x: 20, y: 20 });
       expect('b and c cross: nothing is drawn', d.labels.length === 0 && d.lines.length === 0, d);
       expect('the size label and the name label are back', d.pills.length === 2, d.pills);
+      const Bb = await boxOf('b');
+      // b was selected while distances (d to t) were drawn and the size label was hidden: it must still be centered under b
+      expect('the size label is centered under the selected box, though it was selected while it was hidden', d.size && near(centre(d.size).x, centre(Bb).x, 1) && near(d.size.top, Bb.bottom + 8, 1), { size: d.size, Bb });
       await pick('a');
       d = await at('a');
       expect('a box over itself: nothing', d.labels.length === 0 && d.lines.length === 0, d);
 
       // ---- the preview scaled from outside: the numbers are the page's CSS px, not screen px ---------------------------
-      // (Storybook's own zoom tool is not in this toolbar, so the iframe is scaled the way a zoom would, from the manager)
+      // (Storybook's own zoom tool is not in this toolbar, so the iframe is scaled from the manager the way a zoom would.
+      // This guards against measuring in the manager's coordinates; it does not test a zoom inside the page itself)
       await pick('a');
       await page.evaluate(() => {
         const iframe = document.getElementById('storybook-preview-iframe');

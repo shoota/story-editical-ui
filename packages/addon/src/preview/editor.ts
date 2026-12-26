@@ -472,6 +472,8 @@ export function setupEditor(channel: Channel) {
       refresh();
     };
     gesture = { cancel };
+    // The pointer is on the handle now: nothing is hovered, so no distance stays drawn (a drag does the same)
+    hover(undefined);
     handle.addEventListener('pointermove', move);
     handle.addEventListener('pointerup', up);
     handle.addEventListener('pointercancel', cancel);

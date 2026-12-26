@@ -4,8 +4,8 @@
 // the panel (not from the pointer on the canvas) draws them too, and one that comes outside edit
 // mode does not; leaving edit mode takes them off, and the switch is still on when it is back; a
 // reload starts with the switch off in the panel as in the preview; drawing them does not make a
-// contrast check or an accessibility check "out of date" (nothing of the page is touched); the
-// preview document is the same before and after. Port 6007; the fixture is
+// contrast check "out of date" (nothing of the page is touched; no accessibility check is run here);
+// the preview document is the same text before the first distance and after all of it. Port 6007; the fixture is
 // e2e/fixtures/RedlinesTemp.stories.tsx (copied into examples/radix-themes/src/screens/ for the run).
 async (page) => {
   const out = { failed: [], data: {} };
@@ -162,8 +162,8 @@ async (page) => {
       d = await drawn();
       expect('and when the pointer leaves the list, nothing is drawn', d.labels.length === 0, d);
       const hovers = await page.evaluate(() => window.__hovers.filter(Boolean));
-      const forB = rowForB === undefined ? undefined : hovers.find((h, i) => i >= 0 && h && h.selector);
-      expect('the manager sent the hover with a story and a selector', Boolean(forB && typeof forB.storyId === 'string' && typeof forB.selector === 'string'), hovers.slice(0, 2));
+      const sentOne = hovers.find((h) => h && h.selector);
+      expect('the manager sent the hover with a story and a selector', Boolean(sentOne && typeof sentOne.storyId === 'string' && typeof sentOne.selector === 'string'), hovers.slice(0, 2));
 
       // ---- while the text is edited in place, the pointer is the editor's: no distance ------------------------
       // (a hover from the pointer is not even followed then; a hover from the Layers list is, so that is the one to try)
@@ -190,9 +190,13 @@ async (page) => {
       await page.waitForTimeout(200);
       d = await drawn();
       expect('(drawn from the list again)', JSON.stringify(d.labels) === '["50"]', d.labels);
-      await setEditing(false);
+      // Edit mode is left by a message, so that the pointer stays in the list (a click on the toolbar would take it out
+      // and the list would clear the hover by itself)
+      await page.evaluate(() => window.__STORYBOOK_ADDONS_CHANNEL__.emit('story-editor/set-edit-mode', { enabled: false }));
+      await page.waitForTimeout(400);
       d = await drawn();
       expect('leaving edit mode takes the distances off the canvas', d.labels.length === 0, d);
+      expect('(the manager follows)', !(await editing()));
       const sent = await page.evaluate(() => window.__hovers.filter(Boolean).slice(-1)[0]);
       await page.evaluate((payload) => window.__STORYBOOK_ADDONS_CHANNEL__.emit('story-editor/hover-element', payload), sent);
       await page.waitForTimeout(300);
@@ -216,7 +220,7 @@ async (page) => {
         if (firstDifference < 0) firstDifference = Math.min(htmlNow.length, htmlStart.length);
       }
       expect('the preview document is the same text after all that drawing as before the first distance', htmlNow === htmlStart && htmlStart.length > 1000, { same: htmlNow === htmlStart, length: htmlStart.length, at: firstDifference, was: htmlStart.slice(Math.max(0, firstDifference - 60), firstDifference + 60), now: htmlNow.slice(Math.max(0, firstDifference - 60), firstDifference + 60) });
-      // A contrast check and an accessibility check are not made out of date by it
+      // A contrast check is not made out of date by it
       await page.mouse.move(700, 20);
       const check = panel.getByRole('button', { name: 'Check contrast' });
       await check.click();
@@ -227,8 +231,12 @@ async (page) => {
       const staleNote = () => panel.getByText('The page changed since this check').count();
       expect('(not out of date yet)', (await staleNote()) === 0);
       d = await at('b');
-      await at('c', { x: 140, y: 30 });
-      await at('d');
+      const drawnB = d.labels.slice();
+      d = await at('c', { x: 140, y: 30 });
+      const drawnC = d.labels.slice();
+      d = await at('d');
+      const drawnD = d.labels.slice();
+      expect('(it drew a to b, a to c and a to d while the check was open)', JSON.stringify([drawnB, drawnC, drawnD]) === JSON.stringify([['50'], ['40'], ['120', '180']]), [drawnB, drawnC, drawnD]);
       await page.mouse.move(700, 20);
       await page.waitForTimeout(500);
       expect('drawing distances does not make the contrast check out of date', (await staleNote()) === 0);

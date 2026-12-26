@@ -62,6 +62,23 @@ describe('two boxes side by side', () => {
     assert.deepEqual(summary(lines), ['x:0@50,20-50,20']);
   });
 
+  test('edges a hair apart are the same edge: touching, not crossing', () => {
+    // Layout rounds to a 64th of a px and a transform adds float error: 10.004 is 10
+    const lines = measure(box(0, 0, 10.004, 50), box(10, 10, 40, 30));
+    assert.deepEqual(
+      lines.map((line) => `${line.axis}:${line.label}`),
+      ['x:0'],
+    );
+    assert.deepEqual(
+      measure(box(0, 0, 10.004, 10.004), box(10, 10, 20, 20)).map((line) => line.label),
+      ['0', '0'],
+    );
+    // A box that is flush with its container by that much is inside it
+    assert.equal(measure(box(-0.004, 10, 50, 40), box(0, 0, 100, 100)).length, 4);
+    // 0.02 is a real overlap
+    assert.deepEqual(measure(box(0, 0, 10.02, 50), box(10, 10, 40, 30)), []);
+  });
+
   test('a box of no width is still a box', () => {
     const lines = measure(box(0, 0, 10, 10), box(30, 0, 30, 10));
     assert.deepEqual(summary(lines), ['x:20@10,5-30,5']);
@@ -188,10 +205,18 @@ describe('against a count of the empty space, worked out another way', () => {
     let checked = 0;
     for (const a of boxes) {
       for (const b of boxes) {
-        for (const line of measure(a, b)) {
-          const inner = inside(a, ...mid(line)) || inside(b, ...mid(line));
-          // An inset runs inside the outer box and outside the inner one; a gap runs outside both
-          if (inner) continue;
+        const lines = measure(a, b);
+        // Four lines are the insets, which have a test of their own below; any other line is a gap
+        if (lines.length === 4) continue;
+        for (const line of lines) {
+          // The middle of a gap is in neither box (a segment drawn across a box would fail here)
+          const [mx, my] = mid(line);
+          if (line.x1 !== line.x2 || line.y1 !== line.y2) {
+            assert.ok(
+              !inside(a, mx, my) && !inside(b, mx, my),
+              `across a box: ${summary([line]).join()}`,
+            );
+          }
           let units = 0;
           if (line.axis === 'x') {
             for (let x = line.x1; x < line.x2; x++) if (empty(a, b, x + 0.5, line.y1)) units++;
@@ -209,6 +234,62 @@ describe('against a count of the empty space, worked out another way', () => {
       }
     }
     assert.ok(checked > 1000, `only ${checked} segments were checked`);
+  });
+
+  test('a gap segment lies across the rows or columns that it is measured in', () => {
+    let rows = 0;
+    let diagonals = 0;
+    for (const a of boxes) {
+      for (const b of boxes) {
+        const lines = measure(a, b);
+        if (lines.length === 4 || lines.length === 0) continue;
+        const [first, second] = lines;
+        if (lines.length === 1 && first) {
+          // A row: at a height that both boxes cover; a column: at an x that both cover
+          if (first.axis === 'x') {
+            assert.ok(
+              first.y1 > Math.max(a.top, b.top) && first.y1 < Math.min(a.bottom, b.bottom),
+              summary(lines).join(),
+            );
+          } else {
+            assert.ok(
+              first.x1 > Math.max(a.left, b.left) && first.x1 < Math.min(a.right, b.right),
+              summary(lines).join(),
+            );
+          }
+          assert.deepEqual(first.guides, []);
+          rows++;
+        } else if (first && second) {
+          // A diagonal: each segment leaves a at a height (x) that a covers, and each guide ends on a corner of b
+          const across = first.axis === 'x' ? first : second;
+          const down = first.axis === 'x' ? second : first;
+          assert.ok(across.y1 > a.top && across.y1 < a.bottom, summary(lines).join());
+          assert.ok(down.x1 > a.left && down.x1 < a.right, summary(lines).join());
+          const corners = [
+            [b.left, b.top],
+            [b.left, b.bottom],
+            [b.right, b.top],
+            [b.right, b.bottom],
+          ];
+          for (const line of [across, down]) {
+            assert.equal(line.guides.length, 1);
+            const guide = line.guides[0]!;
+            assert.ok(
+              corners.some(([x, y]) => x === guide.x2 && y === guide.y2),
+              `a guide that does not end on a corner of b: ${JSON.stringify(guide)}`,
+            );
+            // and it starts where the segment ends
+            assert.ok(
+              (guide.x1 === line.x2 && guide.y1 === line.y2) ||
+                (guide.x1 === line.x1 && guide.y1 === line.y1),
+              `a guide that does not start at an end of its segment: ${JSON.stringify([guide, line])}`,
+            );
+          }
+          diagonals++;
+        }
+      }
+    }
+    assert.ok(rows > 100 && diagonals > 100, `${rows} rows and columns, ${diagonals} diagonals`);
   });
 
   test('the insets cover exactly the units between the inner and the outer edge', () => {

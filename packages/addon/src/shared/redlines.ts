@@ -73,15 +73,23 @@ const make = (axis: 'x' | 'y', from: Segment, guides: Segment[] = []): Redline =
   };
 };
 
+/**
+ * Edges closer than this are the same edge. Layout rounds to a 64th of a px and a transform adds
+ * float error, so two boxes that share an edge can report edges a hair apart; that is "touching"
+ * (0), not "crossing" (nothing)
+ */
+const SAME_EDGE = 0.01;
+
 /** The gap between two intervals on one axis, or undefined when they are not apart */
 const gap = (a0: number, a1: number, b0: number, b1: number) => {
-  if (a1 <= b0) return { start: a1, end: b0, aFirst: true };
-  if (b1 <= a0) return { start: b1, end: a0, aFirst: false };
+  if (a1 <= b0 + SAME_EDGE) return { start: a1, end: Math.max(a1, b0), aFirst: true };
+  if (b1 <= a0 + SAME_EDGE) return { start: b1, end: Math.max(b1, a0), aFirst: false };
   return undefined;
 };
 
 /** Whether the first interval lies inside the second (the ends may touch) */
-const within = (a0: number, a1: number, b0: number, b1: number) => b0 <= a0 && a1 <= b1;
+const within = (a0: number, a1: number, b0: number, b1: number) =>
+  b0 - SAME_EDGE <= a0 && a1 <= b1 + SAME_EDGE;
 
 const middle = (a: number, b: number) => (a + b) / 2;
 
@@ -101,19 +109,17 @@ export function measure(a: Box, b: Box): Redline[] {
     // The edges of `b` that face `a` (the segments end on them), and the corner of `b` that is nearest to `a`
     const bx = gx.aFirst ? b.left : b.right;
     const by = gy.aFirst ? b.top : b.bottom;
-    const nearY = gy.aFirst ? b.top : b.bottom;
-    const nearX = gx.aFirst ? b.left : b.right;
     const startX = gx.aFirst ? a.right : a.left;
     const startY = gy.aFirst ? a.bottom : a.top;
     const horizontal = make(
       'x',
       { x1: Math.min(startX, bx), y1: y, x2: Math.max(startX, bx), y2: y },
-      [{ x1: bx, y1: y, x2: bx, y2: nearY }],
+      [{ x1: bx, y1: y, x2: bx, y2: by }],
     );
     const vertical = make(
       'y',
       { x1: x, y1: Math.min(startY, by), x2: x, y2: Math.max(startY, by) },
-      [{ x1: x, y1: by, x2: nearX, y2: by }],
+      [{ x1: x, y1: by, x2: bx, y2: by }],
     );
     return [horizontal, vertical];
   }

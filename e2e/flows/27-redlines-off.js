@@ -54,11 +54,18 @@ async (page) => {
       expect('there is no Distances section', (await section()) === 0);
       expect('and no switch', (await button()) === 0);
 
+      // The pair is one that would be measured if the feature were on: the name is above the bio, with a gap
+      const rectOf = (selector) => frame.locator(selector).first().evaluate((e) => { const b = e.getBoundingClientRect(); return { top: b.top, bottom: b.bottom }; });
+      const nameBox = await rectOf('#storybook-root .card-name');
+      const bioBox = await rectOf('#storybook-root .card-bio');
+      expect('(the hovered name is apart from the selected bio, so a distance would be drawn if the feature were on)', nameBox.bottom < bioBox.top, { nameBox, bioBox });
       await frame.locator('#storybook-root .card-name').first().hover({ force: true });
       await page.waitForTimeout(400);
       const shown = await pills();
       expect('hovering another element draws the size label and the name label, as always', shown.length === 2, shown);
       expect('and no piece of a distance is made', (await pieces()) === 0);
+      const tagsBox = await rectOf('#storybook-root .tags');
+      expect('(and the tags are apart from it too)', bioBox.bottom < tagsBox.top, { bioBox, tagsBox });
       await frame.locator('#storybook-root .tags').first().hover({ force: true });
       await page.waitForTimeout(300);
       expect('not for a second element either', (await pieces()) === 0);
