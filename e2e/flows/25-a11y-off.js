@@ -43,14 +43,14 @@ async (page) => {
 
       expect('the Story Editor panel is there, so the addon is', (await panel.getByRole('heading', { name: 'Edit', exact: true }).count()) === 1);
       expect('there is no Accessibility section', (await section()) === 0);
-      expect('and no Check accessibility button', (await panel.getByRole('button', { name: 'Check accessibility' }).count()) === 0);
+      expect('and no Check accessibility button', (await panel.getByRole('button', { name: /^Check (accessibility|again)$/ }).count()) === 0);
 
       if (((await tool.getAttribute('aria-pressed')) === 'true') !== true) await tool.click();
       await page.waitForTimeout(600);
       await frame.locator('#storybook-root button').first().click({ force: true });
       await page.waitForTimeout(600);
       expect('edit mode does not bring the section', (await section()) === 0);
-      expect('and a selected element does not either', (await panel.getByRole('button', { name: 'Check accessibility' }).count()) === 0);
+      expect('and a selected element does not either', (await panel.getByRole('button', { name: /^Check (accessibility|again)$/ }).count()) === 0);
       if (((await tool.getAttribute('aria-pressed')) === 'true') !== false) await tool.click();
       await page.waitForTimeout(600);
 
@@ -61,7 +61,7 @@ async (page) => {
       const tab2 = page.getByRole('tab', { name: 'Story Editor' });
       if ((await tab2.getAttribute('aria-selected')) !== 'true') await tab2.click();
       await page.waitForTimeout(500);
-      expect('nor does a story switch', (await section()) === 0 && (await panel.getByRole('button', { name: 'Check accessibility' }).count()) === 0);
+      expect('nor does a story switch', (await section()) === 0 && (await panel.getByRole('button', { name: /^Check (accessibility|again)$/ }).count()) === 0);
       expect('no label is on the canvas', (await labels()) === 0);
       const seen = await page.evaluate(() => window.__seen);
       expect('no message of the feature went over the channel', seen.length === 0, seen);

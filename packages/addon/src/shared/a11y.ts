@@ -179,7 +179,8 @@ export function pickRadioStops(radios: readonly { group: string; checked: boolea
     const at = chosen.get(radio.group);
     if (at === undefined || (radio.checked && !radios[at]!.checked)) chosen.set(radio.group, index);
   });
-  return radios.map((_, index) => [...chosen.values()].includes(index));
+  const stops = new Set(chosen.values());
+  return radios.map((_, index) => stops.has(index));
 }
 
 /** A name as it is shown: white space collapsed, and cut to `MAX_NAME` characters */

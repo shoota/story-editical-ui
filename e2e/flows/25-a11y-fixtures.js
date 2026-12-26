@@ -41,7 +41,7 @@ async (page) => {
       // The report as the preview sent it, with its selectors
       const check = async () => {
         const before = await page.evaluate(() => window.__a11y.length);
-        await panel.getByRole('button', { name: 'Check accessibility' }).click();
+        await panel.getByRole('button', { name: /^Check (accessibility|again)$/ }).click();
         await page.waitForFunction((n) => window.__a11y.length > n, before, { timeout: 20000 });
         await page.waitForTimeout(300);
         const answer = await page.evaluate(() => window.__a11y[window.__a11y.length - 1]);
@@ -100,6 +100,10 @@ async (page) => {
       const known = {
         'lm-form':
           'Chromium lists a form with no name as role form; HTML-AAM and ARIA in HTML make it a landmark only with a name, so the addon does not list it',
+        'nm-file':
+          "A file input is a button that the browser names with its own text, in the browser's language (the same kind of difference as the reset button); the addon leaves it out of the names",
+        'nm-none': 'A button with role none: ARIA ignores the role on an element that takes focus and Chromium names it; the library names it as nothing, so the addon leaves it out and counts it as a name it could not work out',
+        'nm-link-none': 'A link with role presentation: the same',
         'nm-reset':
           "A reset button with no value is named by the browser's own word for it, in the browser's language; the library says Reset whatever the language is",
       };
@@ -271,6 +275,13 @@ async (page) => {
         expect('names: an image in a link is', mine.get('nm-link-img')?.name === 'Home');
         expect('names: a placeholder names a field with no label', mine.get('nm-placeholder')?.name === 'Search here');
         expect('names: an image with an empty alt is not listed', !mine.has('nm-img-decor'));
+        // ARIA ignores a presentational role on an element that takes focus, and Chromium names it as the
+        // control it is. The library does not: such an element is left out and counted as untold, not called unnamed
+        expect('names: a button with role none is not listed, and not called unnamed', !mine.has('nm-none') && theirs.get('nm-none')?.name === 'Presented');
+        expect('names: a link with role presentation is not listed either', !mine.has('nm-link-none') && theirs.get('nm-link-none')?.role === 'link');
+        expect('names: the two are counted as names that could not be worked out', a.report.skipped.untold === 2, a.report.skipped);
+        expect('names: a number field takes no placeholder for a name, as in Chromium, and a date field is not a named role there', mine.get('nm-number')?.name === (theirs.get('nm-number')?.name ?? ''), [mine.get('nm-number'), theirs.get('nm-number')]);
+        expect('names: a span with role none is nothing', !mine.has('nm-span-none') && !theirs.has('nm-span-none'));
         expect('names: a hidden control is not listed', !mine.has('nm-hidden'));
         expect('names: the count is the rows', a.report.nameCount === a.names.length, a.report.nameCount);
         const empty = a.names.filter((row) => row.name === '').map((row) => row.id);

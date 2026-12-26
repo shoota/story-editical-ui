@@ -40,7 +40,7 @@ async (page) => {
       };
       const check = async () => {
         const before = await page.evaluate(() => window.__a11y.length);
-        await panel.getByRole('button', { name: 'Check accessibility' }).click();
+        await panel.getByRole('button', { name: /^Check (accessibility|again)$/ }).click();
         await page.waitForFunction((n) => window.__a11y.length > n, before, { timeout: 20000 });
         await page.waitForTimeout(300);
         return page.evaluate(() => window.__a11y[window.__a11y.length - 1]);

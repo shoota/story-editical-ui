@@ -255,6 +255,19 @@ describe('pickRadioStops', () => {
     );
     assert.deepEqual(pickRadioStops([]), []);
   });
+
+  test('thousands of groups of one are all stops, and are found at once', () => {
+    // Every radio button is a group of its own; the work is the number of buttons, not its square
+    const radios = Array.from({ length: 50_000 }, (_, index) => ({
+      group: `g${index}`,
+      checked: false,
+    }));
+    const started = performance.now();
+    const stops = pickRadioStops(radios);
+    assert.equal(stops.length, 50_000);
+    assert.ok(stops.every(Boolean));
+    assert.ok(performance.now() - started < 1_000);
+  });
 });
 
 describe('tidyName', () => {

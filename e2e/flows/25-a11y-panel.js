@@ -39,7 +39,7 @@ async (page) => {
           window.__STORYBOOK_ADDONS_CHANNEL__.on('story-editor/a11y-done', (m) => window.__a11y.push(m));
         });
       };
-      const checkButton = () => panel.getByRole('button', { name: 'Check accessibility' });
+      const checkButton = () => panel.getByRole('button', { name: /^Check (accessibility|again)$/ });
       const check = async () => {
         const before = await page.evaluate(() => window.__a11y.length);
         await checkButton().click();
@@ -103,6 +103,9 @@ async (page) => {
       expect('before a check the canvas has no label', (await labels()).length === 0);
       const answer = await check();
       const report = answer.report;
+      // The button is named by the words it shows, and a person who cannot see is told that the check is over
+      expect('after a check the button is named "Check again", as it reads', (await panel.getByRole('button', { name: 'Check again', exact: true }).count()) === 1);
+      expect('and a status says that the check finished', (await panel.getByRole('status').innerText()).trim() === 'Check finished');
       out.data.counts = [report.landmarkCount, report.headingCount, report.tabCount, report.nameCount, report.unnamedCount];
       const buttons = await lensButtons();
       out.data.buttons = buttons;

@@ -227,6 +227,15 @@ export const Tabs = () => (
 export const Names = () => (
   <div id="nm-root" style={{ fontFamily: 'sans-serif', width: 480 }}>
     <button id="nm-text">Save</button>
+    <button id="nm-none" role="none">
+      Presented
+    </button>
+    <a id="nm-link-none" href="#a" role="presentation">
+      Still a link
+    </a>
+    <span id="nm-span-none" role="none">
+      Plain
+    </span>
     <button id="nm-aria" aria-label="Close">
       x
     </button>
@@ -260,6 +269,9 @@ export const Names = () => (
     <input id="nm-input" type="email" />
     <input id="nm-placeholder" placeholder="Search here" />
     <input id="nm-unlabelled" />
+    <input id="nm-number" type="number" placeholder="Quantity" />
+    <input id="nm-date" type="date" />
+    <input id="nm-file" type="file" />
     <label>
       Wrapped <input id="nm-wrapped" />
     </label>

@@ -41,7 +41,7 @@ async (page) => {
       const check = async () => {
         const before = await page.evaluate(() => window.__a11y.length);
         const started = Date.now();
-        await panel.getByRole('button', { name: 'Check accessibility' }).click();
+        await panel.getByRole('button', { name: /^Check (accessibility|again)$/ }).click();
         await page.waitForFunction((n) => window.__a11y.length > n, before, { timeout: 30000 });
         const ms = Date.now() - started;
         await page.waitForTimeout(300);
@@ -171,7 +171,7 @@ async (page) => {
         expect('many: it stops at its limit and says so', report.truncated === true && report.scanned <= 20000, { scanned: report.scanned, truncated: report.truncated });
         expect('many: at most 300 rows of each', report.tabs.length <= 300 && report.names.length <= 300 && report.headings.length <= 300, { tabs: report.tabs.length, names: report.names.length });
         expect('many: the counts go on past the rows', report.tabCount > report.tabs.length || report.tabCount <= 300, { tabCount: report.tabCount, rows: report.tabs.length });
-        const summary = (await panel.getByLabel('Summary').innerText()).replace(/\s+/g, ' ');
+        const summary = (await panel.getByText(/looked at\./).first().innerText()).replace(/\s+/g, ' ');
         expect('many: the panel says it stopped', /The check stopped at its limit/.test(summary), summary);
         await lens('Tab order');
         expect('many: no more labels than rows', (await labels()).length <= 300, (await labels()).length);

@@ -180,6 +180,8 @@ export function setupEditor(channel: Channel) {
     if (stale) channel.emit(EVENTS.CONTRAST_STALE, { storyId });
   };
 
+  /** Counts the times the manager has taken the labels back: a check that began before one is dropped */
+  let a11yEpoch = 0;
   /** Takes the labels off. With `stale`, the manager is told that its result no longer holds */
   const clearA11y = (stale: boolean) => {
     if (!a11y) return;
@@ -481,7 +483,11 @@ export function setupEditor(channel: Channel) {
     clearA11y(true);
     refresh();
   });
-  channel.on(EVENTS.A11Y_CLEAR, () => clearA11y(false));
+  channel.on(EVENTS.A11Y_CLEAR, () => {
+    // A check that is waiting for the library to come in is cancelled too
+    a11yEpoch++;
+    clearA11y(false);
+  });
   channel.on(EVENTS.A11Y_LENS, (request: { lens?: unknown } | null) => {
     if (!a11y || !isLens(request?.lens)) return;
     a11y.lens = request.lens;
@@ -496,6 +502,7 @@ export function setupEditor(channel: Channel) {
     const notOnThePage = { requestId, ok: false, error: 'That story is not on the page' };
     if (!storyId || !mount) return answer(notOnThePage);
     // The library that works out names comes in on the first check
+    const epoch = a11yEpoch;
     const names = await loadNames().catch(() => undefined);
     if (!names) {
       return answer({
@@ -504,8 +511,10 @@ export function setupEditor(channel: Channel) {
         error: 'The library that works out names could not be loaded',
       });
     }
-    // The story can change while the library comes in
+    // The story can change, and the manager can take the labels back, while the library comes in
     if (mountFor(storyId) !== mount) return answer(notOnThePage);
+    if (epoch !== a11yEpoch)
+      return answer({ requestId, ok: false, error: 'The check was cancelled' });
     try {
       // What the last check drew is replaced by this one
       clearA11y(false);

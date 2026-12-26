@@ -175,6 +175,9 @@ function implicitControlRole(element: Element, tag: string): string | undefined 
   return undefined;
 }
 
+const isPresentational = (written: string | undefined) =>
+  written === 'presentation' || written === 'none';
+
 /** The role of an element that is asked for a name, or none. A role that is written wins */
 function controlRole(element: Element, tag: string): string | undefined {
   const written = roleToken(element.getAttribute('role'));
@@ -286,6 +289,17 @@ export function scanA11y(
     }
   };
 
+  // Forms are numbered as they are met, not looked for in the document for each radio button
+  const forms = new Map<HTMLFormElement, number>();
+  const formIndex = (form: HTMLFormElement) => {
+    let at = forms.get(form);
+    if (at === undefined) {
+      at = forms.size;
+      forms.set(form, at);
+    }
+    return at;
+  };
+
   const landmarks: LandmarkRow<Element>[] = [];
   const headings: HeadingRow<Element>[] = [];
   const controls: NameRow<Element>[] = [];
@@ -353,6 +367,19 @@ export function scanA11y(
         if (name !== undefined) headings.push({ target: element, level, name });
       }
       const role = controlRole(element, tag);
+      // ARIA ignores `presentation` and `none` on an element that takes focus, and a browser names
+      // it as the control it is. The library does not, and a name made some other way would be a
+      // guess: the element is left out of the names and said so, not called unnamed
+      if (
+        role === undefined &&
+        isPresentational(written) &&
+        implicitControlRole(element, tag) !== undefined &&
+        // Focusable: it has a `tabindex`, or it is one of those that take focus without one
+        (parseInteger(element.getAttribute('tabindex')) !== undefined ||
+          isTabStop(element, tag, undefined))
+      ) {
+        skipped.untold++;
+      }
       if (role) {
         const name = nameOf(element);
         if (name !== undefined) controls.push({ target: element, role, name });
@@ -374,7 +401,7 @@ export function scanA11y(
                 radio: {
                   // A radio without a name is a group of one
                   group: input.name
-                    ? `${input.form ? [...document.forms].indexOf(input.form) : -1}\u0000${input.name}`
+                    ? `${input.form ? formIndex(input.form) : -1}\u0000${input.name}`
                     : `\u0001${walked}`,
                   checked: input.checked,
                 },

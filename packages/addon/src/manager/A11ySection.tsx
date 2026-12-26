@@ -34,6 +34,19 @@ const countOf = (report: A11yReport, lens: A11yLens) =>
         ? report.tabCount
         : report.nameCount;
 
+/** Read by a screen reader and not drawn: what a person who cannot see the panel needs to be told */
+const announcement = {
+  position: 'absolute',
+  width: 1,
+  height: 1,
+  margin: -1,
+  padding: 0,
+  border: 0,
+  overflow: 'hidden',
+  clip: 'rect(0 0 0 0)',
+  whiteSpace: 'nowrap',
+} as const;
+
 const LENS_HELP: Record<A11yLens, string> = {
   landmarks:
     'The regions a screen reader lets a person jump between: banner, navigation, main, complementary, contentinfo, and a region, form or search that has a name.',
@@ -62,10 +75,22 @@ export function A11ySection({ story }: { story: { id: string } }) {
   return (
     <Section>
       <h3>Accessibility</h3>
+      <div role="status" style={announcement}>
+        {mine?.status === 'running'
+          ? 'Checking'
+          : mine?.status === 'error'
+            ? 'The check failed'
+            : stale
+              ? 'The results are out of date'
+              : done
+                ? 'Check finished'
+                : ''}
+      </div>
       <Row>
+        {/* The visible words are the name of the button, so that "Check again" is what is said */}
         <Button
           size="small"
-          ariaLabel="Check accessibility"
+          ariaLabel={false}
           disabled={mine?.status === 'running'}
           onClick={() => runA11y(story.id)}
         >
@@ -129,7 +154,7 @@ function Result({
           </Button>
         ))}
       </Row>
-      <Note aria-label="Summary">
+      <Note>
         {report.scanned} {report.scanned === 1 ? 'element' : 'elements'} looked at.
         {report.truncated
           ? ' The check stopped at its limit: some elements or names were not looked at.'
@@ -142,6 +167,11 @@ function Result({
             <FindingRow key={index} storyId={storyId} finding={finding} />
           ))}
         </ul>
+      )}
+      {report.findingCount > report.findings.length && (
+        <Note>
+          Listed the first {report.findings.length} of {report.findingCount} findings.
+        </Note>
       )}
       <Rows storyId={storyId} report={report} lens={lens} />
     </>
@@ -185,7 +215,7 @@ function Rows({ storyId, report, lens }: { storyId: string; report: A11yReport; 
   const total = countOf(report, lens);
   return (
     <>
-      <Note aria-label="About this view">{LENS_HELP[lens]}</Note>
+      <Note>{LENS_HELP[lens]}</Note>
       {total === 0 && <Note>None in the story.</Note>}
       <ul aria-label={LENS_NAMES[lens]} style={{ margin: 0, padding: 0, listStyle: 'none' }}>
         {lens === 'landmarks' &&
@@ -215,8 +245,8 @@ function Rows({ storyId, report, lens }: { storyId: string; report: A11yReport; 
             </li>
           ))}
         {lens === 'tabs' &&
-          report.tabs.map((row) => (
-            <li key={row.order} style={itemStyle}>
+          report.tabs.map((row, index) => (
+            <li key={index} style={itemStyle}>
               <b>{row.order}</b>
               <RowButton
                 storyId={storyId}

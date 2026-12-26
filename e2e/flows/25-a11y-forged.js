@@ -59,7 +59,7 @@ async (page) => {
           window.__forgeSource = undefined;
         });
       const check = async () => {
-        await panel.getByRole('button', { name: 'Check accessibility' }).click();
+        await panel.getByRole('button', { name: /^Check (accessibility|again)$/ }).click();
         await page.waitForTimeout(1200);
       };
       const clear = async () => {
@@ -206,6 +206,9 @@ async (page) => {
       expect('the same for the other lens', (await panel.getByRole('list', { name: 'Names' }).locator('li').count()) === 300);
       const manyFindings = await panel.getByRole('list', { name: 'Findings' }).locator('li').count();
       expect('findings are shown as at most 100', manyFindings === 100, manyFindings);
+      expect('and it says that findings were left out', (await panel.getByText('Listed the first 100 of 10000 findings.').count()) === 1);
+      await lens('Tab order');
+      expect('the Tab lens lists 300 rows although every row says it is the first', (await panel.getByRole('list', { name: 'Tab order' }).locator('li').count()) === 300);
       await clear();
 
       // ---- 3. An answer that is not one --------------------------------------------------------
@@ -301,6 +304,26 @@ async (page) => {
       await check();
       expect('a library that cannot be loaded is a note, not a result', (await panel.getByText('The library that works out names could not be loaded').count()) === 1 && (await panel.getByRole('group', { name: 'What to show' }).count()) === 0);
       expect('and nothing is drawn', (await previewFrame().evaluate(() => [...document.querySelectorAll('[data-se-ui] > div')].filter((d) => d.style.display === 'block' && d.textContent).length)) === 0);
+      await page.unroute(/dom-accessibility-api/);
+
+      // ---- 6. The labels are taken back while the library is coming in --------------------------
+      // (the file is held back for a few seconds, so that the first check is still waiting for it)
+      await page.route(/dom-accessibility-api/, async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 3500));
+        await route.continue().catch(() => {});
+      });
+      await page.reload();
+      await frame.locator('#storybook-root button').first().waitFor({ timeout: 60000 });
+      await page.waitForTimeout(2500);
+      const tab5 = page.getByRole('tab', { name: 'Story Editor' });
+      if ((await tab5.getAttribute('aria-selected')) !== 'true') await tab5.click();
+      await page.waitForTimeout(500);
+      await panel.getByRole('button', { name: /^Check (accessibility|again)$/ }).click();
+      await panel.getByText('Checking…').waitFor({ timeout: 5000 });
+      await page.evaluate(() => window.__STORYBOOK_ADDONS_CHANNEL__.emit('story-editor/a11y-clear'));
+      await page.waitForTimeout(6000);
+      expect('a check that began before the labels were taken back is dropped: no result is shown', (await panel.getByRole('group', { name: 'What to show' }).count()) === 0);
+      expect('and the preview says that it was cancelled', (await panel.getByText('The check was cancelled').count()) === 1);
       await page.unroute(/dom-accessibility-api/);
 
       // The console of the failed load is the browser's own
