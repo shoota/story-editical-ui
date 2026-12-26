@@ -4,6 +4,7 @@ import { addons, types } from 'storybook/manager-api';
 import { CompareTool } from './manager/Compare.tsx';
 import { EditModeTool } from './manager/EditTool.tsx';
 import { Panel } from './manager/Panel.tsx';
+import { StressTool } from './manager/Stress.tsx';
 import { ThemesTool } from './manager/Themes.tsx';
 import { ViewportsTool } from './manager/Viewports.tsx';
 import { connect } from './manager/store.ts';
@@ -11,6 +12,7 @@ import {
   ADDON_ID,
   EDIT_TOOL_ID,
   PANEL_ID,
+  STRESS_TOOL_ID,
   THEMES_TOOL_ID,
   TOOL_ID,
   VIEWPORTS_TOOL_ID,
@@ -49,6 +51,13 @@ addons.register(ADDON_ID, (api) => {
     title: 'Themes',
     match: ({ viewMode }) => viewMode === 'story',
     render: () => <ThemesTool />,
+  });
+
+  addons.add(STRESS_TOOL_ID, {
+    type: types.TOOL,
+    title: 'Content stress',
+    match: ({ viewMode }) => viewMode === 'story',
+    render: () => <StressTool />,
   });
 
   addons.add(VIEWPORTS_TOOL_ID, {

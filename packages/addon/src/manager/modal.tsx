@@ -169,3 +169,67 @@ export function DraftNotes({ storyId }: { storyId: string }) {
     </>
   );
 }
+
+/** The width, height and scale of the frames, as the three selects of a view's header */
+export function FrameSizes({
+  widths,
+  width,
+  onWidth,
+  height,
+  onHeight,
+  scale,
+  onScale,
+}: {
+  widths: number[];
+  width: number;
+  onWidth: (width: number) => void;
+  height: number | 'fit';
+  onHeight: (height: number | 'fit') => void;
+  scale: number | 'fit';
+  onScale: (scale: number | 'fit') => void;
+}) {
+  return (
+    <>
+      <label>
+        Width{' '}
+        <select value={width} onChange={(event) => onWidth(Number(event.target.value))}>
+          {widths.map((value) => (
+            <option key={value} value={value}>
+              {value}px
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Height{' '}
+        <select
+          value={String(height)}
+          onChange={(event) =>
+            onHeight(event.target.value === 'fit' ? 'fit' : Number(event.target.value))
+          }
+        >
+          {HEIGHTS.map((value) => (
+            <option key={value} value={value}>
+              {value === 'fit' ? 'Fit' : `${value}px`}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Scale{' '}
+        <select
+          value={String(scale)}
+          onChange={(event) =>
+            onScale(event.target.value === 'fit' ? 'fit' : Number(event.target.value))
+          }
+        >
+          {SCALES.map((value) => (
+            <option key={value} value={value}>
+              {value === 'fit' ? 'Fit to window' : `${value * 100}%`}
+            </option>
+          ))}
+        </select>
+      </label>
+    </>
+  );
+}

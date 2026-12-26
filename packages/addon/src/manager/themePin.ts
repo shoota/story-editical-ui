@@ -1,4 +1,5 @@
 import { familyOf, isThemeAttribute, isThemeClass, type Theme } from '../shared/themes.ts';
+import { ageOf, GRACE_MS, isRendered } from './frameHold.ts';
 
 // Puts a theme on the page in a frame of the theme matrix, and keeps it there. The names come from
 // the preview, so they have been read again (`parseThemes`) and are held to a short alphabet: they
@@ -11,25 +12,8 @@ import { familyOf, isThemeAttribute, isThemeClass, type Theme } from '../shared/
  */
 const MAX_BURST = 200;
 const BURST_MS = 2000;
-/** A story that renders only into a portal leaves `#storybook-root` empty: this long after the page began, it counts as rendered */
-const GRACE_MS = 4000;
 /** Elements whose colors tell one look from another */
 const LOOK_ELEMENTS = 300;
-
-/** Whether the story has rendered: something is in its root, or a portal-only story has had its time */
-function isRendered(win: Window): boolean {
-  const doc = win.document;
-  const root = doc.getElementById('storybook-root');
-  if (root && root.childElementCount > 0) return true;
-  let age = 0;
-  try {
-    age = win.performance.now();
-  } catch {
-    // A window that cannot say how old it is is old enough
-    age = GRACE_MS;
-  }
-  return doc.readyState === 'complete' && age >= GRACE_MS;
-}
 
 export interface Pin {
   stop: () => void;
@@ -115,13 +99,7 @@ export function pinTheme(win: Window, theme: Theme, family: Theme[]): Pin {
     attributeFilter: [theme.kind === 'class' ? 'class' : theme.name],
   });
   // A portal-only story changes nothing in the root, and may change nothing at all after it loads
-  let age = 0;
-  try {
-    age = win.performance.now();
-  } catch {
-    // Treated as new, then: looked at again after the grace period
-  }
-  const timer = setTimeout(ensure, Math.max(0, GRACE_MS - age) + 100);
+  const timer = setTimeout(ensure, Math.max(0, GRACE_MS - ageOf(win)) + 100);
   return {
     stop: () => {
       observer.disconnect();
