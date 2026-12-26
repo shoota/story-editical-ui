@@ -41,6 +41,7 @@ const select = (storyId: string, target: ContrastTarget) =>
  */
 export function ContrastSection({ story }: { story: { id: string } }) {
   const current = useStore((s) => s.contrast);
+  const simulating = useStore((s) => s.cvdMode !== null);
   const [level, setLevel] = React.useState<Level>('AA');
   const mine = current?.storyId === story.id ? current : undefined;
 
@@ -86,6 +87,12 @@ export function ContrastSection({ story }: { story: { id: string } }) {
           </Button>
         )}
       </Row>
+      {simulating && (
+        <Note>
+          The color-vision simulation is on. A check reads the colors the page really has, not the
+          simulated ones.
+        </Note>
+      )}
       {mine?.status === 'running' && <Note>Checking…</Note>}
       {mine?.status === 'error' && <Note tone="error">{mine.error}</Note>}
       {stale && (

@@ -28,6 +28,7 @@ import {
   MAX_CANDIDATES,
   parseContrastReport,
 } from '../shared/contrast.ts';
+import { type CvdMode } from '../shared/cvd.ts';
 import { defaultFeatures, type Features, resolveFeatures } from '../shared/features.ts';
 import { type ClassCatalog, cleanElementClasses, parseClassCatalog } from '../shared/classes.ts';
 import { normalizeStates, type PseudoState } from '../shared/pseudo.ts';
@@ -181,6 +182,8 @@ interface State {
   contrast?: ContrastState;
   /** The last accessibility check (feature `a11yOutline`) */
   a11y?: A11yState;
+  /** The color-vision simulation that is on the canvas now (feature `cvdSimulation`), if any */
+  cvdMode: CvdMode | null;
   /** Design tokens (CSS custom properties) found in the preview's stylesheets */
   tokens?: TokenCatalog;
   classes?: ClassCatalog;
@@ -222,6 +225,7 @@ let state: State = {
   agent: { running: false, lines: [] },
   features: defaultFeatures(),
   featuresKnown: false,
+  cvdMode: null,
 };
 
 const listeners = new Set<() => void>();
@@ -1334,6 +1338,8 @@ const inModal = (target: EventTarget | null) =>
 
 /** Whether the story's args differ from the ones it starts with: a value changed in Controls, or by an edit that follows an arg */
 export const argsChanged = (storyId: string) => !sameArgs(initialArgsOf(storyId), argsOf(storyId));
+
+export const setCvdMode = (mode: CvdMode | null) => setState({ cvdMode: mode });
 
 export const setEditMode = (enabled: boolean) =>
   addons.getChannel().emit(EVENTS.SET_EDIT_MODE, { enabled });

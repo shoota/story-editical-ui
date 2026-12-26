@@ -47,6 +47,11 @@ export const FEATURE_DEFS = {
     summary:
       'Landmarks, the heading outline, the Tab order and the accessible names of the story, drawn over the canvas, with what is missing or out of order',
   },
+  cvdSimulation: {
+    core: false,
+    summary:
+      'See the canvas as a person with protanopia, deuteranopia, tritanopia or achromatopsia would, with a filter on the preview that leaves the story itself untouched',
+  },
   viewports: {
     core: false,
     summary:

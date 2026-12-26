@@ -13,6 +13,7 @@ const config: StorybookConfig = {
           pseudoStates: true,
           contrast: true,
           a11yOutline: true,
+          cvdSimulation: true,
           viewports: true,
           themeMatrix: true,
           contentStress: true,
