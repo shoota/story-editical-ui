@@ -21,6 +21,12 @@ import {
   sanitizeArgs,
 } from '../shared/args.ts';
 import { type ComponentClip, parseClip } from '../shared/component.ts';
+import {
+  type ContrastReport,
+  type Level,
+  MAX_CANDIDATES,
+  parseContrastReport,
+} from '../shared/contrast.ts';
 import { defaultFeatures, type Features, resolveFeatures } from '../shared/features.ts';
 import { type ClassCatalog, cleanElementClasses, parseClassCatalog } from '../shared/classes.ts';
 import { normalizeStates, type PseudoState } from '../shared/pseudo.ts';
@@ -74,6 +80,8 @@ import {
 import {
   type AgentEvent,
   type CommitEdit,
+  type ContrastDone,
+  type ContrastRequest,
   type DesignDescribed,
   type DesignMove,
   type DesignPropsDescribed,
@@ -160,10 +168,17 @@ interface State {
   features: Features;
   /** Whether `features` is settled (the server answered, or did not). Nothing optional starts before */
   featuresKnown: boolean;
+  /** The last contrast check (feature `contrast`) */
+  contrast?: ContrastState;
   /** Design tokens (CSS custom properties) found in the preview's stylesheets */
   tokens?: TokenCatalog;
   classes?: ClassCatalog;
 }
+
+export type ContrastState =
+  | { storyId: string; level: Level; status: 'running' }
+  | { storyId: string; level: Level; status: 'done' | 'stale'; report: ContrastReport }
+  | { storyId: string; level: Level; status: 'error'; error: string };
 
 const CLIP_KEY = 'story-editor:clip';
 
@@ -999,6 +1014,76 @@ export function requestHtml(storyId: string, timeoutMs = 10_000) {
   });
 }
 
+/** The texts of a story against what is behind them, from the preview. The answer is checked here: the preview is page code */
+export function requestContrast(
+  storyId: string,
+  level: Level,
+  tokens: string[],
+  timeoutMs = 15_000,
+) {
+  const channel = addons.getChannel();
+  const requestId = createId();
+  return new Promise<ContrastReport>((resolve, reject) => {
+    const done = () => {
+      clearTimeout(timer);
+      channel.off(EVENTS.CONTRAST_DONE, onAnswer);
+    };
+    const onAnswer = (message: ContrastDone) => {
+      if (message?.requestId !== requestId) return;
+      done();
+      if (message.ok) {
+        const report = parseContrastReport(message.report);
+        if (report && report.storyId === storyId && report.level === level) resolve(report);
+        else reject(new Error('The answer could not be read'));
+      } else {
+        reject(
+          new Error(
+            typeof message.error === 'string'
+              ? message.error.slice(0, 200)
+              : 'The answer could not be read',
+          ),
+        );
+      }
+    };
+    const timer = setTimeout(() => {
+      done();
+      reject(new Error('No answer from the preview'));
+    }, timeoutMs);
+    channel.on(EVENTS.CONTRAST_DONE, onAnswer);
+    channel.emit(EVENTS.CONTRAST, { requestId, storyId, level, tokens } satisfies ContrastRequest);
+  });
+}
+
+let contrastRun = 0;
+
+/** Checks the contrast of a story and keeps the answer in the store. Does nothing while the feature is off */
+export async function runContrast(storyId: string, level: Level) {
+  if (!state.featuresKnown || !state.features.contrast) return;
+  const run = ++contrastRun;
+  setState({ contrast: { storyId, level, status: 'running' } });
+  // The color tokens the catalog found: what a failing text can be given instead
+  const tokens = (state.tokens?.tokens ?? [])
+    .filter((token) => token.type === 'color')
+    .map((token) => token.name)
+    .slice(0, MAX_CANDIDATES);
+  try {
+    const report = await requestContrast(storyId, level, tokens);
+    if (run === contrastRun) setState({ contrast: { storyId, level, status: 'done', report } });
+  } catch (error) {
+    if (run !== contrastRun) return;
+    const text = error instanceof Error ? error.message : 'Failed';
+    setState({ contrast: { storyId, level, status: 'error', error: text } });
+  }
+}
+
+/** Forgets the last check and takes its outlines off the canvas */
+export function clearContrast() {
+  contrastRun++;
+  if (!state.contrast) return;
+  addons.getChannel().emit(EVENTS.CONTRAST_CLEAR);
+  setState({ contrast: undefined });
+}
+
 /**
  * Sets one prop of a component node of the page (`undefined` takes it off, so the component's own
  * default applies). A prop that follows an arg changes the arg as well. Returns why it could not
@@ -1119,11 +1204,20 @@ export function connect(channel: Channel, storybookApi: StorybookApi) {
   // A reloaded preview is back to its initial state: edit mode off, nothing selected
   channel.on(PREVIEW_INITIALIZED, () => {
     pending.clear();
-    setState({ editMode: false, selection: undefined });
+    // A check that is still waiting for its answer will not get one from the page that was
+    contrastRun++;
+    setState({ editMode: false, selection: undefined, contrast: undefined });
     requestCatalogs();
   });
   // Any script in the preview can send this event, so the catalog is checked again before it is used
   channel.on(EVENTS.TOKENS, (tokens: unknown) => setState({ tokens: parseCatalog(tokens) }));
+  // The preview says that the page changed since a check: its outlines are gone, and what it said may not hold
+  channel.on(EVENTS.CONTRAST_STALE, (message: { storyId?: unknown } | null) => {
+    const current = state.contrast;
+    if (current?.status === 'done' && message?.storyId === current.storyId) {
+      setState({ contrast: { ...current, status: 'stale' } });
+    }
+  });
   channel.on(EVENTS.CLASSES, (classes: unknown) =>
     setState({ classes: parseClassCatalog(classes) }),
   );

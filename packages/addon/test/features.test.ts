@@ -33,6 +33,23 @@ describe('resolveFeatures', () => {
     }
   });
 
+  test('every optional feature is off by default, is turned on by name, and nothing else moves with it', () => {
+    for (const name of ['pseudoStates', 'contrast'] as const) {
+      assert.equal(defaultFeatures()[name], false, name);
+      const { features, warnings } = resolveFeatures({ [name]: true });
+      assert.equal(features[name], true, name);
+      assert.deepEqual(warnings, [], name);
+      assert.deepEqual({ ...features, [name]: false }, defaultFeatures(), name);
+      for (const bad of ['true', 1, {}, null]) {
+        assert.equal(
+          resolveFeatures({ [name]: bad }).features[name],
+          false,
+          `${name} ${String(bad)}`,
+        );
+      }
+    }
+  });
+
   test('unknown names and non-boolean values warn and change nothing', () => {
     const { features, warnings } = resolveFeatures({ tokenz: true, tokens: 'no' });
     assert.deepEqual(features, defaultFeatures());

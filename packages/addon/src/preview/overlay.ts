@@ -12,6 +12,7 @@ const HANDLES: Record<HandleName, { cursor: string; css: string }> = {
 
 const BLUE = '#1c7ed6';
 const ORANGE = '#f76707';
+const RED = '#e03131';
 
 function create(css: string, parent: Element) {
   const element = document.createElement('div');
@@ -41,6 +42,9 @@ export function createOverlay() {
   const selectBox = box(`2px solid ${BLUE}`, 'transparent');
   const sizeLabel = create(pill(BLUE), container);
 
+  /** The outlines of the texts whose contrast fails (feature `contrast`), made as they are needed */
+  const markBoxes: HTMLElement[] = [];
+
   const handles = {} as Record<HandleName, HTMLElement>;
   for (const name of Object.keys(HANDLES) as HandleName[]) {
     const { cursor, css } = HANDLES[name];
@@ -68,6 +72,18 @@ export function createOverlay() {
   return {
     container,
     handles,
+    /** Outlines these elements, and no others. Elements that are gone or have no box are skipped */
+    marks(elements: readonly Element[]) {
+      let used = 0;
+      for (const element of elements) {
+        const rect = element.isConnected ? rectOf(element) : undefined;
+        if (!rect) continue;
+        markBoxes[used] ??= box(`2px dashed ${RED}`, 'rgba(224, 49, 49, 0.08)');
+        put(markBoxes[used]!, rect);
+        used++;
+      }
+      for (const unused of markBoxes.slice(used)) unused.style.display = 'none';
+    },
     /** The hovered element. Gets a label with its name and size */
     hover(element: Element | undefined, name = '') {
       const rect = rectOf(element);
