@@ -188,7 +188,9 @@ async (page) => {
         const report = answer.report;
         out.data.buttons = { ms, scanned: report.scanned, truncated: report.truncated, tabCount: report.tabCount, nameCount: report.nameCount, tabRows: report.tabs.length };
         expect('buttons: answers in seconds', ms < 6000, ms);
-        expect('buttons: it stops working out names at its limit and says so', report.truncated === true && report.nameCount >= 1490 && report.nameCount <= 1500, { truncated: report.truncated, nameCount: report.nameCount });
+        // The heading of the story takes one of the 1,500 names, so 1,499 buttons are named
+        expect('buttons: it stops working out names at its limit and says so', report.truncated === true && report.nameCount === 1499, { truncated: report.truncated, nameCount: report.nameCount });
+        expect('buttons: a control past the limit is not called unnamed', report.unnamedCount === 0 && !report.findings.some((f) => f.kind === 'no-name'), { unnamed: report.unnamedCount, findings: report.findings.map((f) => f.kind) });
         expect('buttons: every stop of the Tab order is still counted', report.tabCount === 2000, report.tabCount);
         expect('buttons: at most 300 rows, all with a name', report.tabs.length === 300 && report.tabs.every((row) => row.name !== ''), report.tabs.length);
       }
