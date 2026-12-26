@@ -12,6 +12,8 @@ export type StoryEntry =
       title: string;
       name: string;
       initialArgs: Record<string, unknown>;
+      /** Storybook's description of the component's args. Anything: it is reduced where it is used */
+      argTypes: unknown;
     };
 
 interface LoadedStory {
@@ -19,6 +21,7 @@ interface LoadedStory {
   title?: unknown;
   name?: unknown;
   initialArgs?: unknown;
+  argTypes?: unknown;
 }
 
 interface StoryStore {
@@ -92,6 +95,7 @@ export function loadStoryEntry(id: string): Promise<StoryEntry> {
         title: typeof story.title === 'string' ? story.title : id,
         name: typeof story.name === 'string' ? story.name : id,
         initialArgs,
+        argTypes: story.argTypes,
       };
     })
     .catch((error): StoryEntry => ({ status: 'error', message: message(error) }))

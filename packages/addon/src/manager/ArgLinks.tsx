@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Button } from 'storybook/internal/components';
 import { useArgs } from 'storybook/manager-api';
-import { isArgName, sanitizeArgs } from '../shared/args.ts';
+import { isArgName, MAX_READ_ARGS, sanitizeArgs } from '../shared/args.ts';
 import { type DesignDoc, findNode, isBoundValue, propsOf, textOf } from '../shared/design.ts';
 import type { ElementInfo } from '../shared/protocol.ts';
 import { linkPropToArg, linkTextToArg, unlinkProp, unlinkText, useStore } from './store.ts';
@@ -30,7 +30,7 @@ export function ArgLinks({
   const [args] = useArgs();
   const node = selection?.node ? findNode(design, selection.node) : undefined;
   if (!enabled || !node || node.kind === 'text') return null;
-  const live = sanitizeArgs(args);
+  const live = sanitizeArgs(args, MAX_READ_ARGS);
 
   // The text of an element or a component that is made of one text
   const only = node.children?.length === 1 ? node.children[0] : undefined;
