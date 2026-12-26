@@ -351,6 +351,8 @@ export interface DuplicateRequest {
   overrides?: ElementOverride[];
   /** The document of the page being duplicated, when it has unsaved changes to it */
   design?: unknown;
+  /** Args to write into the copy's `args`, as in `SaveRequest` */
+  args?: unknown;
 }
 
 export interface DuplicateResult {
@@ -378,6 +380,8 @@ export interface SaveRequest {
   overrides: ElementOverride[];
   /** The document of a design page. Left out, what the story file holds stays as it is */
   design?: unknown;
+  /** Args to write into the story's `args` (plain values; the file's other args stay as they are) */
+  args?: unknown;
 }
 
 export interface NewScreenRequest {

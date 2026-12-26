@@ -6,6 +6,8 @@
 // field that is not listed is refused, so a document cannot carry anything the renderer does not
 // know about.
 
+import { isArgName, isArgValue, type Args } from './args.ts';
+
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
 export const ELEMENT_TAGS = [
@@ -71,6 +73,11 @@ export interface ComponentNode extends NodeBase {
   /** The id of a story of the design system. The renderer loads it and renders its `component` */
   story: string;
   props?: Record<string, Json>;
+  /**
+   * Props that follow a story arg: prop name to arg name. The prop's own value stays as the
+   * fallback, shown while the arg holds nothing the prop may take (see `propsOf`)
+   */
+  bind?: Record<string, string>;
   children?: DesignNode[];
 }
 
@@ -83,7 +90,10 @@ export interface ElementNode extends NodeBase {
 
 export interface TextNode extends NodeBase {
   kind: 'text';
+  /** The fallback text. With `arg`, the page shows the arg's value instead (see `textOf`) */
   text: string;
+  /** The name of the story arg this text follows, so the Controls panel edits it */
+  arg?: string;
 }
 
 export type DesignNode = ComponentNode | ElementNode | TextNode;
@@ -245,10 +255,32 @@ function checkAttrs(value: unknown, tag: string, where: string): Record<string, 
 }
 
 const KEYS = {
-  component: ['id', 'name', 'kind', 'story', 'props', 'children'],
+  component: ['id', 'name', 'kind', 'story', 'props', 'bind', 'children'],
   element: ['id', 'name', 'kind', 'tag', 'attrs', 'children'],
-  text: ['id', 'name', 'kind', 'text'],
+  text: ['id', 'name', 'kind', 'text', 'arg'],
 } as const;
+
+export const MAX_BINDINGS = 20;
+
+/** A prop name that props may carry. An arg's value is text, so a name that takes text is checked */
+const isBindableProp = (prop: string) =>
+  prop.length <= 60 && !FORBIDDEN_PROP.test(prop) && !isForbiddenKey(prop, '');
+
+function checkBind(value: unknown, where: string): Record<string, string> {
+  if (!isPlainObject(value)) return fail(`${where}: bind must be an object`);
+  const entries = Object.entries(value);
+  if (entries.length > MAX_BINDINGS) fail(`${where}: too many linked props (max ${MAX_BINDINGS})`);
+  const result: Record<string, string> = {};
+  for (const [prop, arg] of entries) {
+    // The value is text, so a prop that reads as an event handler (`onclick`) is refused
+    if (!isBindableProp(prop) || isHandlerName(prop, 'text')) {
+      fail(`${where}: prop "${prop.slice(0, 40)}" cannot follow an arg`);
+    }
+    if (!isArgName(arg)) fail(`${where}: "${prop.slice(0, 40)}" follows an arg with a bad name`);
+    result[prop] = arg as string;
+  }
+  return result;
+}
 
 interface Walk {
   seen: Set<string>;
@@ -287,7 +319,12 @@ function checkNode(raw: unknown, depth: number, walk: Walk): DesignNode {
     if (typeof text !== 'string' || text.length > MAX_NODE_TEXT) {
       fail(`${id}: text must be a string of at most ${MAX_NODE_TEXT} characters`);
     }
-    return { ...base, kind, text: text as string };
+    const node: TextNode = { ...base, kind, text: text as string };
+    if (raw.arg !== undefined) {
+      if (!isArgName(raw.arg)) fail(`${id}: arg is not a valid arg name`);
+      node.arg = raw.arg as string;
+    }
+    return node;
   }
 
   const children = (): DesignNode[] | undefined => {
@@ -304,6 +341,10 @@ function checkNode(raw: unknown, depth: number, walk: Walk): DesignNode {
     if (props !== undefined) {
       const checked = checkProps(props, id);
       if (Object.keys(checked).length > 0) node.props = checked;
+    }
+    if (raw.bind !== undefined) {
+      const checked = checkBind(raw.bind, id);
+      if (Object.keys(checked).length > 0) node.bind = checked;
     }
     const list = children();
     if (list) node.children = list;
@@ -495,3 +536,45 @@ export function nodeLabel(node: DesignNode) {
 
 export const sameDesign = (a: DesignDoc | undefined, b: DesignDoc | undefined) =>
   JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+// ---- Following args ---------------------------------------------------------------------------
+// A text or a prop may follow a story arg, so the Controls panel edits it. The values come from
+// the preview's args, which anything running there can set, so what is used is checked here the way
+// a document's own text and props are: text may be any string; a prop takes a string, a number or
+// a boolean, and a string is refused when a browser would take it for a URL it can run.
+
+/** Whether an arg's value may be the value of the prop `prop` */
+export const isBoundValue = (prop: string, value: unknown) =>
+  isArgValue(value) &&
+  isBindableProp(prop) &&
+  (typeof value !== 'string' || !looksLikeUnsafeUrl(value));
+
+const own = (args: Args | undefined, name: string) =>
+  args && Object.hasOwn(args, name) ? args[name] : undefined;
+
+/** The text a text node shows: its arg's value when that is a string, its own text otherwise */
+export function textOf(node: TextNode, args?: Args): string {
+  const value = node.arg ? own(args, node.arg) : undefined;
+  return typeof value === 'string' && value.length <= MAX_NODE_TEXT ? value : node.text;
+}
+
+/** The props a component node renders with: its own, over which the args it follows are laid */
+export function propsOf(node: ComponentNode, args?: Args): Record<string, Json> {
+  const props: Record<string, Json> = { ...node.props };
+  for (const [prop, name] of Object.entries(node.bind ?? {})) {
+    const value = own(args, name);
+    if (value !== undefined && isBoundValue(prop, value)) props[prop] = value;
+  }
+  return props;
+}
+
+/** The names of the args a document follows */
+export function boundArgs(doc: DesignDoc): string[] {
+  const names = new Set<string>();
+  walkNodes(doc.nodes, (node) => {
+    if (node.kind === 'text' && node.arg) names.add(node.arg);
+    if (node.kind === 'component')
+      for (const name of Object.values(node.bind ?? {})) names.add(name);
+  });
+  return [...names];
+}

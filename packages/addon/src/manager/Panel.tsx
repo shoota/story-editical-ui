@@ -35,14 +35,18 @@ import { openCompare } from './Compare.tsx';
 import { DesignSection } from './DesignSection.tsx';
 import { TokenPicker, useTokenResolver } from './TokenPicker.tsx';
 import {
+  argsSavedIn,
+  argsToSave,
   clearClip,
   copyComponent,
   createId,
   discardDraft,
   editElement,
   getState,
+  initialArgsOf,
   pasteClip,
   redo,
+  removeDraftArg,
   removeOverride,
   request,
   resetHistory,
@@ -99,12 +103,20 @@ function Editor({ story }: { story: Story }) {
   const overrides = draft?.overrides ?? saved;
   const [server, setServer] = useState<ServerInfo | null>();
 
-  // Once the saved edits reach the story's parameters, the draft has done its job
+  // Once the saved edits reach the story's parameters (and its args), the draft has done its job
+  const initialArgs = JSON.stringify((story as { initialArgs?: unknown }).initialArgs ?? null);
   useEffect(() => {
-    if (draft && story.prepared && sameDraft(draft, { overrides: saved, design: savedDesign })) {
+    if (!draft || !story.prepared) return;
+    const stored: Draft = { overrides: saved, design: savedDesign };
+    if (
+      sameDraft(draft, {
+        ...stored,
+        ...(draft.args ? { args: argsSavedIn(initialArgsOf(story.id), draft.args) } : {}),
+      })
+    ) {
       writeDraft(story.id, null);
     }
-  }, [draft, saved, savedDesign, story.prepared]);
+  }, [draft, saved, savedDesign, story.prepared, initialArgs]);
 
   useEffect(() => {
     request<ServerInfo>(EVENTS.SERVER_INFO_REQUEST, {}, 5000).then(
@@ -182,6 +194,7 @@ function StorySection({ story, draft }: { story: Story; draft?: Draft }) {
         newName: name.trim(),
         overrides,
         design: draft && carry ? draft.design : undefined,
+        args: draft && carry ? argsToSave(story.id, draft) : undefined,
       });
       if (overrides) {
         writeDraft(story.id, null);
@@ -650,6 +663,12 @@ function LayersSection({ story, selection }: { story: Story; selection?: Element
   );
 }
 
+/** What an arg edit says, in a line */
+const describeArg = (value: string | number | boolean) =>
+  typeof value === 'string'
+    ? `“${value.length > 60 ? `${value.slice(0, 60)}…` : value}”`
+    : String(value);
+
 function openSource(api: ReturnType<typeof useStorybookApi>, source: string) {
   const [, file, line, column] = /^(.*):(\d+):(\d+)$/.exec(source) ?? [];
   if (file) api.openInEditor({ file, line: Number(line), column: Number(column) });
@@ -672,6 +691,7 @@ function ChangesSection(props: { story: Story; draft?: Draft; overrides: Element
         overrides: normalizeOverrides(overrides),
         // Left out when there is no document or the feature is off: the file keeps what it has
         design: getState().features.design ? draft?.design : undefined,
+        args: argsToSave(story.id, draft),
       });
       setStatus({ text: 'Saved to the story file' });
     } catch (error) {
@@ -689,6 +709,22 @@ function ChangesSection(props: { story: Story; draft?: Draft; overrides: Element
       <Note>
         Story-scoped overrides applied to the preview. The component source is not changed.
       </Note>
+      {Object.entries(draft?.args ?? {}).map(([name, value]) => (
+        <Row key={`arg:${name}`}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div>Arg {name}</div>
+            <Note>{describeArg(value)}</Note>
+          </div>
+          <Button
+            size="small"
+            variant="ghost"
+            ariaLabel={false}
+            onClick={() => removeDraftArg(story.id, name)}
+          >
+            Revert
+          </Button>
+        </Row>
+      ))}
       {overrides.map((override) => (
         <Row key={override.selector}>
           <div style={{ flex: 1, minWidth: 0 }}>

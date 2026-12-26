@@ -1,3 +1,4 @@
+import { type Args, sameArgs, sanitizeArgs } from './args.ts';
 import { applyClassPatch, normalizeClasses } from './classes.ts';
 import { type DesignDoc, parseDesign, sameDesign, selectorNode, walkNodes } from './design.ts';
 import {
@@ -21,6 +22,8 @@ export const DRAFT_KEY = 'story-editor:drafts';
 export interface Draft {
   overrides: ElementOverride[];
   design?: DesignDoc;
+  /** Args the editor has set (a text that is the value of an arg is edited through the arg) */
+  args?: Args;
 }
 
 export type Drafts = Record<string, Draft>;
@@ -70,7 +73,9 @@ const keepOverrides = (list: unknown[]) =>
  * otherwise, so nothing else may act on it (it would be saved into a story that is not a page)
  */
 export const withoutStrayDesign = (draft: Draft | undefined, savedDesign: unknown) =>
-  draft?.design && !savedDesign ? { overrides: draft.overrides } : draft;
+  draft?.design && !savedDesign
+    ? { overrides: draft.overrides, ...(draft.args ? { args: draft.args } : {}) }
+    : draft;
 
 /** An edit never names a node that is not on the page: the node's id could be handed out again */
 export function withoutOrphanOverrides(draft: Draft): Draft {
@@ -94,12 +99,18 @@ function readDrafts(raw: string | null): Drafts {
       if (Array.isArray(value)) {
         drafts[storyId] = { overrides: keepOverrides(value) };
       } else if (value && typeof value === 'object') {
-        const { overrides, design } = value as { overrides?: unknown; design?: unknown };
+        const { overrides, design, args } = value as {
+          overrides?: unknown;
+          design?: unknown;
+          args?: unknown;
+        };
         const draft: Draft = {
           overrides: Array.isArray(overrides) ? keepOverrides(overrides) : [],
         };
         const doc = design === undefined ? undefined : parseDesign(design);
         if (doc) draft.design = doc;
+        const kept = sanitizeArgs(args);
+        if (Object.keys(kept).length > 0) draft.args = kept;
         drafts[storyId] = draft;
       }
     }
@@ -110,7 +121,9 @@ function readDrafts(raw: string | null): Drafts {
 }
 
 export const sameDraft = (a: Draft, b: Draft) =>
-  sameOverrides(a.overrides, b.overrides) && sameDesign(a.design, b.design);
+  sameOverrides(a.overrides, b.overrides) &&
+  sameDesign(a.design, b.design) &&
+  sameArgs(a.args, b.args);
 
 const KINDS = new Map<string, string>(STYLE_PROPERTY_DEFS.map((def) => [def.name, def.kind]));
 const ORDER = new Map<string, number>(STYLE_PROPERTIES.map((name, index) => [name, index]));

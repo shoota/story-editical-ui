@@ -3,8 +3,9 @@ import { isAbsolute, relative, resolve } from 'node:path';
 import { formatFileContent, getProjectRoot } from 'storybook/internal/common';
 import { sanitize, storyNameFromExport, toId } from 'storybook/internal/csf';
 import { type CsfFile, printCsf, readCsf, unwrapExpression } from 'storybook/internal/csf-tools';
+import { type ArgValue, sanitizeArgs } from '../shared/args.ts';
 import { MAX_CLASS_CHANGES, normalizeClasses } from '../shared/classes.ts';
-import { type DesignDoc, sanitizeDesign } from '../shared/design.ts';
+import { boundArgs, type DesignDoc, sanitizeDesign } from '../shared/design.ts';
 import {
   isOverrideSelector,
   MAX_OVERRIDES,
@@ -157,7 +158,7 @@ function writeOverrides(
   exportName: string,
   overrides: ElementOverride[],
   design?: DesignDoc | null,
-) {
+): DesignDoc | undefined {
   const story = findObject(csf, exportName);
   // Setting down to `storyEditor.overrides` would complicate the case where the spread source has
   // no storyEditor, so replace `storyEditor` as a whole
@@ -207,6 +208,7 @@ function writeOverrides(
   if (result && !result.ok) {
     throw new StoryEditorError(`Cannot rewrite parameters: ${result.diagnostic.message}`);
   }
+  return document;
 }
 
 /**
@@ -219,6 +221,7 @@ export function duplicateInCsf(
   newName: string,
   overrides?: ElementOverride[],
   design?: DesignDoc | null,
+  args?: unknown,
 ) {
   if (!IDENTIFIER.test(newName)) {
     throw new StoryEditorError(`Cannot use as an export name: ${newName}`);
@@ -264,7 +267,8 @@ export function duplicateInCsf(
         const removed = copy.remove(['name']);
         if (!removed.ok) copy.set(['name'], storyNameFromExport(newName));
       }
-      if (overrides) writeOverrides(csf, newName, overrides, design);
+      const written = overrides ? writeOverrides(csf, newName, overrides, design) : undefined;
+      writeArgs(csf, newName, args, written);
     } catch (error) {
       failure = error;
       return false;
@@ -281,11 +285,15 @@ export async function save(file: string, csf: CsfFile) {
 
 export async function duplicateStory(
   file: string,
-  { storyId, newName, overrides, design }: DuplicateRequest,
+  { storyId, newName, overrides, design, args }: DuplicateRequest,
   allowDesign = true,
+  allowArgs = true,
 ): Promise<DuplicateResult> {
   if (design !== undefined && design !== null && !allowDesign) {
     throw new StoryEditorError('Design pages are turned off (addon option "features")');
+  }
+  if (args !== undefined && !allowArgs) {
+    throw new StoryEditorError('Args are turned off (addon option "features")');
   }
   const { csf, story } = await readStory(file, storyId);
   duplicateInCsf(
@@ -294,22 +302,62 @@ export async function duplicateStory(
     newName,
     overrides && sanitizeOverrides(overrides),
     sanitizeDesignInput(design),
+    args,
   );
   await save(file, csf);
   const componentId = storyId.split('--')[0]!;
   return { newStoryId: toId(componentId, storyNameFromExport(newName)), exportName: newName };
 }
 
+/** The controls an arg gets when the page follows it: a text field, a number field or a switch */
+const controlFor = (value: ArgValue) =>
+  typeof value === 'number' ? 'number' : typeof value === 'boolean' ? 'boolean' : 'text';
+
+/**
+ * Sets args in the story's `args` object, one by one, so that the args the file has are kept. A
+ * name and a value are checked again here (they come from a request); what is not valid is left
+ * out. An arg that the page follows also gets an `argTypes` entry of a fixed shape if the story has
+ * none for it, so the Controls panel shows a field for it
+ */
+function writeArgs(csf: CsfFile, exportName: string, input: unknown, document?: DesignDoc) {
+  const args = sanitizeArgs(input);
+  const names = Object.keys(args);
+  if (names.length === 0) return;
+  const story = findObject(csf, exportName);
+  const followed = new Set(document ? boundArgs(document) : []);
+  for (const name of names) {
+    const result = story.set(['args', name], args[name] as never);
+    if (!result.ok) {
+      throw new StoryEditorError(
+        `Cannot write the arg "${name}" (the story's args are not written out in its file): ${result.diagnostic.message}`,
+      );
+    }
+    if (followed.has(name) && story.inspect(['argTypes', name]).kind === 'missing') {
+      const typed = story.set(['argTypes', name], { control: controlFor(args[name]!) } as never);
+      if (!typed.ok) {
+        throw new StoryEditorError(
+          `Cannot write the control of the arg "${name}": ${typed.diagnostic.message}`,
+        );
+      }
+    }
+  }
+}
+
 export async function saveOverrides(
   file: string,
-  { storyId, overrides, design }: SaveRequest,
+  { storyId, overrides, design, args }: SaveRequest,
   allowDesign = true,
+  allowArgs = true,
 ) {
   if (design !== undefined && !allowDesign) {
     throw new StoryEditorError('Design pages are turned off (addon option "features")');
   }
+  if (args !== undefined && !allowArgs) {
+    throw new StoryEditorError('Args are turned off (addon option "features")');
+  }
   const document = sanitizeDesignInput(design);
   const { csf, story } = await readStory(file, storyId);
-  writeOverrides(csf, story.exportName!, sanitizeOverrides(overrides), document);
+  const written = writeOverrides(csf, story.exportName!, sanitizeOverrides(overrides), document);
+  writeArgs(csf, story.exportName!, args, written);
   await save(file, csf);
 }
