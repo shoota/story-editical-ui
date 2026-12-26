@@ -306,6 +306,14 @@ async (page) => {
       out.catalogs = { events: seen.length, sawDummy: seen.some((text) => text.includes('fx-dummy')) };
       expect('the catalogs were read again (the check is not vacuous)', out.catalogs.sawDummy, out.catalogs);
       expect('the copies are not in the catalogs', !seen.some((text) => text.includes('data-se-force')), seen.filter((t) => t.includes('data-se-force')).map((t) => t.slice(0, 200)));
+      // "Copy as HTML" reads the story's own markup, so the state is forced on the story's button
+      // (the fixtures are outside the story's root and would never be in it)
+      await clear();
+      await frame.locator('#storybook-root button').first().click({ position: { x: 4, y: 4 } });
+      await page.waitForTimeout(800);
+      await park();
+      await toggle('hover').click();
+      await page.waitForTimeout(800);
       const html = await page.evaluate(
         () =>
           new Promise((resolve) => {
@@ -321,7 +329,7 @@ async (page) => {
           }),
       );
       expect('"Copy as HTML" has an answer', html.ok === true && html.html.includes('rt-Button'), html.error);
-      expect('and the page has the mark at that moment', (await frame.locator('[data-se-force]').count()) > 0);
+      expect('and the story\'s own button has the mark at that moment', (await frame.locator('#storybook-root button[data-se-force]').count()) > 0);
       expect('but the HTML does not', !html.html.includes('data-se-force'));
       await clear();
       await frame.locator('#fx-dummy').evaluate((e) => e.remove());

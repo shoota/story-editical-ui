@@ -226,6 +226,18 @@ async (page) => {
       await editMode(false);
       out.afterEditOff = { marks: await marked(), rules: await countRules() };
       expect('leaving edit mode takes it off', out.afterEditOff.marks === 0 && out.afterEditOff.rules === rules0, out.afterEditOff);
+      // Back in edit mode with the same element still selected (not clicked again), the buttons do
+      // not claim a state that is not on the page. (This comes before any request of the flow's own:
+      // a request makes the preview report the selection again, which would hide the check)
+      await editMode(true);
+      out.afterEditOff.backOn = {
+        buttons: await panel.getByRole('button', { name: /^:(hover|focus|focus-visible|active|disabled)$/ }).count(),
+        pressed: await pressed(),
+      };
+      expect('the buttons are there again', out.afterEditOff.backOn.buttons === 5, out.afterEditOff.backOn);
+      expect('and none shows a state that is not forced', out.afterEditOff.backOn.pressed.length === 0, out.afterEditOff.backOn);
+      await editMode(false);
+
       // Outside edit mode the group is not offered, and a request that arrives anyway is not carried out
       out.afterEditOff.buttons = await panel.getByRole('button', { name: /^:(hover|focus|focus-visible|active|disabled)$/ }).count();
       expect('the States group is not offered outside edit mode', out.afterEditOff.buttons === 0, out.afterEditOff);
@@ -266,10 +278,15 @@ async (page) => {
       await park();
       await toggle('hover').click();
       await page.waitForTimeout(600);
+      // The old element gets a property of its own: a new element will not have it
+      await btn.evaluate((e) => {
+        e.__beforeRemount = true;
+      });
       await page.evaluate(() =>
         window.__STORYBOOK_ADDONS_CHANNEL__.emit('forceRemount', { storyId: 'radix-button--solid' }),
       );
       await page.waitForTimeout(2500);
+      expect('the remount replaced the element (the check is not vacuous)', (await btn.evaluate((e) => e.__beforeRemount)) === undefined);
       const afterRemount = await look();
       out.remount = { marked: await btn.getAttribute('data-se-force'), differences: diff(realHover, afterRemount).length };
       expect('after a remount the new element has the mark', out.remount.marked === 'hover', out.remount);

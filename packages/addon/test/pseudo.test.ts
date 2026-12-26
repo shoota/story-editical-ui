@@ -6,6 +6,7 @@ import {
   isPseudoState,
   normalizeStates,
   PSEUDO_STATES,
+  stripForceMark,
 } from '../src/shared/pseudo.ts';
 
 const force = (selector: string, ...states: string[]) =>
@@ -93,11 +94,33 @@ describe('forceSelector', () => {
 
   test('pseudo-elements and nesting keep their place', () => {
     assert.equal(force('.a:hover::before', 'hover'), `.a${is('hover')}::before`);
-    assert.equal(force('.a::before:hover', 'hover'), `.a::before${is('hover')}`);
-    assert.equal(force('::part(label):hover', 'hover'), `::part(label)${is('hover')}`);
     assert.equal(force('&:hover', 'hover'), `&${is('hover')}`);
     assert.equal(force('& :focus-visible', 'focus-visible'), `& ${is('focus-visible')}`);
     assert.equal(force('.a::hover', 'hover'), null);
+  });
+
+  test('a state after a pseudo-element, or inside its parentheses, is left as it is (the mark cannot match there)', () => {
+    for (const selector of [
+      '.a::before:hover',
+      '::part(label):hover',
+      '.a::-webkit-scrollbar-thumb:hover',
+      '::slotted(.b:hover)',
+      '.a::part(x):hover:focus',
+    ]) {
+      assert.equal(force(selector, 'hover', 'focus'), null, selector);
+    }
+    // What is next to it in a list, or before it, is still rewritten
+    assert.equal(
+      force('.a::-webkit-scrollbar-thumb:hover, .b:hover', 'hover'),
+      `.a::-webkit-scrollbar-thumb:hover, .b${is('hover')}`,
+    );
+    assert.equal(force('.a:hover::part(x)', 'hover'), `.a${is('hover')}::part(x)`);
+    assert.equal(
+      force('.a::part(x):hover > .b:hover', 'hover'),
+      `.a::part(x):hover > .b${is('hover')}`,
+    );
+    // And what comes after the closing parenthesis keeps the state of its compound
+    assert.equal(force('.a:not(.b)::before:hover', 'hover'), null);
   });
 
   test('a state that is written like a function is not a state', () => {
@@ -132,18 +155,18 @@ describe('forceSelector', () => {
     assert.equal(force(':not(:hover', 'hover'), null);
   });
 
-  test('the work is linear in the size of the selector', () => {
-    // 1,900 characters of states: nothing in the scan goes back over what it has read
+  test('a selector as long as is read stays small and quick, and a longer one is not read', () => {
+    // 1,900 characters of states, the worst growth there is: each state is a few times longer
     const selector = `.a${':hover'.repeat(270)}`;
     assert.ok(selector.length < 2000);
     const started = performance.now();
     const out = force(selector, 'hover');
     assert.ok(performance.now() - started < 200);
-    // It is cut off by its own size limit rather than made large
-    assert.ok(out === null || out.length <= 16_000);
+    assert.ok(out !== null && out.length < selector.length * 7, String(out?.length));
+    assert.equal(force(`.a${':hover'.repeat(400)}`, 'hover'), null);
   });
 
-  test('anything that comes out is something a browser can use, for the inputs a stylesheet has', () => {
+  test('what comes out for the inputs a stylesheet has is balanced', () => {
     const origin = [
       '.a:hover',
       '.a:hover, .b:focus',
@@ -166,6 +189,22 @@ describe('forceSelector', () => {
   });
 });
 
+describe('stripForceMark', () => {
+  test('takes the mark out of a tag, wherever it is, and nothing else', () => {
+    assert.equal(
+      stripForceMark(
+        '<a data-se-force="hover focus" href="/x">x<b data-se-force="hover">y</b></a>',
+      ),
+      '<a href="/x">x<b>y</b></a>',
+    );
+    assert.equal(
+      stripForceMark('<a data-se-loc="s:1:1" title="data-se-force">x</a>'),
+      '<a data-se-loc="s:1:1" title="data-se-force">x</a>',
+    );
+    assert.equal(stripForceMark(''), '');
+  });
+});
+
 describe('the states', () => {
   test('the five of the plan, and the ones that an element has when something in it has them', () => {
     assert.deepEqual([...PSEUDO_STATES], ['hover', 'focus', 'focus-visible', 'active', 'disabled']);
@@ -185,6 +224,21 @@ describe('the states', () => {
     for (const bad of [undefined, null, 'hover', { 0: 'hover', length: 1 }, 7]) {
       assert.deepEqual(normalizeStates(bad), []);
     }
+  });
+
+  test('normalizeStates reads only the first 64 entries of a long list', () => {
+    let reads = 0;
+    const counted = new Proxy(
+      Array.from({ length: 100_000 }, () => 'hover'),
+      {
+        get(target, key, receiver) {
+          if (typeof key === 'string' && /^\d+$/.test(key)) reads++;
+          return Reflect.get(target, key, receiver);
+        },
+      },
+    );
+    assert.deepEqual(normalizeStates(counted), ['hover']);
+    assert.ok(reads > 0 && reads <= 64, String(reads));
   });
 
   test('normalizeStates reads a list that is too long or hostile without throwing', () => {

@@ -1,7 +1,9 @@
 // Pseudo-class states (M8, `pseudoStates`), part 3: the feature is off until it is listed. The first
 // example does not list it: the panel has no States group, and the page's sheets and elements are
-// left as they were while an element is selected and edit mode is on. Writes no file. The dev
-// server of `examples/react-vite` must be running on port 6006.
+// left as they were while an element is selected and edit mode is on. This checks the interface;
+// it does not call the manager's `setPseudoStates` (whose gate is the other half), so deleting that
+// gate would not fail it. Writes no file. The dev server of `examples/react-vite` must be running
+// on port 6006.
 async (page) => {
   const out = { failed: [] };
   try {

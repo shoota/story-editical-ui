@@ -163,8 +163,12 @@ export function setupEditor(channel: Channel) {
     gesture?.cancel();
     if (!enabled) {
       hover(undefined);
-      forcedStates = [];
-      syncPseudo();
+      // The manager is told too, or it would still show the state as forced when edit mode is back
+      if (forcedStates.length > 0) {
+        forcedStates = [];
+        lastEmitted = '';
+        refresh();
+      }
     }
     placeSelection();
     channel.emit(EVENTS.EDIT_MODE_CHANGED, { enabled });
