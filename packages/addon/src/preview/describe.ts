@@ -1,6 +1,7 @@
 import { MAX_ELEMENT_CLASSES } from '../shared/classes.ts';
 import { isNodeId, NODE_ATTR, nodeSelector } from '../shared/design.ts';
 import { toKebabCase } from '../shared/overrides.ts';
+import { stripForceMark } from '../shared/pseudo.ts';
 import {
   type EditTarget,
   type ElementInfo,
@@ -79,7 +80,8 @@ export function describe(element: Element, mount: Mount): ElementInfo {
     tag: element.localName,
     label: labelFor(element),
     sources: sourcesOf(element, mount),
-    html: element.outerHTML.slice(0, 2000),
+    // The mark of a forced state is the editor's, not the page's: it is not shown or sent on
+    html: stripForceMark(element.outerHTML).slice(0, 2000),
     display: style.display,
     text: original !== null && original.length <= MAX_TEXT_LENGTH ? original : null,
     computed: Object.fromEntries(

@@ -223,6 +223,22 @@ describe('prompt', () => {
     // The rules mention the attribute name, so check that no attribute is left in the HTML, including the `="`
     assert.ok(!prompt.includes('data-se-loc="'));
   });
+
+  test('the mark of a forced state is not in the HTML the agent is shown', () => {
+    const prompt = buildPrompt({
+      storyId: 'example-card--default',
+      storyTitle: 'Example/Card / Default',
+      importPath: './Card.stories.tsx',
+      instruction: 'Make the name stand out',
+      selection: {
+        ...selection,
+        html: '<button class="b" data-se-force="hover focus" data-se-loc="src/B.tsx:1:1">Go</button>',
+      },
+      overrides: [],
+    });
+    assert.ok(prompt.includes('<button class="b">Go</button>'), prompt);
+    assert.ok(!prompt.includes('data-se-force="'));
+  });
 });
 
 describe('applyPatch / updateOverrides', () => {

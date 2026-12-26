@@ -37,6 +37,7 @@ Open the **Story Editor** panel (the example puts it on the right).
 | Take a file write back | The "File changes" section lists the files the addon wrote in this session (a save, a pasted component, a copy of a story, a new screen). "Take back" puts the file as it was, as long as it still holds what the write left; the edits of a saved story come back as its draft, and a copy or a new screen is deleted. The server forgets them when it restarts, and what the agent writes is not covered; after a copy that took edits along was taken back, a later paste in the same dev-server session was seen to reload the preview (restart the dev server to clear it) (see [Taking a write back](docs/design.md#317-taking-a-file-write-back)) |
 | Export | On a design page, "Copy as component (TSX)" gives a React component that renders what the page renders: elements, components (imported the way their story files import them) with the props the page shows, and the layout and class edits of its elements. Edits it cannot put in code are listed next to it. "Copy as HTML" gives the markup of any story's canvas without the editor's marks. Nothing is written to a file (see [Export](docs/design.md#316-export)) |
 | Edit a component's props | On a design page, select a component: the "Props" group has a field for each prop its story describes in `argTypes` (a select for a list of choices, a checkbox, a number, text, JSON for a list or an object), and for the props the node has that the story does not describe, and for the args the story gives when it has no `argTypes` (a component from a package has none), typed by their value. "Reset" takes a prop off, so the component's own default applies. A prop that follows an arg changes the arg (see [Props inspector](docs/design.md#315-props-inspector)) |
+| See a state without the pointer or the keyboard (optional) | Turn on `features: { pseudoStates: true }` (the Radix example does). Select an element and use "States" in the panel: `:hover`, `:focus`, `:focus-visible`, `:active` and `:disabled` are forced on it, so its look in that state can be seen and checked while it stays selected in edit mode. Nothing is saved or exported. What it cannot show: [docs/design.md §3.19](docs/design.md#319-forcing-pseudo-class-states-pseudostates) |
 | Try it on a design system from npm | `npm run storybook:radix` starts a second example that uses [Radix Themes](https://www.radix-ui.com/themes) as it comes from the package: its 1,200 tokens, its classes (the breakpoint ones too), and its components on a design page, with `Callout.Root` and `Callout.Text` as parts of one component. What it showed and what it still cannot do: [docs/design.md §3.18](docs/design.md#318-a-second-example-on-a-design-system-from-npm-radix-themes) |
 | Copy a component to another story | In edit mode, select an element, click "Copy component" (or press Cmd/Ctrl+C), open another story, and click "Paste into this story" (or press Cmd/Ctrl+V). The component is added after what that story renders, and the story file is rewritten (dev server only) |
 | Save edits | "Save to this story" (writes to `parameters.storyEditor` in the story file) |
@@ -62,8 +63,8 @@ addons: [
       // To stop embedding JSX locations
       // sourceStamp: false,
       // Core features (tokens, classes, design, args) are on by default and can be switched off. Optional
-      // features (none yet) are off until listed here.
-      // features: { tokens: false, classes: false, design: false, args: false },
+      // features are off until listed here (pseudoStates: force :hover, :focus, … on the selected element).
+      // features: { tokens: false, classes: false, design: false, args: false, pseudoStates: true },
     },
   },
 ],

@@ -4,6 +4,9 @@ import { UI_ATTR } from './overlay.ts';
 // What the preview knows about the page's stylesheets. Design tokens and classes are both read
 // from them, so the walk and the watcher are shared: one set of observers, however many catalogs.
 
+/** The rules the addon has put into the page's own sheets (copies that force a state): not the page's, so no catalog reads them */
+export const ownRules = new WeakSet<CSSRule>();
+
 /** The style elements the addon itself writes (overrides and the live preview of a drag) */
 const isOwnSheet = (sheet: CSSStyleSheet) => {
   const node = sheet.ownerNode;
@@ -49,6 +52,7 @@ export function walkStyleSheets(visitor: RuleVisitor): { unreadable: number } {
   const walk = (rules: CSSRuleList, context: string[], parent: string, depth: number) => {
     if (depth > MAX_DEPTH) return;
     for (const rule of Array.from(rules)) {
+      if (ownRules.has(rule)) continue;
       if (rule instanceof CSSStyleRule) {
         visitor.style?.(rule, context, parent);
         // Engines without CSS nesting have no `cssRules` on a style rule
@@ -128,7 +132,8 @@ function start() {
 
   // Theme switches are usually an attribute or a class on `html` or `body`
   const themeObserver = new MutationObserver((records) => {
-    if (records.some((record) => record.attributeName !== 'data-se-editing')) schedule();
+    // The editor's own marks (`data-se-editing`, `data-se-force`) are not a theme
+    if (records.some((record) => !record.attributeName?.startsWith('data-se-'))) schedule();
   });
   themeObserver.observe(document.documentElement, { attributes: true });
   themeObserver.observe(document.body, { attributes: true });

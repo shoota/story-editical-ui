@@ -16,6 +16,8 @@ export const EVENTS = {
   SET_EDIT_MODE: `${ADDON_ID}/set-edit-mode`,
   SELECT_ELEMENT: `${ADDON_ID}/select-element`,
   HOVER_ELEMENT: `${ADDON_ID}/hover-element`,
+  /** Forces pseudo-class states (`{ states }`, from `PSEUDO_STATES`) on the selected element, for as long as it stays selected */
+  SET_PSEUDO: `${ADDON_ID}/set-pseudo`,
   REQUEST_TREE: `${ADDON_ID}/request-tree`,
   /** Starts collecting the catalogs that are named (`{ tokens, classes }`) and sends them; sends them again when already started */
   REQUEST_CATALOGS: `${ADDON_ID}/request-catalogs`,
@@ -323,6 +325,8 @@ export interface ElementInfo {
   classes: string[];
   /** On a design page, the id of the node this element belongs to (the nearest one above it) */
   node?: string;
+  /** The pseudo-class states forced on this element (`pseudoStates`) */
+  pseudo?: string[];
 }
 
 export interface DesignDescribeRequest {

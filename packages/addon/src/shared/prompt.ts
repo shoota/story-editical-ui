@@ -1,6 +1,7 @@
 import { normalizeClasses } from './classes.ts';
 import { normalizeOverrides, styleEntries, toKebabCase } from './overrides.ts';
 import { type ElementInfo, type ElementOverride, PARAM_KEY, SOURCE_ATTR } from './protocol.ts';
+import { stripForceMark } from './pseudo.ts';
 
 export interface PromptInput {
   storyId: string;
@@ -58,7 +59,10 @@ export function buildPrompt(input: PromptInput) {
   const overrides = normalizeOverrides(input.overrides);
   const { selection } = input;
   if (selection) {
-    const html = selection.html.replace(new RegExp(` ${SOURCE_ATTR}="[^"]*"`, 'g'), '');
+    const html = stripForceMark(selection.html).replace(
+      new RegExp(` ${SOURCE_ATTR}="[^"]*"`, 'g'),
+      '',
+    );
     // The rendered HTML and the element name excerpt contain the text edited in the GUI
     const edited = overrides.find((item) => item.selector === selection.selector && item.text);
     sections.push(

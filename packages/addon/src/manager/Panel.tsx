@@ -32,6 +32,7 @@ import {
 } from '../shared/protocol.ts';
 import { APPLY_INSTRUCTION, buildPrompt, describeOverride } from '../shared/prompt.ts';
 import { ClassEditor } from './ClassEditor.tsx';
+import { PseudoStates } from './PseudoStates.tsx';
 import { openCompare } from './Compare.tsx';
 import { DesignSection } from './DesignSection.tsx';
 import { ExportSection } from './ExportSection.tsx';
@@ -575,6 +576,7 @@ function PartsSection(props: {
             current={current}
             onPatch={(classes) => editElement(story.id, selectionTarget(selection), { classes })}
           />
+          <PseudoStates selection={selection} />
           <div>
             <Note>Text content</Note>
             {selection.text === null ? (

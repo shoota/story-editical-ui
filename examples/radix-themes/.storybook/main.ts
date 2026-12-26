@@ -4,7 +4,13 @@ import type { StorybookConfig } from '@storybook/react-vite';
 // straight from the package, so nothing of the design system is copied or wrapped here.
 const config: StorybookConfig = {
   stories: ['../src/**/*.stories.@(ts|tsx)'],
-  addons: ['storybook-addon-story-editor'],
+  addons: [
+    {
+      name: 'storybook-addon-story-editor',
+      // Optional features are off until listed: this example turns the ones that fit a design system on
+      options: { features: { pseudoStates: true } },
+    },
+  ],
   framework: '@storybook/react-vite',
   core: { disableTelemetry: true },
 };

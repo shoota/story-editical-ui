@@ -199,7 +199,7 @@ Milestones are ticked when they are merged. Each optional feature in §9 is one 
 | M6a export | done: a design page as a TSX component with imports from the story files, edits as `style`, `className` and text, the rest in the notes; copy as HTML (§4.4c, design.md §3.16) |
 | M6b file undo | done: the server keeps what each write replaced and takes it back only while the file is as the write left it; a list of file changes in the panel; the draft comes back (§4.5b, design.md §3.17) |
 | M7 OSS design system example | done: `examples/radix-themes` (Radix Themes 3.3.0); tokens (3,000, read where the theme wrapper declares them), class names with escapes, props from the story's args, flow 19; portals, component nodes as drop targets and other design systems left (design.md §3.18) |
-| `pseudoStates` | not started |
+| M8 `pseudoStates` | done: a States group (`:hover`, `:focus`, `:focus-visible`, `:active`, `:disabled`) forces a state on the selected element by copying the rules that carry it, each right after the original; nothing is saved; flow 20 compares it with the real state on Radix Themes (design.md §3.19) |
 | `contrast` | not started |
 | `viewports` | not started |
 | `themeMatrix` | not started |
@@ -238,7 +238,7 @@ Optional features that are specific to HTML being what Storybook renders. None o
 
 | Feature | What it does |
 | --- | --- |
-| `pseudoStates` | Force `:hover`, `:focus`, `:focus-visible`, `:active`, `:disabled` on the selected element, by cloning the matching CSSOM rules under a forcing attribute |
+| `pseudoStates` (done) | Force `:hover`, `:focus`, `:focus-visible`, `:active`, `:disabled` on the selected element, by cloning the matching CSSOM rules under a forcing attribute (each clone sits right after its original, so the cascade is the one a real state has) |
 | `viewports` | Show a screen at several widths side by side, with the container-query and media-query breakpoints found in the stylesheets |
 | `themeMatrix` | Render a screen in every theme the stylesheets define (`[data-theme="…"]`, `.dark`, `color-scheme`) in one grid |
 | `contrast` | WCAG contrast of every text and background pair from computed styles, with the failing elements outlined and a token pair suggested |
@@ -255,7 +255,7 @@ Optional features that are specific to HTML being what Storybook renders. None o
 | `htmlSnapshot` | Copy the canvas as static HTML with the computed styles that matter, or as a PNG |
 | `agent` | The AI agent that exists today (already opt-in) |
 
-Order of work for these is by usefulness to a design-system user: `pseudoStates`, `contrast`, `viewports`, `themeMatrix`, `contentStress`, then the rest.
+Order of work for these is by usefulness to a design-system user: `pseudoStates` (done), `contrast`, `viewports`, `themeMatrix`, `contentStress`, then the rest.
 
 ## 10. Security
 
