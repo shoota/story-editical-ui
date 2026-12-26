@@ -57,6 +57,8 @@ export const EVENTS = {
   /** How the story files import the components of the stories a design page uses (read-only) */
   EXPORT_IMPORTS_REQUEST: `${ADDON_ID}/export-imports-request`,
   NEW_SCREEN_REQUEST: `${ADDON_ID}/new-screen-request`,
+  /** Takes back a file the addon wrote, by the id the server gave when it wrote it */
+  UNDO_WRITE_REQUEST: `${ADDON_ID}/undo-write-request`,
   AGENT_RUN: `${ADDON_ID}/agent-run`,
   AGENT_CANCEL: `${ADDON_ID}/agent-cancel`,
   // server -> manager
@@ -374,9 +376,27 @@ export interface DuplicateRequest {
   args?: unknown;
 }
 
-export interface DuplicateResult {
+/** What a request that writes a file adds to its answer: the id to take the write back with */
+export interface Undoable {
+  undoId?: string;
+}
+
+export interface DuplicateResult extends Undoable {
   newStoryId: string;
   exportName: string;
+}
+
+export interface SaveResult extends Undoable {}
+
+export interface UndoRequest {
+  undoId: string;
+}
+
+export interface UndoResult {
+  /** The file, relative to the project */
+  file: string;
+  /** The write had created the file, and it is gone */
+  removed: boolean;
 }
 
 export interface ExportImportsRequest {
@@ -406,7 +426,7 @@ export interface PasteRequest {
   clip: ComponentClip;
 }
 
-export interface PasteResult {
+export interface PasteResult extends Undoable {
   name: string;
   /** The story the component was added to */
   exportName: string;
@@ -431,7 +451,7 @@ export interface NewScreenRequest {
   name: string;
 }
 
-export interface NewScreenResult {
+export interface NewScreenResult extends Undoable {
   storyId: string;
   /** The file that was written, relative to the project */
   file: string;

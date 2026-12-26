@@ -23,6 +23,7 @@ import {
   EVENTS,
   MAX_TEXT_LENGTH,
   PARAM_KEY,
+  type SaveResult,
   type ServerInfo,
   STYLE_PROPERTIES,
   STYLE_PROPERTY_DEFS,
@@ -34,6 +35,7 @@ import { ClassEditor } from './ClassEditor.tsx';
 import { openCompare } from './Compare.tsx';
 import { DesignSection } from './DesignSection.tsx';
 import { ExportSection } from './ExportSection.tsx';
+import { FileChangesSection } from './FileChangesSection.tsx';
 import { TokenPicker, useTokenResolver } from './TokenPicker.tsx';
 import {
   argsSavedIn,
@@ -48,6 +50,7 @@ import {
   initialArgsOf,
   pasteClip,
   redo,
+  rememberWrite,
   removeDraftArg,
   removeOverride,
   request,
@@ -162,6 +165,7 @@ function Editor({ story }: { story: Story }) {
           serverAvailable={server !== null}
         />
         <ChangesSection story={story} draft={draft} overrides={overrides} />
+        <FileChangesSection />
         <StorySection story={story} draft={draft} />
         <AgentSection story={story} overrides={overrides} selection={selection} server={server} />
       </Columns>
@@ -201,7 +205,7 @@ function StorySection({ story, draft }: { story: Story; draft?: Draft }) {
     setStatus(undefined);
     try {
       const overrides = draft && carry ? normalizeOverrides(draft.overrides) : undefined;
-      const { newStoryId } = await request<DuplicateResult>(EVENTS.DUPLICATE_REQUEST, {
+      const { newStoryId, undoId } = await request<DuplicateResult>(EVENTS.DUPLICATE_REQUEST, {
         storyId: story.id,
         importPath: story.importPath,
         newName: name.trim(),
@@ -213,6 +217,14 @@ function StorySection({ story, draft }: { story: Story; draft?: Draft }) {
         writeDraft(story.id, null);
         resetHistory(story.id);
       }
+      rememberWrite({
+        undoId,
+        label: `Added the story ${name.trim()}`,
+        file: story.importPath,
+        // The edits that moved to the copy are this story's again if the copy goes
+        ...(draft && overrides ? { restore: { storyId: story.id, draft, inFile: false } } : {}),
+        created: { storyId: newStoryId, returnTo: story.id },
+      });
       setState({ lastCopy: { source: story.id, copy: newStoryId } });
       await waitUntil(() => Boolean(api.getData(newStoryId)));
       api.selectStory(newStoryId);
@@ -698,7 +710,7 @@ function ChangesSection(props: { story: Story; draft?: Draft; overrides: Element
     setBusy(true);
     setStatus(undefined);
     try {
-      await request(EVENTS.SAVE_REQUEST, {
+      const { undoId } = await request<SaveResult>(EVENTS.SAVE_REQUEST, {
         storyId: story.id,
         importPath: story.importPath,
         overrides: normalizeOverrides(overrides),
@@ -706,6 +718,14 @@ function ChangesSection(props: { story: Story; draft?: Draft; overrides: Element
         design: getState().features.design ? draft?.design : undefined,
         args: argsToSave(story.id, draft),
       });
+      if (draft) {
+        rememberWrite({
+          undoId,
+          label: `Saved edits of ${story.name}`,
+          file: story.importPath,
+          restore: { storyId: story.id, draft, inFile: true },
+        });
+      }
       setStatus({ text: 'Saved to the story file' });
     } catch (error) {
       setStatus({ text: (error as Error).message, tone: 'error' });

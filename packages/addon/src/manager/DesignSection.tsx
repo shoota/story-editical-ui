@@ -16,6 +16,7 @@ import {
   describeStory,
   insertDesignNode,
   moveDesignNode,
+  rememberWrite,
   request,
   useStore,
   waitUntil,
@@ -362,6 +363,12 @@ function NewScreen({ story, serverAvailable }: Pick<Props, 'story' | 'serverAvai
       const result = await request<NewScreenResult>(EVENTS.NEW_SCREEN_REQUEST, {
         importPath: story.importPath,
         name: name.trim(),
+      });
+      rememberWrite({
+        undoId: result.undoId,
+        label: `Created ${result.file}`,
+        file: result.file,
+        created: { storyId: result.storyId, returnTo: story.id },
       });
       setStatus({ text: `Created ${result.file}` });
       setName('');

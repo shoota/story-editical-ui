@@ -112,7 +112,15 @@ Roadmap M6a. A design page can be copied as a TSX component, and any story as th
 
 ### 4.5 History and saving
 
-The document is part of the same per-story draft and undo history as the overrides (a snapshot holds both), so undo order across the two is exact. The draft in `sessionStorage` is read in both the old shape (an array of overrides) and a new one (`{ overrides, design }`). The same `sanitizeDesign` runs in the preview before it renders, in the manager when it receives a document, and on the server, where it throws; unique ids are part of it. Saving writes the document with the story's other parameters through the story-file writer. File writes get a server-side snapshot stack so that a saved change, a paste or a new screen can be undone as long as the file has not changed since (M6b).
+The document is part of the same per-story draft and undo history as the overrides (a snapshot holds both), so undo order across the two is exact. The draft in `sessionStorage` is read in both the old shape (an array of overrides) and a new one (`{ overrides, design }`). The same `sanitizeDesign` runs in the preview before it renders, in the manager when it receives a document, and on the server, where it throws; unique ids are part of it. Saving writes the document with the story's other parameters through the story-file writer. File writes are kept by the server so that a saved change, a paste, a copy of a story or a new screen can be taken back as long as the file has not changed since (§4.5b).
+
+### 4.5b Taking a file write back
+
+Roadmap M6b. Every file the addon writes (a save, a paste, a copy of a story, a new screen) goes through one function on the server (`node/journal.ts`, `record`), which keeps what the file held before (or that there was no file) and a hash of what it holds right after. The answer to the request carries an `undoId` that the server issued; the manager sends only that id to take the write back (`UNDO_WRITE_REQUEST`), never a path or content.
+
+- **When it is refused.** `undo` puts the file back only while it still holds exactly what the write left (same hash): a file that an editor, the agent or a later save has changed is not touched, and the message says so. The path is checked again as for every write (inside the project, `*.stories.*`, and the same real path as when it was written, so a link that now points elsewhere is not followed). A file that a write created is deleted only if it is still what was written. Writes to one file are taken back from the last one.
+- **Limits.** In memory: the last 20 writes, a file of at most 1 MB is kept for undo (a bigger one is written and cannot be undone), 8 MB in all; a restart of the dev server forgets them; what the agent writes is not in it. The manager's list of file changes starts empty in a new page, so a take-back is offered only in the session that made the write.
+- **What comes back with it.** The edits a save took in are the story's draft again (they were dropped from the draft because the file held them), and only after the manager has seen the story file as it was: until then the draft would match the file the manager still sees and be dropped again. A take-back of a save is refused while the story has edits made since (they would be written over). A copy of a story and a new screen are left first (the manager moves to the story it came from) so that it is not on a story whose file goes; the edits that moved to the copy go back to the story they came from.
 
 ### 4.6 Creating a screen
 
@@ -171,7 +179,7 @@ Each milestone is one pull request, written, accepted and merged before the next
 | M5a (done) | **Text and Controls.** Text routing (document, prop, arg), text and props that follow an arg, `args` and `argTypes` in the saved story | A bound text edited on the canvas changes the Controls panel and the reverse; the saved story file has `args` and `argTypes` |
 | M5b (done) | **Props inspector.** Props of a component node edited from its story's `argTypes` | A prop edited in the panel changes the page; undo restores; the value is checked like any document value |
 | M6a | **Export.** A design page as a TSX component (nothing is written to disk), copy as HTML | Exported code compiles (`tsc`) and renders the same DOM as the design page; what cannot be exported is listed |
-| M6b | **File undo.** Server-side snapshot undo for file writes | Undo of a file write is refused when the file changed |
+| M6b (done) | **File undo.** Server-side snapshot undo for file writes | Undo of a file write is refused when the file changed; a save taken back leaves the canvas, the Controls panel and the draft in agreement |
 | M7 | **OSS design system example.** A second example on a real design system with React components, CSS variables and classes | The whole flow (tokens, classes, compose, export) runs on it; gaps found are fixed or documented |
 | M8+ | Optional features (§9), one pull request each | Off by default, on through config, documented |
 
@@ -189,7 +197,7 @@ Milestones are ticked when they are merged. Each optional feature in §9 is one 
 | M5a text and Controls | done: text routing, text and props that follow an arg, args and argTypes in the saved story, `args` feature flag (design.md §3.14) |
 | M5b props inspector | done: a field per prop from the story's `argTypes` (select, checkbox, number, text, JSON), props the story does not describe typed by their value, reset, props that follow an arg change the arg (design.md §3.15) |
 | M6a export | done: a design page as a TSX component with imports from the story files, edits as `style`, `className` and text, the rest in the notes; copy as HTML (§4.4c, design.md §3.16) |
-| M6b file undo | not started |
+| M6b file undo | done: the server keeps what each write replaced and takes it back only while the file is as the write left it; a list of file changes in the panel; the draft comes back (§4.5b, design.md §3.17) |
 | M7 OSS design system example | not started |
 | `pseudoStates` | not started |
 | `contrast` | not started |
