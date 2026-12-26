@@ -748,6 +748,8 @@ function ChangesSection(props: { story: Story; draft?: Draft; overrides: Element
           restore: { storyId: story.id, draft, fileBefore },
         });
       }
+      // The draft just saved is no longer one that came back with a take-back
+      releaseRestoreGuard(story.id);
       setStatus({ text: 'Saved to the story file' });
     } catch (error) {
       setStatus({ text: (error as Error).message, tone: 'error' });

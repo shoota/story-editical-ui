@@ -11,16 +11,21 @@ async (page) => {
         if (!condition)
           out.failed.push(detail === undefined ? name : `${name}: ${JSON.stringify(detail)}`);
       };
-      // Storybook's own errors while a story file is added or removed at the moment a page loads
-      // (the preview's list of story files is a step behind the index): they come from its dev
-      // server and preview, not from the addon, and are counted apart. Flow 12 sees them too
-      // sometimes as a timeout at "New screen"
+      // Storybook's own errors while a story file is added, removed or changed at the moment a page
+      // loads (the preview's list of story files is a step behind its index): they come from its
+      // dev server and preview, not from the addon, and are counted apart. A 404 counts only when
+      // it is for a story file or the preview's own files
       const SETTLING =
-        /importers\[path\] is not a function|Failed to load the Storybook preview file|status of 404|onStoriesChanged\(\) before initialization/;
+        /importers\[path\] is not a function|Failed to load the Storybook preview file|onStoriesChanged\(\)`? before initialization/;
+      const STORY_FILE = /\.stories\.|virtual:|vite-app/;
       const errors = [];
       const settling = [];
-      const note = (text) => (SETTLING.test(text) ? settling : errors).push(text.slice(0, 200));
-      page.on('console', (m) => m.type() === 'error' && note(m.text()));
+      const note = (text, url = '') =>
+        (SETTLING.test(text) || (/status of 404/.test(text) && STORY_FILE.test(url))
+          ? settling
+          : errors
+        ).push(text.slice(0, 200));
+      page.on('console', (m) => m.type() === 'error' && note(m.text(), m.location().url));
       page.on('pageerror', (e) => note(`pageerror ${e.message}`));
       // Where the console errors came from: how many there were when each stage started
       const marks = [];
@@ -114,6 +119,15 @@ async (page) => {
         'the copy is gone from the file',
         !/DefaultCopy/.test((await source(cardFile)) ?? ''),
       );
+      out.canvasAfterCopyGone = {
+        card: await frame.locator('#storybook-root .card').count(),
+        errorScreen: await frame.locator('body.sb-show-errordisplay').count(),
+      };
+      expect(
+        'the canvas of the story the manager went back to renders',
+        out.canvasAfterCopyGone.card === 1 && out.canvasAfterCopyGone.errorScreen === 0,
+        out.canvasAfterCopyGone,
+      );
       out.afterCopyGone = await page.evaluate(() => location.search);
       expect(
         'and the manager is on the story it was copied from',
@@ -145,6 +159,17 @@ async (page) => {
       expect(
         'the file is gone',
         (await page.request.get(`${origin}/src/screens/UndoTemp.stories.tsx?raw`)).ok() === false,
+      );
+      // Before any page is opened again: the canvas of the story the manager went back to still
+      // renders, and Storybook shows no error screen
+      out.canvasAfterScreenGone = {
+        heading: await frame.locator('#storybook-root h2').first().innerText({ timeout: 10000 }).catch(() => null),
+        errorScreen: await frame.locator('body.sb-show-errordisplay').count(),
+      };
+      expect(
+        'the canvas of the story the manager went back to renders',
+        out.canvasAfterScreenGone.heading === 'Welcome back' && out.canvasAfterScreenGone.errorScreen === 0,
+        out.canvasAfterScreenGone,
       );
       out.afterScreenGone = await page.evaluate(() => location.search);
       expect(
