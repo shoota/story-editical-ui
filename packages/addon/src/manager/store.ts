@@ -30,6 +30,7 @@ import {
   findNode,
   isBoundValue,
   isNodeId,
+  isStoryId,
   type Json,
   nodeSelector,
   parseDesign,
@@ -910,7 +911,9 @@ export async function exportPage(
       stories: stories.slice(from, from + MAX_EXPORT_STORIES),
     });
     // Copied by own keys (an answer is data from the server, and is checked where it is printed)
-    for (const [id, answer] of Object.entries(answers ?? {})) imports[id] = answer;
+    for (const [id, answer] of Object.entries(answers ?? {})) {
+      if (isStoryId(id)) imports[id] = answer;
+    }
   }
   return exportDesign({ doc: design, args, overrides, imports, name });
 }

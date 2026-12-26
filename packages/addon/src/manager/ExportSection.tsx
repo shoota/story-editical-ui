@@ -38,9 +38,12 @@ async function copy(text: string) {
 export function ExportSection({
   story,
   isDesignPage,
+  serverAvailable,
 }: {
   story: { id: string; title: string };
   isDesignPage: boolean;
+  /** The imports are read by the dev server: a static build has none */
+  serverAvailable: boolean;
 }) {
   const api = useStorybookApi();
   const designOn = useStore((s) => s.features.design);
@@ -87,7 +90,7 @@ export function ExportSection({
     <Section>
       <h3>Export</h3>
       <Row>
-        {isDesignPage && designOn && (
+        {isDesignPage && designOn && serverAvailable && (
           <Button
             size="small"
             ariaLabel="Copy as component"

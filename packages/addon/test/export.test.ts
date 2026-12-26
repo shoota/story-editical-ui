@@ -627,6 +627,13 @@ describe('exportDesign, found by the review', () => {
       imports,
     });
     assert.doesNotMatch(prop.code.replace(/\n/g, ''), /[\p{C}]/u);
+    // The comment and the notes of a component that cannot be imported
+    const named = exportDesign({
+      doc: doc([{ id: 'n1', kind: 'component', story: 'a--b', name: 'Evil\u202e\u200b name' }]),
+      imports: { 'a--b': { error: 'bad\u202e\u2066 reason' } },
+    });
+    assert.doesNotMatch(named.code.replace(/\n/g, ''), /[\p{C}]/u);
+    assert.doesNotMatch(named.notes.join(''), /[\p{C}]/u);
     assert.equal(
       ((treeOf(prop.code) as Tree).attrs as Record<string, unknown>).variant,
       'a\u0000b\u202e',

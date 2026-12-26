@@ -86,7 +86,8 @@ const literal = (value: unknown) =>
 /** A value as one short line (anything that is not text is turned into text first) */
 const oneLine = (text: unknown, max = 80) =>
   String(text)
-    .replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ')
+    // Controls, zero-width and bidi marks and separators: a note and a comment are read by a person
+    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ')
     .trim()
     .slice(0, max);
 

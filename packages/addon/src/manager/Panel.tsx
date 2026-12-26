@@ -156,7 +156,11 @@ function Editor({ story }: { story: Story }) {
           selection={selection}
           serverAvailable={server !== null}
         />
-        <ExportSection story={story} isDesignPage={(draft?.design ?? savedDesign) !== undefined} />
+        <ExportSection
+          story={story}
+          isDesignPage={(draft?.design ?? savedDesign) !== undefined}
+          serverAvailable={server !== null}
+        />
         <ChangesSection story={story} draft={draft} overrides={overrides} />
         <StorySection story={story} draft={draft} />
         <AgentSection story={story} overrides={overrides} selection={selection} server={server} />

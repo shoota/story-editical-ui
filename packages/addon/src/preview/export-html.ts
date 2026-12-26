@@ -20,7 +20,9 @@ export function htmlOf(root: Element): { html: string } | { error: string } {
   if (root.getElementsByTagName('*').length > MAX_EXPORT_ELEMENTS) {
     return { error: `The page is too large to copy (over ${MAX_EXPORT_ELEMENTS} elements)` };
   }
-  const copy = root.cloneNode(true) as Element;
+  // Copied into a document that has no browsing context: custom elements in the copy are not
+  // upgraded (their constructors do not run) and images are not requested again
+  const copy = document.implementation.createHTMLDocument('').importNode(root, true) as Element;
   for (const element of copy.querySelectorAll('[data-se-ui]')) element.remove();
   for (const element of copy.querySelectorAll('*')) {
     for (const name of element.getAttributeNames()) {
