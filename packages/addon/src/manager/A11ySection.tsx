@@ -103,7 +103,11 @@ export function A11ySection({ story }: { story: { id: string } }) {
         )}
       </Row>
       {mine?.status === 'running' && <Note>Checking…</Note>}
-      {mine?.status === 'error' && <Note tone="error">{mine.error}</Note>}
+      {mine?.status === 'error' && (
+        <Note tone="error" role="alert">
+          {mine.error}
+        </Note>
+      )}
       {stale && (
         <Note tone="warning">
           The page changed since this check. Check again to see it as it is.
@@ -170,7 +174,8 @@ function Result({
       )}
       {report.findingCount > report.findings.length && (
         <Note>
-          Listed the first {report.findings.length} of {report.findingCount} findings.
+          Listed the first {report.findings.length} of {report.findingCount} findings. They are kept
+          in the order of the lenses, so the last lens may show none.
         </Note>
       )}
       <Rows storyId={storyId} report={report} lens={lens} />

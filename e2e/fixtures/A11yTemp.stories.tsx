@@ -148,6 +148,14 @@ export const Tabs = () => (
       Link
     </a>
     <a id="tb-nolink">Not a link</a>
+    <form id="tb-form-a">
+      <input id="tb-fa1" type="radio" name="pair" aria-label="A one" />
+      <input id="tb-fa2" type="radio" name="pair" aria-label="A two" />
+    </form>
+    <form id="tb-form-b">
+      <input id="tb-fb1" type="radio" name="pair" aria-label="B one" />
+      <input id="tb-fb2" type="radio" name="pair" aria-label="B two" />
+    </form>
     <button id="tb-button">Button</button>
     <button id="tb-disabled" disabled>
       Disabled
@@ -236,6 +244,10 @@ export const Names = () => (
     <button id="nm-none-disabled" role="none" disabled>
       Disabled and presented
     </button>
+    <button id="nm-none-minus" role="none" tabIndex={-1}>
+      Presented and focusable by script
+    </button>
+    <img id="nm-img-none" role="presentation" alt="decoration" width={10} height={10} />
     <span id="nm-span-none" role="none">
       Plain
     </span>

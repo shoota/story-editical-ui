@@ -214,6 +214,7 @@ async (page) => {
         await page.frameLocator('#storybook-preview-iframe').getByRole('button', { name: 'Change the title' }).click();
         await panel.getByText('The page changed since this check').waitFor({ timeout: 5000 });
         expect('late: a text that changed makes the result stale', (await staleNote()) === 1);
+        expect('late: and a status says that the results are out of date', (await panel.getByRole('status').innerText()).trim() === 'The results are out of date');
         expect('late: and the labels go', (await labels()).length === 0, await labels());
         const third = await check();
         expect('late: Check again reads the new title', third.report.headings[0]?.name === 'Second title', third.report.headings);
@@ -234,7 +235,7 @@ async (page) => {
         await lens('Tab order');
         const tabLabels = await labels();
         out.data.tabLabels = tabLabels;
-        expect('the next story is read as itself', next.report.storyId === 'screens-a11ytemp--tabs' && next.report.tabCount === 21, { id: next.report.storyId, tabs: next.report.tabCount });
+        expect('the next story is read as itself', next.report.storyId === 'screens-a11ytemp--tabs' && next.report.tabCount === 23, { id: next.report.storyId, tabs: next.report.tabCount });
         expect('the Tab lens numbers the stops in order', JSON.stringify(tabLabels) === JSON.stringify(Array.from({ length: next.report.tabs.length }, (_, i) => String(i + 1))), tabLabels);
         const rowTabs = await idsOf(next.report.tabs.map((r) => r.target.selector));
         expect('the rows of a story with ids map to them', rowTabs.every((id) => id && !id.startsWith('(')), rowTabs);

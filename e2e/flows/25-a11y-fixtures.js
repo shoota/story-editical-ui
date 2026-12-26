@@ -104,6 +104,7 @@ async (page) => {
           "A file input is a button that the browser names with its own text, in the browser's language (the same kind of difference as the reset button); the addon leaves it out of the names",
         'nm-none': 'A button with role none: ARIA ignores the role on an element that takes focus and Chromium names it; the library names it as nothing, so the addon leaves it out and counts it as a name it could not work out',
         'nm-link-none': 'A link with role presentation: the same',
+        'nm-none-minus': 'A button with role none and tabindex -1: the same (it can take focus from script)',
         'nm-reset':
           "A reset button with no value is named by the browser's own word for it, in the browser's language; the library says Reset whatever the language is",
       };
@@ -247,6 +248,7 @@ async (page) => {
         }
         out.data.tabs = { mine, seen };
         expect('tabs: the same stops in the same order as the real key', JSON.stringify(mine) === JSON.stringify(seen), { mine, seen });
+        expect('tabs: two forms with a radio group of the same name are two stops, the first of each', mine.includes('tb-fa1') && mine.includes('tb-fb1') && !mine.includes('tb-fa2') && !mine.includes('tb-fb2'), mine);
         expect('tabs: the count is the rows', a.report.tabCount === a.tabs.length, a.report.tabCount);
         const byId = new Map(a.tabs.map((row) => [row.id, row]));
         expect('tabs: an element hidden from assistive technology is flagged', byId.get('tb-aria')?.hidden === true);
@@ -280,7 +282,10 @@ async (page) => {
         // control it is. The library does not: such an element is left out and counted as untold, not called unnamed
         expect('names: a button with role none is not listed, and not called unnamed', !mine.has('nm-none') && theirs.get('nm-none')?.name === 'Presented');
         expect('names: a link with role presentation is not listed either', !mine.has('nm-link-none') && theirs.get('nm-link-none')?.role === 'link');
-        expect('names: the two are counted as names that could not be worked out', a.report.skipped.untold === 2, a.report.skipped);
+        // The two above, and the one with tabindex -1 (focusable by script); an image with role presentation cannot take focus
+        expect('names: the three are counted as names that could not be worked out', a.report.skipped.untold === 3, a.report.skipped);
+        expect('names: a presented button with tabindex -1 is not listed, and Chromium names it', !mine.has('nm-none-minus') && theirs.get('nm-none-minus')?.role === 'button', theirs.get('nm-none-minus'));
+        expect('names: an image with role presentation is not listed anywhere', !mine.has('nm-img-none') && !theirs.has('nm-img-none'));
         expect('names: a number field with no label is named by its placeholder, as Chromium names it', mine.get('nm-number-ph')?.name === 'Quantity' && theirs.get('nm-number-ph')?.name === 'Quantity', [mine.get('nm-number-ph'), theirs.get('nm-number-ph')]);
         expect('names: a disabled button with role none is not focusable, so it is not counted and not listed', !mine.has('nm-none-disabled') && !theirs.has('nm-none-disabled'));
         expect('names: a span with role none is nothing', !mine.has('nm-span-none') && !theirs.has('nm-span-none'));

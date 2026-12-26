@@ -302,6 +302,7 @@ async (page) => {
       if ((await tab4.getAttribute('aria-selected')) !== 'true') await tab4.click();
       await page.waitForTimeout(500);
       await check();
+      expect('a failed check is told as an alert with its reason, and the status says that it failed', (await panel.getByRole('alert').filter({ hasText: 'The library that works out names could not be loaded' }).count()) === 1 && (await panel.getByRole('status').innerText()).trim() === 'The check failed');
       expect('a library that cannot be loaded is a note, not a result', (await panel.getByText('The library that works out names could not be loaded').count()) === 1 && (await panel.getByRole('group', { name: 'What to show' }).count()) === 0);
       expect('and nothing is drawn', (await previewFrame().evaluate(() => [...document.querySelectorAll('[data-se-ui] > div')].filter((d) => d.style.display === 'block' && d.textContent).length)) === 0);
       await page.unroute(/dom-accessibility-api/);
