@@ -18,6 +18,14 @@ export const EVENTS = {
   HOVER_ELEMENT: `${ADDON_ID}/hover-element`,
   /** Forces pseudo-class states (`{ states }`, from `PSEUDO_STATES`) on the selected element, for as long as it stays selected */
   SET_PSEUDO: `${ADDON_ID}/set-pseudo`,
+  /** Asks the preview for the contrast of the texts of a story (`ContrastRequest`; feature `contrast`) */
+  CONTRAST: `${ADDON_ID}/contrast`,
+  /** The answer to `CONTRAST`: the report (`ContrastDone`) */
+  CONTRAST_DONE: `${ADDON_ID}/contrast-done`,
+  /** Takes the outlines of the texts that failed off the canvas */
+  CONTRAST_CLEAR: `${ADDON_ID}/contrast-clear`,
+  /** The page changed after a contrast check, so what it said may no longer be true (`{ storyId }`) */
+  CONTRAST_STALE: `${ADDON_ID}/contrast-stale`,
   REQUEST_TREE: `${ADDON_ID}/request-tree`,
   /** Starts collecting the catalogs that are named (`{ tokens, classes }`) and sends them; sends them again when already started */
   REQUEST_CATALOGS: `${ADDON_ID}/request-catalogs`,
@@ -423,6 +431,23 @@ export interface ExportHtmlRequest {
 
 export type ExportHtmlDone =
   { requestId: string; ok: true; html: string } | { requestId: string; ok: false; error: string };
+
+export interface ContrastRequest {
+  requestId: string;
+  storyId: string;
+  /** `AA` or `AAA` */
+  level: string;
+  /** The color tokens that may be suggested (`--name`), at most `MAX_CANDIDATES` */
+  tokens: string[];
+}
+
+export interface ContrastDone {
+  requestId: string;
+  ok: boolean;
+  /** A `ContrastReport`, which the manager reads again */
+  report?: unknown;
+  error?: string;
+}
 
 export interface PasteRequest {
   storyId: string;

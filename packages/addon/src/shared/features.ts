@@ -27,6 +27,11 @@ export const FEATURE_DEFS = {
     summary:
       'Force :hover, :focus, :focus-visible, :active and :disabled on the selected element, to see and style a state without the pointer or the keyboard',
   },
+  contrast: {
+    core: false,
+    summary:
+      "WCAG contrast of the story's texts against what is behind them, the ones that fail outlined on the canvas, with color tokens that would pass",
+  },
 } as const satisfies Record<string, { core: boolean; summary: string }>;
 
 export type FeatureId = keyof typeof FEATURE_DEFS;

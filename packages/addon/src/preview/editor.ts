@@ -1,7 +1,10 @@
 import type { Channel } from 'storybook/internal/channels';
+import { isLevel, MAX_CANDIDATES } from '../shared/contrast.ts';
 import { toCssRule } from '../shared/overrides.ts';
 import {
   type CommitEdit,
+  type ContrastDone,
+  type ContrastRequest,
   type EditCommand,
   type EditPatch,
   EVENTS,
@@ -30,6 +33,7 @@ import { missingTokens, watchTokens } from './tokens.ts';
 import { setupMove } from './design/move.ts';
 import { normalizeStates, type PseudoState } from '../shared/pseudo.ts';
 import { createPseudoForcer } from './pseudo.ts';
+import { scanContrast, watchStale } from './contrast.ts';
 import { buildTree } from './tree.ts';
 
 interface Selection {
@@ -73,6 +77,8 @@ export function setupEditor(channel: Channel) {
   /** The pseudo-class states forced on the selected element (feature `pseudoStates`); they last as long as it stays selected */
   let forcedStates: PseudoState[] = [];
   const forcer = createPseudoForcer();
+  /** The texts that failed the last contrast check (feature `contrast`), outlined on the canvas until the page changes */
+  let contrast: { storyId: string; elements: Element[]; stop: () => void } | undefined;
 
   const mountFor = (storyId: string) => [...mounts.values()].find((m) => m.storyId === storyId);
 
@@ -83,6 +89,7 @@ export function setupEditor(channel: Channel) {
   };
 
   const placeSelection = () => {
+    overlay.marks(contrast?.elements ?? []);
     const target = selected();
     // Handles are shown only in edit mode
     overlay.select(target?.element, Boolean(target) && editMode);
@@ -147,6 +154,16 @@ export function setupEditor(channel: Channel) {
     selection = next;
     lastEmitted = '';
     refresh();
+  };
+
+  /** Takes the outlines off. With `stale`, the manager is told that its result no longer holds */
+  const clearContrast = (stale: boolean) => {
+    if (!contrast) return;
+    const { storyId } = contrast;
+    contrast.stop();
+    contrast = undefined;
+    overlay.marks([]);
+    if (stale) channel.emit(EVENTS.CONTRAST_STALE, { storyId });
   };
 
   const setEditMode = (enabled: boolean) => {
@@ -434,7 +451,42 @@ export function setupEditor(channel: Channel) {
     // Only the names the plan has, and only while something is selected in edit mode
     forcedStates = selection && editMode ? normalizeStates(request?.states) : [];
     lastEmitted = '';
+    // The colors a forced state brings are not those a check saw
+    clearContrast(true);
     refresh();
+  });
+  channel.on(EVENTS.CONTRAST_CLEAR, () => clearContrast(false));
+  channel.on(EVENTS.CONTRAST, (request: ContrastRequest | null) => {
+    const requestId = typeof request?.requestId === 'string' ? request.requestId.slice(0, 80) : '';
+    if (!request || !requestId) return;
+    clearContrast(false);
+    const mount = typeof request.storyId === 'string' ? mountFor(request.storyId) : undefined;
+    let done: ContrastDone;
+    try {
+      if (!mount) done = { requestId, ok: false, error: 'That story is not on the page' };
+      else if (!isLevel(request.level)) done = { requestId, ok: false, error: 'Unknown level' };
+      else {
+        const tokens = (Array.isArray(request.tokens) ? request.tokens : [])
+          .filter((name): name is string => typeof name === 'string')
+          .slice(0, MAX_CANDIDATES);
+        const { report, flagged } = scanContrast(mount.storyId, mount, {
+          level: request.level,
+          tokens,
+          host: overlay.container,
+        });
+        contrast = {
+          storyId: mount.storyId,
+          elements: flagged,
+          stop: watchStale(() => clearContrast(true)),
+        };
+        overlay.marks(flagged);
+        done = { requestId, ok: true, report };
+      }
+    } catch {
+      // The manager waits for an answer: a page that cannot be read is an answer too
+      done = { requestId, ok: false, error: 'The page could not be read' };
+    }
+    channel.emit(EVENTS.CONTRAST_DONE, done);
   });
   channel.on(EVENTS.REQUEST_TREE, () => emitTree(true));
   channel.on(EVENTS.EXPORT_HTML, (request: ExportHtmlRequest) => {
@@ -494,6 +546,8 @@ export function setupEditor(channel: Channel) {
   // Leave edit mode when switching to a different story or to the docs view.
   // Re-rendering the same story (HMR, etc.) does not leave it
   onMounted((mount) => {
+    // A new render is a new page: what a check said about the last one does not carry over
+    clearContrast(true);
     // The theme or the root a token is read from can differ for a new story
     for (const reread of Object.values(catalogs)) reread(false);
     inline?.close(false);

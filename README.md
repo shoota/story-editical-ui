@@ -38,6 +38,7 @@ Open the **Story Editor** panel (the example puts it on the right).
 | Export | On a design page, "Copy as component (TSX)" gives a React component that renders what the page renders: elements, components (imported the way their story files import them) with the props the page shows, and the layout and class edits of its elements. Edits it cannot put in code are listed next to it. "Copy as HTML" gives the markup of any story's canvas without the editor's marks. Nothing is written to a file (see [Export](docs/design.md#316-export)) |
 | Edit a component's props | On a design page, select a component: the "Props" group has a field for each prop its story describes in `argTypes` (a select for a list of choices, a checkbox, a number, text, JSON for a list or an object), and for the props the node has that the story does not describe, and for the args the story gives when it has no `argTypes` (a component from a package has none), typed by their value. "Reset" takes a prop off, so the component's own default applies. A prop that follows an arg changes the arg (see [Props inspector](docs/design.md#315-props-inspector)) |
 | See a state without the pointer or the keyboard (optional) | Turn on `features: { pseudoStates: true }` (the Radix example does). Select an element and use "States" in the panel: `:hover`, `:focus`, `:focus-visible`, `:active` and `:disabled` are forced on it, so its look in that state can be seen and checked while it stays selected in edit mode. Nothing is saved or exported. What it cannot show: [docs/design.md §3.19](docs/design.md#319-forcing-pseudo-class-states-pseudostates) |
+| Check the contrast of the texts (optional) | Turn on `features: { contrast: true }` (the Radix example does). The "Contrast" section checks every text of the story at WCAG AA or AAA from the computed colors: the ones that fail are outlined on the canvas and listed with their ratio, and a color token that would pass can be applied with one click (an ordinary edit, saved only when you save). A text over an image or gradient, under an opacity, a filter or a blend mode, or with something painted over or under it is counted as "cannot be told" with the reason, never given a guessed ratio. [docs/design.md §3.20](docs/design.md#320-contrast-of-the-storys-texts-contrast) |
 | Try it on a design system from npm | `npm run storybook:radix` starts a second example that uses [Radix Themes](https://www.radix-ui.com/themes) as it comes from the package: its 1,200 tokens, its classes (the breakpoint ones too), and its components on a design page, with `Callout.Root` and `Callout.Text` as parts of one component. What it showed and what it still cannot do: [docs/design.md §3.18](docs/design.md#318-a-second-example-on-a-design-system-from-npm-radix-themes) |
 | Copy a component to another story | In edit mode, select an element, click "Copy component" (or press Cmd/Ctrl+C), open another story, and click "Paste into this story" (or press Cmd/Ctrl+V). The component is added after what that story renders, and the story file is rewritten (dev server only) |
 | Save edits | "Save to this story" (writes to `parameters.storyEditor` in the story file) |
@@ -63,8 +64,9 @@ addons: [
       // To stop embedding JSX locations
       // sourceStamp: false,
       // Core features (tokens, classes, design, args) are on by default and can be switched off. Optional
-      // features are off until listed here (pseudoStates: force :hover, :focus, … on the selected element).
-      // features: { tokens: false, classes: false, design: false, args: false, pseudoStates: true },
+      // features are off until listed here (pseudoStates: force :hover, :focus, … on the selected element;
+      // contrast: WCAG contrast of the story's texts).
+      // features: { tokens: false, classes: false, design: false, args: false, pseudoStates: true, contrast: true },
     },
   },
 ],
