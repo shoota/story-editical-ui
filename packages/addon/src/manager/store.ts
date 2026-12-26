@@ -84,6 +84,7 @@ import {
   type ExportHtmlDone,
   type ExportHtmlRequest,
   MAX_EXPORT_HTML,
+  MAX_EXPORT_STORIES,
   type OverridesStatus,
   type ServerInfo,
   PARAM_KEY,
@@ -887,7 +888,9 @@ export async function exportPage(
   if (!state.featuresKnown || !state.features.design) {
     throw new Error('Design pages are turned off');
   }
+  // What the page is now, read before the server is asked, so that the code is of one moment
   const { design, overrides } = effective(storyId);
+  const args = argsOf(storyId);
   if (!design) throw new Error('This story is not a design page');
   const stories: { storyId: string; importPath: string }[] = [];
   const seen = new Set<string>();
@@ -899,15 +902,17 @@ export async function exportPage(
   });
   const target = importPathOf(storyId);
   if (!target) throw new Error('The story file of this page is not known');
-  const imports =
-    stories.length > 0
-      ? await request<Record<string, ImportAnswer>>(EVENTS.EXPORT_IMPORTS_REQUEST, {
-          target,
-          stories,
-        })
-      : {};
-  // What the server says is checked again where it is printed (`isPrintableImport`)
-  return exportDesign({ doc: design, args: argsOf(storyId), overrides, imports, name });
+  // A page can use more stories than the server reads at a time
+  const imports: Record<string, ImportAnswer> = {};
+  for (let from = 0; from < stories.length; from += MAX_EXPORT_STORIES) {
+    const answers = await request<Record<string, ImportAnswer>>(EVENTS.EXPORT_IMPORTS_REQUEST, {
+      target,
+      stories: stories.slice(from, from + MAX_EXPORT_STORIES),
+    });
+    // Copied by own keys (an answer is data from the server, and is checked where it is printed)
+    for (const [id, answer] of Object.entries(answers ?? {})) imports[id] = answer;
+  }
+  return exportDesign({ doc: design, args, overrides, imports, name });
 }
 
 /** The HTML of what a story renders now, from the preview */

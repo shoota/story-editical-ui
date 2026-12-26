@@ -1,4 +1,4 @@
-import { dirname, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { getProjectRoot } from 'storybook/internal/common';
 import {
   type CsfFile,
@@ -8,13 +8,12 @@ import {
 } from 'storybook/internal/csf-tools';
 import { isStoryId } from '../shared/design.ts';
 import { type ComponentImport, type ImportAnswer, isPrintableImport } from '../shared/export.ts';
-import type { ExportImportsRequest } from '../shared/protocol.ts';
-import { readStory, resolveStoryFile, StoryEditorError } from './story-file.ts';
+import { type ExportImportsRequest, MAX_EXPORT_STORIES } from '../shared/protocol.ts';
+import { parseStoryFile, resolveStoryFile, StoryEditorError, storyOf } from './story-file.ts';
 
 // Which component each story of a design page renders, and how its story file imports it, so
 // that exported code can import it the same way. Read-only: nothing here writes a file.
 
-export const MAX_EXPORT_STORIES = 100;
 const TAG_REFERENCE =
   /^[\p{ID_Start}$_][\p{ID_Continue}$]*(?:\.[\p{ID_Start}$_][\p{ID_Continue}$]*)*$/u;
 
@@ -48,11 +47,19 @@ export function componentImportOf(csf: CsfFile): ImportAnswer {
  * the same wherever the file is
  */
 function rebased(answer: ComponentImport, from: string, target: string): ImportAnswer {
-  if (!answer.source.startsWith('./') && !answer.source.startsWith('../')) return answer;
-  const path = relative(dirname(target), resolve(dirname(from), answer.source))
-    .split(sep)
-    .join('/');
-  const moved = { ...answer, source: path.startsWith('.') ? path : `./${path}` };
+  const { source } = answer;
+  const relativeModule =
+    source === '.' || source === '..' || source.startsWith('./') || source.startsWith('../');
+  if (!relativeModule) return answer;
+  const path = relative(dirname(target), resolve(dirname(from), source));
+  // Another drive: there is no way to write the module relative to the page
+  if (isAbsolute(path)) return { error: 'The import cannot be written relative to the page' };
+  const posix = path.split(sep).join('/');
+  // A folder name that starts with a dot (`.storybook`) is a name, not a way up
+  const moved = {
+    ...answer,
+    source: posix === '' ? '.' : posix === '..' || posix.startsWith('../') ? posix : `./${posix}`,
+  };
   return isPrintableImport(moved) ? moved : { error: 'The import cannot be written as code' };
 }
 
@@ -72,12 +79,16 @@ export async function resolveExportImports(
   }
   const target = await resolveStoryFile(request.target, cwd, root);
   const answers = new Map<string, ImportAnswer>();
+  // The stories of a component share one file: it is parsed once for all of them
+  const parsed = new Map<string, Promise<CsfFile>>();
   for (const item of stories) {
     const storyId: unknown = item?.storyId;
     if (!isStoryId(storyId) || answers.has(storyId)) continue;
     try {
       const file = await resolveStoryFile(item.importPath, cwd, root);
-      const { csf } = await readStory(file, storyId);
+      if (!parsed.has(file)) parsed.set(file, parseStoryFile(file));
+      const csf = await parsed.get(file)!;
+      storyOf(csf, storyId);
       const answer = componentImportOf(csf);
       answers.set(storyId, 'error' in answer ? answer : rebased(answer, file, target));
     } catch (error) {

@@ -386,6 +386,9 @@ export interface ExportImportsRequest {
   stories: { storyId: string; importPath: string }[];
 }
 
+/** How many stories a request for imports names (a page with more is asked for in parts) */
+export const MAX_EXPORT_STORIES = 100;
+
 /** The longest HTML the preview sends back: a page that is bigger is refused, not cut */
 export const MAX_EXPORT_HTML = 400_000;
 

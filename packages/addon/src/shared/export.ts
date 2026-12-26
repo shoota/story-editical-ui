@@ -57,23 +57,36 @@ const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
 const TAG_REFERENCE = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/;
 const JSX_ATTRIBUTE = /^[A-Za-z_$][\w$]*(?:-[\w$]+)*$/;
 const FUNCTION_NAME = /^[A-Z][A-Za-z0-9]*$/;
-/** Words with single spaces between them, and nothing JSX or HTML reads: the same text on the page */
-const PLAIN_TEXT = /^[^\s<>{}&]+(?: [^\s<>{}&]+)*$/;
+/**
+ * Words with single spaces between them, and nothing JSX or HTML reads: the same text on the page.
+ * No control, format (zero-width, bidi) or separator characters either: a compiler may treat some of
+ * them as white space (so the text would lose them), and a reader cannot see the others
+ */
+const PLAIN_TEXT = /^[^\s<>{}&\p{C}\p{Z}]+(?: [^\s<>{}&\p{C}\p{Z}]+)*$/u;
 /** An attribute value that can sit in double quotes */
-const PLAIN_ATTRIBUTE = /^[^"&{}<>\\\n\r\u2028\u2029]*$/;
+const PLAIN_ATTRIBUTE = /^[^"&{}<>\\\p{C}\p{Zl}\p{Zp}]*$/u;
 const MAX_SOURCE = 300;
 const MAX_NOTES = 50;
 
-/** JSON as a JavaScript expression (U+2028 and U+2029 are escaped for older readers) */
-const literal = (value: unknown) =>
-  JSON.stringify(value)
-    .replace(/\u2028/g, '\\u2028')
-    .replace(/\u2029/g, '\\u2029');
+const escapeCode = (code: number) => `\\u${code.toString(16).padStart(4, '0')}`;
 
-const oneLine = (text: string, max = 80) =>
-  // eslint-disable-next-line no-control-regex
-  text
-    .replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ')
+/**
+ * JSON as a JavaScript expression. Characters that cannot be seen or that a reader could take for
+ * something else (controls, zero-width and bidi marks, line and paragraph separators) are written
+ * as escapes, so the code shows what it holds
+ */
+const literal = (value: unknown) =>
+  JSON.stringify(value).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (char) => {
+    const code = char.codePointAt(0)!;
+    if (code <= 0xffff) return escapeCode(code);
+    const offset = code - 0x10000;
+    return escapeCode(0xd800 + (offset >> 10)) + escapeCode(0xdc00 + (offset & 0x3ff));
+  });
+
+/** A value as one short line (anything that is not text is turned into text first) */
+const oneLine = (text: unknown, max = 80) =>
+  String(text)
+    .replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ')
     .trim()
     .slice(0, max);
 
@@ -191,11 +204,23 @@ class Printer {
         if (at >= 0) entries.splice(at, 1);
         entries.push(['display', 'none']);
       }
-      if (typeof normalized?.text === 'string') {
-        if ((children ?? []).every((child) => child.kind === 'text')) {
-          children = [{ id: node.id, kind: 'text', text: normalized.text }];
-        } else {
+      if (normalized?.text) {
+        // The page applies a text edit only to an element that holds nothing but text, and only
+        // while that text is the one the edit was made from: the same rules decide here
+        const own = children ?? [];
+        const current = own.every((child) => child.kind === 'text')
+          ? own.map((child) => (child.kind === 'text' ? textOf(child, this.args) : '')).join('')
+          : undefined;
+        if (current === undefined) {
           this.note(`${node.tag}: its text edit was not exported, because it has child elements`);
+        } else if (current.trim() === '') {
+          this.note(`${node.tag}: its text edit was not exported, because it has no text`);
+        } else if (normalized.textFrom !== undefined && normalized.textFrom !== current) {
+          this.note(
+            `${node.tag}: its text edit was not exported, because the text has changed since`,
+          );
+        } else {
+          children = [{ id: node.id, kind: 'text', text: normalized.text }];
         }
       }
       if (classes === undefined && normalizeClasses(edit.classes)?.remove?.length) {
@@ -281,11 +306,11 @@ class Printer {
 
 /** The import lines for what the page uses, in the order it first uses them */
 function importLines(imports: Map<string, ComponentImport>) {
-  const bySource = new Map<string, { named: string[]; def?: string; namespace?: string }>();
+  const bySource = new Map<string, { named: string[]; defaults: string[]; namespaces: string[] }>();
   for (const { source, imported, local } of imports.values()) {
-    const entry = bySource.get(source) ?? { named: [] };
-    if (imported === 'default') entry.def = local;
-    else if (imported === '*') entry.namespace = local;
+    const entry = bySource.get(source) ?? { named: [], defaults: [], namespaces: [] };
+    if (imported === 'default') entry.defaults.push(local);
+    else if (imported === '*') entry.namespaces.push(local);
     else {
       const name = imported === local ? local : `${imported} as ${local}`;
       if (!entry.named.includes(name)) entry.named.push(name);
@@ -295,11 +320,15 @@ function importLines(imports: Map<string, ComponentImport>) {
   const lines: string[] = [];
   for (const [source, entry] of bySource) {
     const from = ` from ${literal(source)};`;
-    if (entry.def && entry.named.length > 0) {
-      lines.push(`import ${entry.def}, { ${entry.named.join(', ')} }${from}`);
-    } else if (entry.def) lines.push(`import ${entry.def}${from}`);
+    // A module can be imported by more than one name (each story file picks its own), and a
+    // statement has room for one default and one namespace
+    const [first, ...otherDefaults] = entry.defaults;
+    if (first && entry.named.length > 0) {
+      lines.push(`import ${first}, { ${entry.named.join(', ')} }${from}`);
+    } else if (first) lines.push(`import ${first}${from}`);
     else if (entry.named.length > 0) lines.push(`import { ${entry.named.join(', ')} }${from}`);
-    if (entry.namespace) lines.push(`import * as ${entry.namespace}${from}`);
+    for (const local of otherDefaults) lines.push(`import ${local}${from}`);
+    for (const local of entry.namespaces) lines.push(`import * as ${local}${from}`);
   }
   return lines;
 }
@@ -316,7 +345,7 @@ export function exportDesign(input: ExportInput): ExportResult {
     if (override && typeof override.selector === 'string') edits.set(override.selector, override);
   }
   const printer = new Printer(input.args, edits, input.imports ?? {});
-  printer.nodes(doc.nodes, doc.nodes.length === 1 ? 2 : 3);
+  printer.nodes(doc.nodes, 2);
 
   // Edits inside what a component renders, and on anything else a prop cannot carry
   for (const edit of normalizeOverrides([...edits.values()])) {
@@ -327,14 +356,22 @@ export function exportDesign(input: ExportInput): ExportResult {
     }
   }
 
-  const name = input.name && FUNCTION_NAME.test(input.name) ? input.name : 'Page';
-  const body = printer.lines;
+  // The function has a name of its own, and not one that the code imports
+  const taken = new Set([...printer.imports.values()].map((item) => item.local));
+  const wanted = input.name && FUNCTION_NAME.test(input.name) ? input.name : 'Page';
+  let name = wanted;
+  for (let n = 1; taken.has(name); n++) name = `${wanted}Screen${n > 1 ? n : ''}`;
   const parts: string[] = [];
   const imports = importLines(printer.imports);
   if (imports.length > 0) parts.push(imports.join('\n'));
+  // What `return ( … )` holds is one expression. A single element or component is that, and
+  // anything else (text, a comment standing for a component, several roots) goes in a fragment,
+  // where it is JSX text or a child and cannot be read as code
+  const single = doc.nodes.length === 1 && printer.lines[0]?.trimStart().startsWith('<');
+  const body = single ? printer.lines : printer.lines.map((line) => `  ${line}`);
   let render: string;
   if (body.length === 0) render = '  return null;';
-  else if (doc.nodes.length === 1) render = `  return (\n${body.join('\n')}\n  );`;
+  else if (single) render = `  return (\n${body.join('\n')}\n  );`;
   else render = `  return (\n    <>\n${body.join('\n')}\n    </>\n  );`;
   parts.push(`export function ${name}() {\n${render}\n}`);
   return { code: `${parts.join('\n\n')}\n`, notes: printer.notes };

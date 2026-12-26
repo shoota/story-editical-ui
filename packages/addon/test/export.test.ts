@@ -498,6 +498,185 @@ describe('exportDesign', () => {
   });
 });
 
+describe('exportDesign, found by the review', () => {
+  const importedNames = (code: string) => {
+    const { program } = parseSync('Page.tsx', code, { lang: 'tsx' });
+    return (program.body as Ast[])
+      .filter((item) => item.type === 'ImportDeclaration')
+      .flatMap((item) => item.specifiers.map((specifier: Ast) => specifier.local.name as string))
+      .sort();
+  };
+  const functionNames = (code: string) => {
+    const { program } = parseSync('Page.tsx', code, { lang: 'tsx' });
+    return (program.body as Ast[])
+      .filter((item) => item.type === 'ExportNamedDeclaration')
+      .map((item) => item.declaration.id.name as string);
+  };
+
+  test('a root that is not an element is returned inside a fragment, so text is never code', () => {
+    for (const value of [
+      "import('https://example.invalid/x.js')",
+      'fetch(location)',
+      'two  spaces',
+      'a < b',
+      '-1',
+    ]) {
+      const { code } = exportDesign({ doc: doc([text('n1', value)]), imports });
+      const tree = treeOf(code) as Tree;
+      assert.equal(tree?.tag, '<>', code);
+      assert.deepEqual(tree.children, [value], code);
+    }
+    // No text, nothing to return
+    assert.match(exportDesign({ doc: doc([text('n1', '')]), imports }).code, /return null;/);
+    // A component that could not be imported is a comment: a fragment holds it
+    const missing = exportDesign({
+      doc: doc([{ id: 'n1', kind: 'component', story: 'a--none' }]),
+      imports: {},
+    });
+    assert.equal((treeOf(missing.code) as Tree).tag, '<>');
+    // An element or a component that is imported is the root as it is
+    const one = exportDesign({ doc: doc([{ id: 'n1', kind: 'element', tag: 'hr' }]), imports });
+    assert.equal((treeOf(one.code) as Tree).tag, 'hr');
+    const root = exportDesign({
+      doc: doc([{ id: 'n1', kind: 'component', story: 'example-button--primary' }]),
+      imports,
+    });
+    assert.equal((treeOf(root.code) as Tree).tag, 'Button');
+  });
+
+  test('two default or two namespace imports of one module keep each of their names', () => {
+    const imported = {
+      'a--one': { source: './x', imported: 'default', local: 'Foo', tag: 'Foo' },
+      'a--two': { source: './x', imported: 'default', local: 'Bar', tag: 'Bar' },
+      'a--three': { source: './y', imported: '*', local: 'A', tag: 'A.Root' },
+      'a--four': { source: './y', imported: '*', local: 'B', tag: 'B.Root' },
+      'a--five': { source: './x', imported: 'Named', local: 'Named', tag: 'Named' },
+    };
+    const nodes = Object.keys(imported).map((story, index) => ({
+      id: `n${index + 1}`,
+      kind: 'component',
+      story,
+    }));
+    const { code } = exportDesign({ doc: doc(nodes), imports: imported });
+    assert.deepEqual(importedNames(code), ['A', 'B', 'Bar', 'Foo', 'Named']);
+  });
+
+  test('the function does not take the name of a component it imports', () => {
+    const page = doc([{ id: 'n1', kind: 'component', story: 'example-button--primary' }]);
+    for (const name of ['Button', 'Page']) {
+      const { code } = exportDesign({
+        doc: doc([
+          { id: 'n1', kind: 'component', story: 'example-button--primary' },
+          { id: 'n2', kind: 'component', story: 'a--page' },
+        ]),
+        imports: {
+          ...imports,
+          'a--page': { source: './p', imported: 'Page', local: 'Page', tag: 'Page' },
+        },
+        name,
+      });
+      const [fn] = functionNames(code);
+      assert.ok(fn && !importedNames(code).includes(fn), code);
+    }
+    assert.deepEqual(functionNames(exportDesign({ doc: page, imports, name: 'Landing' }).code), [
+      'Landing',
+    ]);
+  });
+
+  test('a text that JSX or a reader could read differently is a string literal with its marks escaped', () => {
+    const hostile = [
+      '\u200b',
+      'x\u200b',
+      '\u0085',
+      '\ufeff',
+      'a\u0000b',
+      'a\u202ebc',
+      'a\u2066b',
+      'a\u00adb',
+      'lone \ud800 surrogate',
+      'a\u007fb',
+    ];
+    for (const value of hostile) {
+      const { code } = exportDesign({
+        doc: doc([
+          {
+            id: 'n1',
+            kind: 'element',
+            tag: 'p',
+            // The document refuses a control character in an attribute
+            attrs: { title: /[\u0000\u007f]/.test(value) ? 'x' : value },
+            children: [text('n2', value)],
+          },
+        ]),
+        imports,
+      });
+      assert.doesNotMatch(code.replace(/\n/g, ''), /[\p{C}]/u, JSON.stringify(value));
+      const tree = treeOf(code) as Tree;
+      assert.deepEqual(tree.children, [value]);
+    }
+    // A prop value comes out the same way
+    const prop = exportDesign({
+      doc: doc([
+        {
+          id: 'n1',
+          kind: 'component',
+          story: 'example-button--primary',
+          props: { variant: 'a\u0000b\u202e' },
+        },
+      ]),
+      imports,
+    });
+    assert.doesNotMatch(prop.code.replace(/\n/g, ''), /[\p{C}]/u);
+    assert.equal(
+      ((treeOf(prop.code) as Tree).attrs as Record<string, unknown>).variant,
+      'a\u0000b\u202e',
+    );
+  });
+
+  test('a text edit that the page does not show is not printed', () => {
+    const page = doc([
+      {
+        id: 'n1',
+        kind: 'element',
+        tag: 'p',
+        children: [text('n2', 'New')],
+      },
+      { id: 'n3', kind: 'element', tag: 'p' },
+      { id: 'n4', kind: 'element', tag: 'p', children: [text('n5', 'Words')] },
+    ]);
+    const edits = [
+      // The text changed since the edit was made: the page shows the text it has now
+      {
+        selector: '[data-se-node="n1"]',
+        tag: 'p',
+        label: 'p',
+        text: 'Old edit',
+        textFrom: 'Words',
+      },
+      // Nothing there to replace
+      { selector: '[data-se-node="n3"]', tag: 'p', label: 'p', text: 'Invented' },
+      // The text it was made from is the text it has
+      { selector: '[data-se-node="n4"]', tag: 'p', label: 'p', text: 'Edited', textFrom: 'Words' },
+    ];
+    const { code, notes } = exportDesign({ doc: doc(page.nodes), imports, overrides: edits });
+    const tree = treeOf(code) as Tree;
+    const texts = (tree.children as Tree[]).map((child) => child.children);
+    assert.deepEqual(texts, [['New'], [], ['Edited']], code);
+    assert.equal(notes.length, 2, notes.join(' | '));
+  });
+
+  test('an edit with a label that is not text does not stop the export', () => {
+    const { code } = exportDesign({
+      doc: doc([{ id: 'n1', kind: 'element', tag: 'hr' }]),
+      imports,
+      overrides: [
+        { selector: '> div:nth-of-type(1)', tag: 'div', label: 5, hidden: true } as never,
+      ],
+    });
+    assert.match(code, /return/);
+  });
+});
+
 describe('isPrintableImport', () => {
   const ok = { source: '../x', imported: 'Button', local: 'Button', tag: 'Button' };
 

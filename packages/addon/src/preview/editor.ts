@@ -410,7 +410,13 @@ export function setupEditor(channel: Channel) {
     const requestId = typeof request?.requestId === 'string' ? request.requestId.slice(0, 80) : '';
     if (!requestId) return;
     const mount = typeof request.storyId === 'string' ? mountFor(request.storyId) : undefined;
-    const result = mount ? htmlOf(mount.root) : { error: 'That story is not on the page' };
+    let result: ReturnType<typeof htmlOf>;
+    try {
+      result = mount ? htmlOf(mount.root) : { error: 'That story is not on the page' };
+    } catch {
+      // The manager waits for an answer: a page that cannot be read is an answer too
+      result = { error: 'The page could not be read' };
+    }
     channel.emit(
       EVENTS.EXPORT_HTML_DONE,
       ('html' in result

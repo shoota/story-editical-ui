@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Button } from 'storybook/internal/components';
 import { useStorybookApi } from 'storybook/manager-api';
 import { exportPage, requestHtml, useStore } from './store.ts';
@@ -48,12 +48,23 @@ export function ExportSection({
   const [result, setResult] = useState<Result>();
   const [status, setStatus] = useState<{ text: string; tone?: 'error' }>();
 
+  // The panel is drawn again for each story: an answer that comes after the story was left is not
+  // shown and is not put on the clipboard
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
   const run = async (make: () => Promise<Result>) => {
     setBusy(true);
     setStatus(undefined);
     setResult(undefined);
     try {
       const made = await make();
+      if (!alive.current) return;
       setResult(made);
       setStatus({
         text: (await copy(made.text))

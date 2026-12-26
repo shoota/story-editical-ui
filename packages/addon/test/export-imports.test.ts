@@ -3,7 +3,8 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
-import { MAX_EXPORT_STORIES, resolveExportImports } from '../src/node/export.ts';
+import { resolveExportImports } from '../src/node/export.ts';
+import { MAX_EXPORT_STORIES } from '../src/shared/protocol.ts';
 
 const TARGET = 'src/Target.stories.tsx';
 const project = async (files: Record<string, string>) => {
@@ -102,6 +103,56 @@ describe('resolveExportImports', () => {
     const beside = await resolve(dir, all, 'src/components/Lib.stories.tsx');
     assert.equal((beside['a--primary'] as { source: string }).source, './Button');
     assert.equal((beside['b--primary'] as { source: string }).source, '../shared/Deep');
+  });
+
+  test('a module that is the folder itself, its parent, or a folder with a dot in its name', async () => {
+    const dir = await project({
+      'src/components/Dot.stories.tsx': stories('Dot', "import { Dot } from '.';"),
+      'src/components/Up.stories.tsx': stories('Up', "import { Up } from '..';"),
+      'src/components/Hidden.stories.tsx': stories(
+        'Hidden',
+        "import { Hidden } from './.hidden/x';",
+      ),
+      'src/screens/Page.stories.tsx': 'export default {};\nexport const Default = {};\n',
+    });
+    const answers = await resolve(
+      dir,
+      [
+        { storyId: 'a--primary', importPath: 'src/components/Dot.stories.tsx' },
+        { storyId: 'b--primary', importPath: 'src/components/Up.stories.tsx' },
+        { storyId: 'c--primary', importPath: 'src/components/Hidden.stories.tsx' },
+      ],
+      'src/screens/Page.stories.tsx',
+    );
+    const source = (id: string) => (answers[id] as { source: string }).source;
+    assert.equal(source('a--primary'), '../components');
+    assert.equal(source('b--primary'), '..');
+    assert.equal(source('c--primary'), '../components/.hidden/x');
+    // From the folder itself
+    const same = await resolve(
+      dir,
+      [
+        { storyId: 'a--primary', importPath: 'src/components/Dot.stories.tsx' },
+        { storyId: 'b--primary', importPath: 'src/components/Up.stories.tsx' },
+        { storyId: 'c--primary', importPath: 'src/components/Hidden.stories.tsx' },
+      ],
+      'src/components/Dot.stories.tsx',
+    );
+    assert.equal((same['a--primary'] as { source: string }).source, '.');
+    assert.equal((same['b--primary'] as { source: string }).source, '..');
+    assert.equal((same['c--primary'] as { source: string }).source, './.hidden/x');
+  });
+
+  test('a story file that several stories of a page share is read once', async () => {
+    const dir = await project({
+      'src/Button.stories.tsx': `${stories('Button', "import { Button } from './Button';")}export const Secondary = {};\n`,
+    });
+    const answers = await resolve(dir, [
+      { storyId: 'a--primary', importPath: 'src/Button.stories.tsx' },
+      { storyId: 'a--secondary', importPath: 'src/Button.stories.tsx' },
+    ]);
+    assert.equal((answers['a--primary'] as { tag: string }).tag, 'Button');
+    assert.equal((answers['a--secondary'] as { tag: string }).tag, 'Button');
   });
 
   test('the file the code goes next to must be a story file of the project', async () => {

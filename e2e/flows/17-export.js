@@ -134,6 +134,46 @@ async (page) => {
       }, row.id);
       expect('the row is a flex container', out.look.row?.display === 'flex', out.look);
 
+      // A component that is not in the index is drawn as a placeholder (with its story id), and that
+      // is not the page: the HTML is refused, and the code says the component is not exported
+      await page.evaluate((id) => {
+        const drafts = JSON.parse(sessionStorage.getItem('story-editor:drafts'));
+        drafts[id].design.nodes[0].children.push({
+          id: 'n99',
+          kind: 'component',
+          story: 'example-nothing--here',
+          name: 'Ghost',
+        });
+        sessionStorage.setItem('story-editor:drafts', JSON.stringify(drafts));
+      }, STORY);
+      await open();
+      await frame.locator('[data-se-placeholder]').first().waitFor({ timeout: 15000 });
+      await panel.getByRole('button', { name: 'Copy as HTML' }).click();
+      await page
+        .getByText(/has not loaded or has failed/)
+        .waitFor({ timeout: 15000 })
+        .catch(() => {});
+      out.placeholderHtml = {
+        refused: await panel.getByText(/has not loaded or has failed/).count(),
+        text: await panel.getByLabel('Exported text').count(),
+      };
+      expect(
+        'the HTML of a page with a placeholder is refused and nothing is shown',
+        out.placeholderHtml.refused === 1 && out.placeholderHtml.text === 0,
+        out.placeholderHtml,
+      );
+      await panel.getByRole('button', { name: 'Copy as component' }).click();
+      await panel.getByLabel('Exported text').waitFor({ timeout: 15000 });
+      out.ghost = await panel
+        .getByRole('list', { name: 'Not exported' })
+        .getByRole('listitem')
+        .allInnerTexts();
+      expect(
+        'the component that is not in the index is a note, and a comment in the code',
+        out.ghost.some((note) => /^Ghost: not exported/.test(note)) &&
+          /\{\/\* Ghost: not exported/.test(await panel.getByLabel('Exported text').inputValue()),
+        out.ghost,
+      );
       expect('no console errors', errors.length === 0, errors);
       out.consoleErrors = errors;
       await page.evaluate(() => sessionStorage.clear());

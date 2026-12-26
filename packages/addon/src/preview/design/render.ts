@@ -67,7 +67,13 @@ class Boundary extends Component<BoundaryProps, { error?: string; key?: string }
     if (!problem && children) return children;
     return createElement(
       'div',
-      { [NODE_ATTR]: id, role: 'alert', style: PLACEHOLDER_STYLE },
+      // `data-se-placeholder`: this is not the page, so "Copy as HTML" does not copy it
+      {
+        [NODE_ATTR]: id,
+        role: 'alert',
+        style: PLACEHOLDER_STYLE,
+        'data-se-placeholder': '',
+      },
       problem ?? 'Empty',
       ...kids,
     );
