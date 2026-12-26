@@ -312,8 +312,10 @@ async (page) => {
         await new Promise((resolve) => setTimeout(resolve, 3500));
         await route.continue().catch(() => {});
       });
+      // A story with a landmark, so that a check that is not dropped would draw a label (needs the A11yTemp fixture)
+      await page.goto('http://127.0.0.1:6007/?path=/story/screens-a11ytemp--landmarks', { timeout: 60000 });
       await page.reload();
-      await frame.locator('#storybook-root button').first().waitFor({ timeout: 60000 });
+      await frame.locator('#lm-main').waitFor({ timeout: 60000 });
       await page.waitForTimeout(2500);
       const tab5 = page.getByRole('tab', { name: 'Story Editor' });
       if ((await tab5.getAttribute('aria-selected')) !== 'true') await tab5.click();
@@ -322,7 +324,8 @@ async (page) => {
       await panel.getByText('Checking…').waitFor({ timeout: 5000 });
       await page.evaluate(() => window.__STORYBOOK_ADDONS_CHANNEL__.emit('story-editor/a11y-clear'));
       await page.waitForTimeout(6000);
-      expect('a check that began before the labels were taken back is dropped: no result is shown', (await panel.getByRole('group', { name: 'What to show' }).count()) === 0);
+      expect('a check that began before the labels were taken back is dropped: no label is drawn', (await previewFrame().evaluate(() => [...document.querySelectorAll('[data-se-ui] > div')].filter((d) => d.style.display === 'block' && d.textContent).length)) === 0);
+      expect('and no result is shown', (await panel.getByRole('group', { name: 'What to show' }).count()) === 0);
       expect('and the preview says that it was cancelled', (await panel.getByText('The check was cancelled').count()) === 1);
       await page.unroute(/dom-accessibility-api/);
 

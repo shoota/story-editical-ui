@@ -118,7 +118,7 @@ const NAMED_ROLES = new Set([
   'alertdialog',
 ]);
 
-const TEXT_ROLES = new Set(['textbox', 'searchbox', 'combobox']);
+const TEXT_ROLES = new Set(['textbox', 'searchbox', 'combobox', 'spinbutton']);
 
 function implicitControlRole(element: Element, tag: string): string | undefined {
   switch (tag) {
@@ -374,6 +374,7 @@ export function scanA11y(
         role === undefined &&
         isPresentational(written) &&
         implicitControlRole(element, tag) !== undefined &&
+        !isDisabled(element) &&
         // Focusable: it has a `tabindex`, or it is one of those that take focus without one
         (parseInteger(element.getAttribute('tabindex')) !== undefined ||
           isTabStop(element, tag, undefined))

@@ -269,6 +269,7 @@ async (page) => {
             .filter((node) => NAMED.has(node.role) && node.id.startsWith('nm-'))
             .map((node) => [node.id, { role: node.role, name: node.name }]),
         );
+        out.data.rawTree = a.tree.filter((node) => ['nm-number-ph', 'nm-date', 'nm-file', 'nm-none', 'nm-none-disabled'].includes(node.id));
         out.data.names = { mine: [...mine], theirs: [...theirs], unnamed: a.report.unnamedCount };
         compare('names', mine, theirs, ['role', 'name']);
         expect('names: an image in a button is listed, as Chromium lists it', mine.get('nm-svg-img')?.name === 'Menu');
@@ -280,7 +281,8 @@ async (page) => {
         expect('names: a button with role none is not listed, and not called unnamed', !mine.has('nm-none') && theirs.get('nm-none')?.name === 'Presented');
         expect('names: a link with role presentation is not listed either', !mine.has('nm-link-none') && theirs.get('nm-link-none')?.role === 'link');
         expect('names: the two are counted as names that could not be worked out', a.report.skipped.untold === 2, a.report.skipped);
-        expect('names: a number field takes no placeholder for a name, as in Chromium, and a date field is not a named role there', mine.get('nm-number')?.name === (theirs.get('nm-number')?.name ?? ''), [mine.get('nm-number'), theirs.get('nm-number')]);
+        expect('names: a number field with no label is named by its placeholder, as Chromium names it', mine.get('nm-number-ph')?.name === 'Quantity' && theirs.get('nm-number-ph')?.name === 'Quantity', [mine.get('nm-number-ph'), theirs.get('nm-number-ph')]);
+        expect('names: a disabled button with role none is not focusable, so it is not counted and not listed', !mine.has('nm-none-disabled') && !theirs.has('nm-none-disabled'));
         expect('names: a span with role none is nothing', !mine.has('nm-span-none') && !theirs.has('nm-span-none'));
         expect('names: a hidden control is not listed', !mine.has('nm-hidden'));
         expect('names: the count is the rows', a.report.nameCount === a.names.length, a.report.nameCount);

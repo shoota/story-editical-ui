@@ -233,6 +233,9 @@ export const Names = () => (
     <a id="nm-link-none" href="#a" role="presentation">
       Still a link
     </a>
+    <button id="nm-none-disabled" role="none" disabled>
+      Disabled and presented
+    </button>
     <span id="nm-span-none" role="none">
       Plain
     </span>
@@ -269,7 +272,7 @@ export const Names = () => (
     <input id="nm-input" type="email" />
     <input id="nm-placeholder" placeholder="Search here" />
     <input id="nm-unlabelled" />
-    <input id="nm-number" type="number" placeholder="Quantity" />
+    <input id="nm-number-ph" type="number" placeholder="Quantity" />
     <input id="nm-date" type="date" />
     <input id="nm-file" type="file" />
     <label>
