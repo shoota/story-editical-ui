@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { readFile, realpath, unlink, writeFile } from 'node:fs/promises';
+import { readFile, realpath, stat, unlink, writeFile } from 'node:fs/promises';
 import { relative } from 'node:path';
 import type { UndoResult } from '../shared/protocol.ts';
 import { resolveStoryFile, StoryEditorError } from './story-file.ts';
@@ -39,6 +39,20 @@ async function readOrNull(file: string) {
   }
 }
 
+/**
+ * What the file holds before a write: its bytes, `null` when there is no file, `undefined` when it
+ * cannot be kept (not a plain file, too big, unreadable). Never throws: a write goes ahead either way
+ */
+async function snapshot(file: string): Promise<Buffer | null | undefined> {
+  try {
+    const info = await stat(file);
+    if (!info.isFile() || info.size > MAX_SNAPSHOT_BYTES) return undefined;
+    return await readFile(file);
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'ENOENT' ? null : undefined;
+  }
+}
+
 export interface Journal {
   /**
    * Runs `write`, which writes `file`, and keeps how to take it back. `undoId` is left out when
@@ -55,20 +69,25 @@ export function createJournal(cwd = process.cwd(), root?: string): Journal {
 
   return {
     async record(file, write) {
-      const before = await readOrNull(file);
+      const before = await snapshot(file);
       const result = await write();
-      const after = await readOrNull(file);
-      if (!after || (before && before.equals(after))) return { result };
-      if (before && before.length > MAX_SNAPSHOT_BYTES) return { result };
-      const entry: Entry = {
-        id: randomUUID(),
-        file: await realpath(file),
-        before,
-        afterHash: hash(after),
-      };
-      entries.push(entry);
-      while (entries.length > MAX_JOURNAL_ENTRIES || size() > MAX_JOURNAL_BYTES) entries.shift();
-      return { result, undoId: entry.id };
+      if (before === undefined) return { result };
+      try {
+        const after = await readOrNull(file);
+        if (!after || (before && before.equals(after))) return { result };
+        const entry: Entry = {
+          id: randomUUID(),
+          file: await realpath(file),
+          before,
+          afterHash: hash(after),
+        };
+        entries.push(entry);
+        while (entries.length > MAX_JOURNAL_ENTRIES || size() > MAX_JOURNAL_BYTES) entries.shift();
+        return { result, undoId: entry.id };
+      } catch {
+        // The write went through: not being able to keep how to take it back must not fail it
+        return { result };
+      }
     },
 
     async undo(undoId) {

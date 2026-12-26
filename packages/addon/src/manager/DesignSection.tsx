@@ -364,16 +364,21 @@ function NewScreen({ story, serverAvailable }: Pick<Props, 'story' | 'serverAvai
         importPath: story.importPath,
         name: name.trim(),
       });
-      rememberWrite({
-        undoId: result.undoId,
-        label: `Created ${result.file}`,
-        file: result.file,
-        created: { storyId: result.storyId, returnTo: story.id },
-      });
       setStatus({ text: `Created ${result.file}` });
       setName('');
-      await waitUntil(() => Boolean(api.getData(result.storyId)));
-      api.selectStory(result.storyId);
+      try {
+        await waitUntil(() => Boolean(api.getData(result.storyId)));
+        api.selectStory(result.storyId);
+      } finally {
+        // Listed once the manager is on the screen (or has failed to get there): a take-back in
+        // between would remove a story that the manager is about to open
+        rememberWrite({
+          undoId: result.undoId,
+          label: `Created ${result.file}`,
+          file: result.file,
+          created: { storyId: result.storyId, returnTo: story.id },
+        });
+      }
     } catch (error) {
       setStatus({ text: (error as Error).message, tone: 'error' });
     } finally {

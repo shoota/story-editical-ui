@@ -1,31 +1,20 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Button } from 'storybook/internal/components';
 import { undoWrite, useStore } from './store.ts';
 import { Note, Row, Section } from './ui.tsx';
 
 /**
  * The files the addon wrote in this session (a save, a pasted component, a copy of a story, a new
- * screen), the last first. "Take back" asks the server to put the file back, which it does only while the
- * file still holds what the write left. The list is the manager's: it starts empty, and the server
- * forgets its side when it restarts
+ * screen), the last first. "Take back" asks the server to put the file back, which it does only
+ * while the file still holds what the write left. The list is the manager's: it starts empty, and
+ * the server forgets its side when it restarts. What a take-back said is in the store, because the
+ * panel is drawn again when it moves the manager to another story
  */
 export function FileChangesSection() {
   const writes = useStore((s) => s.fileWrites);
-  const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<{ text: string; tone?: 'error' }>();
+  const status = useStore((s) => s.fileStatus);
+  const busy = useStore((s) => s.undoing);
   if (writes.length === 0 && !status) return null;
-
-  const undo = async (undoId: string) => {
-    setBusy(true);
-    setStatus(undefined);
-    try {
-      setStatus({ text: await undoWrite(undoId) });
-    } catch (error) {
-      setStatus({ text: error instanceof Error ? error.message : 'Failed', tone: 'error' });
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
     <Section>
@@ -41,7 +30,7 @@ export function FileChangesSection() {
             variant="ghost"
             ariaLabel={`Take back: ${write.label}`}
             disabled={busy}
-            onClick={() => undo(write.undoId)}
+            onClick={() => undoWrite(write.undoId)}
           >
             Take back
           </Button>

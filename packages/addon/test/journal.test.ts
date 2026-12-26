@@ -180,4 +180,22 @@ describe('journal', () => {
     await journal.undo(heavyIds.at(-1));
     assert.equal(await readFile(heavy, 'utf8'), chunk + 10);
   });
+  test('what the journal cannot keep does not fail a write', async () => {
+    const { dir, journal } = await project();
+    // A directory where the file is meant to be: nothing to read before the write
+    const folder = join(dir, 'src/Folder.stories.tsx');
+    await mkdir(folder);
+    const first = await journal.record(folder, async () => 'ran');
+    assert.deepEqual(first, { result: 'ran' });
+    // A write that leaves a directory behind: the journal cannot read what the write left, and the
+    // write has gone through
+    const file = join(dir, 'src/A.stories.tsx');
+    await writeFile(file, 'a\n');
+    const second = await journal.record(file, async () => {
+      await unlink(file);
+      await mkdir(file);
+      return 'done';
+    });
+    assert.deepEqual(second, { result: 'done' });
+  });
 });

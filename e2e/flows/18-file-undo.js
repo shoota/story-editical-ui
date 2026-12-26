@@ -1,9 +1,10 @@
-// Taking back the files the addon wrote (M6b). A save is taken back and the edits it held are the
-// story's draft again, with the canvas and the Controls panel agreeing; a take-back is refused while
-// the file holds something else (a later save); a copy of a story and a new screen are taken back
-// and the manager leaves them first; forged requests are refused. WRITES to the example's story
-// files and creates `Screens/UndoTemp`: run `git checkout -- examples/react-vite/src` afterwards
-// (the file of the new screen is taken back by the flow itself).
+// Taking back the saves of the addon (M6b). A save is taken back and the edits it held are the
+// story's draft again, with the canvas and the Controls panel agreeing, also when the manager is on
+// another story when it is taken back (in the same file and in another) and for a design page; a
+// take-back is refused while the file holds something else (a later save) or the story has newer
+// edits. WRITES to the example's story files: run `git checkout -- examples/react-vite/src`
+// afterwards. The copy, the new screen, the paste and the forged requests are in
+// 18-file-undo-created.js
 async (page) => {
   const out = { failed: [] };
   try {
@@ -175,107 +176,80 @@ async (page) => {
       );
       await panel.getByRole('button', { name: 'Discard unsaved' }).click();
       await page.waitForTimeout(1000);
-      expect('nothing is left to take back', (await panel.getByText('File changes').count()) === 1);
-
-      // (3) A copy of a story and a new screen are taken back, and the manager leaves them first
-      await open(CARD, '#storybook-root h2');
-      await editorTab();
-      await panel.getByRole('button', { name: 'Duplicate and add' }).click();
-      await page.waitForFunction(() => location.search.includes('default-copy'), null, {
-        timeout: 30000,
-      });
-      await page.waitForTimeout(1500);
-      const cardFile = '/src/components/ProfileCard.stories.tsx';
-      expect('the copy is in the file', /DefaultCopy/.test((await source(cardFile)) ?? ''));
-      await takeBack('Added the story DefaultCopy').click();
-      await settle(4500);
       expect(
-        'the copy is gone from the file',
-        !/DefaultCopy/.test((await source(cardFile)) ?? ''),
-      );
-      out.afterCopyGone = await page.evaluate(() => location.search);
-      expect(
-        'and the manager is on the story it was copied from',
-        /path=\/story\/example-profilecard--default(&|$)/.test(out.afterCopyGone),
-        out.afterCopyGone,
-      );
-      expect(
-        'the story is not in the index',
-        !(await (await page.request.get(`${origin}/index.json`)).text()).includes('default-copy'),
+        'nothing is left to take back',
+        (await panel.getByRole('button', { name: /^Take back:/ }).count()) === 0,
       );
 
+      // (2b) A take-back made while the manager is on another story: the draft is there when the
+      // story is opened again, whether the other story is in the same file or in another
+      const goTo = async (storyId) => {
+        const link = page.locator(`[data-item-id="${storyId}"]`);
+        if (!(await link.isVisible().catch(() => false))) {
+          await page.locator(`[data-item-id="${storyId.split('--')[0]}"]`).click();
+        }
+        await link.click();
+        await page.waitForFunction((id) => location.search.includes(id), storyId);
+        await page.waitForTimeout(2000);
+      };
+      for (const [other, where] of [
+        ['example-button--secondary', 'same file'],
+        ['example-profilecard--default', 'other file'],
+      ]) {
+        await open(BUTTON, '#storybook-root button');
+        await editorTab();
+        await editMode(true);
+        await typeInto(button, 'Buy now');
+        await panel.getByRole('button', { name: 'Save to this story' }).click();
+        await settle();
+        await goTo(other);
+        await takeBack('Saved edits of Primary').click();
+        await settle(4500);
+        expect(`${where}: the file is as it was`, (await source(BUTTON_FILE)) === original);
+        await goTo(BUTTON);
+        await settle(3000);
+        const back = await draftOf(BUTTON);
+        expect(
+          `${where}: the draft is there when the story is opened again`,
+          back?.args?.children === 'Buy now',
+          back,
+        );
+        expect(`${where}: the canvas shows it`, (await button.innerText()) === 'Buy now');
+        await controlsTab();
+        expect(
+          `${where}: the Controls panel agrees`,
+          (await controls()).includes('children*=Buy now'),
+          await controls(),
+        );
+        await editorTab();
+        expect(`${where}: it is unsaved`, (await panel.getByText(/Unsaved/).count()) === 1);
+        await panel.getByRole('button', { name: 'Discard unsaved' }).click();
+        await page.waitForTimeout(1000);
+      }
+
+      // (2c) A design page: a save of the document is taken back and the document is the draft again
+      const WELCOME_FILE = '/src/screens/Welcome.stories.tsx';
       await open(WELCOME, '#storybook-root h2');
-      await editorTab();
-      await panel.getByLabel('Name of the new screen').fill('UndoTemp');
-      await panel.getByRole('button', { name: 'New screen' }).click();
-      await page.waitForFunction(() => location.search.includes('screens-undotemp'), null, {
-        timeout: 30000,
-      });
-      await page.waitForTimeout(1500);
-      expect(
-        'the new screen has its file',
-        (await source('/src/screens/UndoTemp.stories.tsx')) !== null,
-      );
-      await takeBack('Created src/screens/UndoTemp.stories.tsx').click();
-      await settle(4500);
-      expect(
-        'the file is gone',
-        (await page.request.get(`${origin}/src/screens/UndoTemp.stories.tsx?raw`)).ok() === false,
-      );
-      out.afterScreenGone = await page.evaluate(() => location.search);
-      expect(
-        'and the manager is on the story it started from',
-        /screens-welcome--default/.test(out.afterScreenGone),
-        out.afterScreenGone,
-      );
-
-      // (3b) A pasted component is taken back
-      await open(CARD, '#storybook-root h2');
+      const welcomeOriginal = await source(WELCOME_FILE);
       await editorTab();
       await editMode(true);
-      const follow = frame.locator('.card .button-primary');
-      // Playwright gives the box of an element in the frame in page coordinates
-      const box = await follow.boundingBox();
-      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-      await page.waitForTimeout(500);
-      await panel.getByRole('button', { name: 'Copy component' }).click();
-      const secondary = page.locator('[data-item-id="example-button--secondary"]');
-      if (!(await secondary.isVisible().catch(() => false))) {
-        await page.locator('[data-item-id="example-button"]').click();
-      }
-      await secondary.click();
-      await page.waitForFunction(() => location.search.includes('example-button--secondary'));
-      await frame.locator('.button').first().waitFor({ timeout: 30000 });
-      await page.waitForTimeout(1500);
-      const beforePaste = await source(BUTTON_FILE);
-      await panel.getByRole('button', { name: 'Paste into this story' }).click();
+      await typeInto(frame.locator('#storybook-root h2').first(), 'Hello again');
+      expect('the page has the edit', Boolean((await draftOf(WELCOME))?.design));
+      await panel.getByRole('button', { name: 'Save to this story' }).click();
       await settle();
-      expect('the paste is in the file', (await source(BUTTON_FILE)) !== beforePaste);
-      expect('and on the page', (await frame.locator('.button').count()) === 2);
-      await takeBack('Paste of <Button> in Secondary').click();
+      expect('the file holds the text', /Hello again/.test((await source(WELCOME_FILE)) ?? ''));
+      await takeBack('Saved edits of Default').click();
       await settle(4500);
-      expect('the paste is taken back from the file', (await source(BUTTON_FILE)) === beforePaste);
-      expect('and from the page', (await frame.locator('.button').count()) === 1);
-
-      // (4) What the preview sends is not trusted: only an id the server gave works
-      await open(WELCOME, '#storybook-root h2');
-      out.forged = await frameChannel([
-        ['story-editor/undo-write-request', { requestId: 'a', undoId: 'x' }],
-        ['story-editor/undo-write-request', { requestId: 'b', undoId: '__proto__' }],
-        ['story-editor/undo-write-request', { requestId: 'c', undoId: 5 }],
-        ['story-editor/undo-write-request', { requestId: 'd', undoId: { id: 'x' } }],
-        ['story-editor/undo-write-request', { requestId: 'e' }],
-        [
-          'story-editor/undo-write-request',
-          { requestId: 'f', undoId: 'x', file: 'src/components/Button.stories.tsx', content: 'x' },
-        ],
-      ]);
+      expect('the page file is as it was', (await source(WELCOME_FILE)) === welcomeOriginal);
+      const welcomeDraft = await draftOf(WELCOME);
+      expect('the document is the draft again', Boolean(welcomeDraft?.design), welcomeDraft);
       expect(
-        'forged requests are refused',
-        out.forged.length === 6 && out.forged.every((a) => a.ok === false),
-        out.forged,
+        'the canvas shows it',
+        (await frame.locator('#storybook-root h2').first().innerText()) === 'Hello again',
       );
-      expect('and nothing was written', (await source(BUTTON_FILE)) === original);
+      expect('and it is unsaved', (await panel.getByText(/Unsaved/).count()) === 1);
+      await panel.getByRole('button', { name: 'Discard unsaved' }).click();
+      await page.waitForTimeout(1000);
 
       expect('no console errors', errors.length === 0, errors);
       out.consoleErrors = errors;
