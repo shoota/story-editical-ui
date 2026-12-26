@@ -30,6 +30,7 @@ import {
   findNode,
   isBoundValue,
   isNodeId,
+  isStoryId,
   type Json,
   nodeSelector,
   parseDesign,
@@ -39,8 +40,10 @@ import {
   reanchorSelector,
   selectorNode,
   textOf,
+  walkNodes,
 } from '../shared/design.ts';
 import { routeArg, routeText, writeProp } from '../shared/design-args.ts';
+import { exportDesign, type ExportResult, type ImportAnswer } from '../shared/export.ts';
 import { parsePropSpecs, type PropSpec } from '../shared/props.ts';
 import {
   duplicateNode,
@@ -79,6 +82,10 @@ import {
   type ElementInfo,
   type ElementOverride,
   EVENTS,
+  type ExportHtmlDone,
+  type ExportHtmlRequest,
+  MAX_EXPORT_HTML,
+  MAX_EXPORT_STORIES,
   type OverridesStatus,
   type ServerInfo,
   PARAM_KEY,
@@ -871,6 +878,81 @@ export function requestPropSpecs(story: string, timeoutMs = 10_000) {
     channel.emit(EVENTS.DESIGN_PROPS, { requestId, story });
   });
   return { answer, cancel: () => cancel() };
+}
+
+/** The code of a design page and what could not be put in it (roadmap M6a) */
+export async function exportPage(
+  storyId: string,
+  name: string,
+  importPathOf: (storyId: string) => string | undefined,
+): Promise<ExportResult> {
+  if (!state.featuresKnown || !state.features.design) {
+    throw new Error('Design pages are turned off');
+  }
+  // What the page is now, read before the server is asked, so that the code is of one moment
+  const { design, overrides } = effective(storyId);
+  const args = argsOf(storyId);
+  if (!design) throw new Error('This story is not a design page');
+  const stories: { storyId: string; importPath: string }[] = [];
+  const seen = new Set<string>();
+  walkNodes(design.nodes, (node) => {
+    if (node.kind !== 'component' || seen.has(node.story)) return;
+    seen.add(node.story);
+    const importPath = importPathOf(node.story);
+    if (importPath) stories.push({ storyId: node.story, importPath });
+  });
+  const target = importPathOf(storyId);
+  if (!target) throw new Error('The story file of this page is not known');
+  // A page can use more stories than the server reads at a time
+  const imports: Record<string, ImportAnswer> = {};
+  for (let from = 0; from < stories.length; from += MAX_EXPORT_STORIES) {
+    const answers = await request<Record<string, ImportAnswer>>(EVENTS.EXPORT_IMPORTS_REQUEST, {
+      target,
+      stories: stories.slice(from, from + MAX_EXPORT_STORIES),
+    });
+    // Copied by own keys (an answer is data from the server, and is checked where it is printed)
+    for (const [id, answer] of Object.entries(answers ?? {})) {
+      if (isStoryId(id)) imports[id] = answer;
+    }
+  }
+  return exportDesign({ doc: design, args, overrides, imports, name });
+}
+
+/** The HTML of what a story renders now, from the preview */
+export function requestHtml(storyId: string, timeoutMs = 10_000) {
+  const channel = addons.getChannel();
+  const requestId = createId();
+  return new Promise<string>((resolve, reject) => {
+    const done = () => {
+      clearTimeout(timer);
+      channel.off(EVENTS.EXPORT_HTML_DONE, onAnswer);
+    };
+    const onAnswer = (message: ExportHtmlDone) => {
+      if (message?.requestId !== requestId) return;
+      done();
+      if (
+        message.ok &&
+        typeof message.html === 'string' &&
+        message.html.length <= MAX_EXPORT_HTML
+      ) {
+        resolve(message.html);
+      } else {
+        reject(
+          new Error(
+            !message.ok && typeof message.error === 'string'
+              ? message.error.slice(0, 200)
+              : 'The answer could not be read',
+          ),
+        );
+      }
+    };
+    const timer = setTimeout(() => {
+      done();
+      reject(new Error('No answer from the preview'));
+    }, timeoutMs);
+    channel.on(EVENTS.EXPORT_HTML_DONE, onAnswer);
+    channel.emit(EVENTS.EXPORT_HTML, { requestId, storyId } satisfies ExportHtmlRequest);
+  });
 }
 
 /**

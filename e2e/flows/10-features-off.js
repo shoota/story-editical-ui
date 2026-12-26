@@ -126,6 +126,26 @@ async (page) => {
     asked: await page.evaluate(() => window.__propsAsked),
     group: await panel.getByRole('group', { name: 'Props' }).count(),
   };
+  // Exporting a page as a component is part of design pages: with them off the button is not there
+  // and the server refuses the request (the HTML of any story can still be copied)
+  out.exportWithDesignOff = {
+    component: await panel.getByRole('button', { name: 'Copy as component' }).count(),
+    html: await panel.getByRole('button', { name: 'Copy as HTML' }).count(),
+    forged: await frame.locator('body').evaluate(async () => {
+      const channel = window.__STORYBOOK_ADDONS_CHANNEL__;
+      const answers = [];
+      channel.on('story-editor/response', (r) => answers.push(r));
+      channel.emit('story-editor/export-imports-request', {
+        requestId: 'e',
+        target: './src/screens/Welcome.stories.tsx',
+        stories: [
+          { storyId: 'example-button--primary', importPath: './src/components/Button.stories.tsx' },
+        ],
+      });
+      await new Promise((r) => setTimeout(r, 1500));
+      return answers.map((a) => ({ id: a.requestId, ok: a.ok, error: a.error }));
+    }),
+  };
   out.nodeStillInPage = await frame
     .locator('[data-se-node="n5"]')
     .evaluate((e) => getComputedStyle(e).display);

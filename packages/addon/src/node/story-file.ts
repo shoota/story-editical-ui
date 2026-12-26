@@ -121,12 +121,21 @@ export function sanitizeOverrides(input: unknown): ElementOverride[] {
   return sanitized.filter((item) => !seen.has(item.selector) && seen.add(item.selector));
 }
 
-export async function readStory(file: string, storyId: string) {
-  const csf = (await readCsf(file, { makeTitle: (title) => title || 'story-editor' })).parse();
+export async function parseStoryFile(file: string) {
+  return (await readCsf(file, { makeTitle: (title) => title || 'story-editor' })).parse();
+}
+
+/** The story of an id in a parsed file */
+export function storyOf(csf: CsfFile, storyId: string) {
   const slug = storyId.split('--')[1];
   const story = slug ? csf.stories.find((item) => item.id.endsWith(`--${slug}`)) : undefined;
   if (!story) throw new StoryEditorError(`Story not found: ${storyId}`);
-  return { csf, story };
+  return story;
+}
+
+export async function readStory(file: string, storyId: string) {
+  const csf = await parseStoryFile(file);
+  return { csf, story: storyOf(csf, storyId) };
 }
 
 export function findObject(csf: CsfFile, exportName: string) {
