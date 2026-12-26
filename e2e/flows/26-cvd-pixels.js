@@ -8,7 +8,8 @@
 // filter inside the page would move or miss them). Also: grays and white are kept, achromatopsia
 // agrees with Chromium's own emulation (CDP, within 2), the filter is on the preview iframe in
 // the manager and the story's document is the same text before, during and after (no mark, no
-// style), the page still takes clicks and typing, and the manager holds one filter at a time.
+// style; after the clicks and the typing, whose one visible effect, the count, is set aside), the
+// page still takes clicks and typing, and the manager holds one filter at a time.
 // Writes no file. Port 6007 (the Radix example, which has `cvdSimulation` switched on).
 async (page) => {
   const out = { failed: [], data: {} };
@@ -165,7 +166,12 @@ async (page) => {
       expect('after: no filter, no rule', held.svgs === 0 && held.rules.length === 0 && held.iframeFilter === 'none', held);
       const after = await readAll();
       for (const [name, rgb] of Object.entries(swatches)) expect(`after: ${name} is itself`, far(after[name], rgb) === 0, after[name]);
-      expect('after: the story is the text it was (but for what was typed and clicked)', (await sheets()).marks === 0);
+      // What the clicks changed is the count that the button shows; the typed text is a property,
+      // not markup. Set the count aside and the document is the text it was
+      const same = (html) => html.replace(/(<span [^>]*id="cv-clicks"[^>]*>)\d+(<\/span>)/, '$1N$2');
+      const htmlAfter = await document_();
+      expect('after: the count is the one thing that changed in the story\'s document', htmlAfter !== htmlBefore && same(htmlAfter) === same(htmlBefore), (() => { let i = 0; const a = same(htmlBefore), b = same(htmlAfter); while (i < a.length && a[i] === b[i]) i++; return { length: [htmlBefore.length, htmlAfter.length], differsAt: i, before: a.slice(Math.max(0, i - 60), i + 80), after: b.slice(Math.max(0, i - 60), i + 80) }; })());
+      expect('after: the story\'s styles and marks are unchanged', JSON.stringify(await sheets()) === JSON.stringify(sheetsBefore), await sheets());
       expect('no console errors', errors.length === 0, errors.slice(0, 3));
     })();
   } catch (error) {

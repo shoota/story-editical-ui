@@ -3,8 +3,10 @@
 // simulation should give. The story also holds the things a filter can disturb: a `position:
 // fixed` swatch (a filtered ancestor can become the containing block of a fixed element), a
 // swatch in a portal in <body>, a button that counts its clicks (a filter must not change what is
-// under the pointer) and a text field. Used by e2e/flows/26-cvd-*.js, which copy this file into
-// examples/react-vite/src/screens/ (or the Radix example's) and delete it again.
+// under the pointer), a text field, and a text in colors whose contrast changes a lot under a
+// simulation (so that a contrast check that read simulated colors would give another answer).
+// Used by e2e/flows/26-cvd-*.js: copy this file into examples/radix-themes/src/screens/ before a
+// run and delete it afterwards.
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -46,6 +48,18 @@ function Screen() {
       </p>
       <p style={{ margin: 0 }}>
         <input id="cv-input" aria-label="Type here" defaultValue="" />
+      </p>
+      <p
+        id="cv-text"
+        style={{
+          margin: '8px 0 0',
+          padding: 4,
+          width: 'fit-content',
+          color: 'rgb(200, 60, 60)',
+          background: 'rgb(60, 150, 60)',
+        }}
+      >
+        Chromatic text
       </p>
       <div
         id="cv-fixed"

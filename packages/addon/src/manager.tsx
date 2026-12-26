@@ -65,7 +65,10 @@ addons.register(ADDON_ID, (api) => {
   addons.add(CVD_TOOL_ID, {
     type: types.TOOL,
     title: 'Color vision',
-    match: ({ viewMode }) => viewMode === 'story',
+    // Not for a story of a composed Storybook (`refs`): that one is shown in an iframe of its own
+    // and the preview iframe that the filter is on is hidden, so the control would say that a
+    // simulation is on for a canvas that is not filtered
+    match: ({ viewMode, refId }) => viewMode === 'story' && !refId,
     render: () => <CvdTool />,
   });
 

@@ -5,7 +5,9 @@
 // rule. A value that is not a mode (an option put into the control by script, a name that an
 // object has) turns the simulation off and writes nothing into the manager. The panel keeps
 // working under the filter (edit mode selects an element), and a check that reads computed colors
-// (contrast) gives the same answer with and without it and says that it reads the real colors.
+// (contrast) gives the same answer with and without it (the same failing text, the same ratio, and
+// a control that the ratio of the simulated colors would have been another) and says that it
+// reads the real colors.
 // Writes no file. Needs e2e/fixtures/CvdTemp.stories.tsx in examples/radix-themes/src/screens/.
 // Port 6007 (the Radix example, which has `cvdSimulation` and `contrast` switched on).
 async (page) => {
@@ -49,13 +51,31 @@ async (page) => {
       };
       expect('no note while the vision is normal', (await note().count()) === 0);
       const plain = await check();
-      await select().selectOption('deuteranopia');
+      const failing = () => panel.getByLabel('Failing texts').innerText();
+      const plainRows = await failing();
+      // The control: the text of the fixture is rgb(200, 60, 60) on rgb(60, 150, 60), which fails
+      // AA at 1.34:1 with its own colors and would be 1.90:1 under protanopia (worked out here
+      // from the matrix), so an answer from simulated colors would show
+      const lin = (c) => { const v = c / 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+      const enc = (v) => { v = Math.min(1, Math.max(0, v)); return Math.round((v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055) * 255); };
+      const protan = [0.152286, 1.052583, -0.204868, 0.114503, 0.786281, 0.099216, -0.003882, -0.048116, 1.051998];
+      const simulate = (rgb) => { const [r, g, b] = rgb.map(lin); return [0, 1, 2].map((i) => enc(protan[i * 3] * r + protan[i * 3 + 1] * g + protan[i * 3 + 2] * b)); };
+      const luminance = (rgb) => { const [r, g, b] = rgb.map(lin); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+      const ratio = (a, b) => { const x = luminance(a), y = luminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+      const shown = (value) => (Math.floor(value * 100) / 100).toFixed(2); // the panel cuts, it does not round
+      const trueRatio = ratio([200, 60, 60], [60, 150, 60]);
+      const simulatedRatio = ratio(simulate([200, 60, 60]), simulate([60, 150, 60]));
+      expect('the control: the simulated ratio would differ from the true one', Math.abs(simulatedRatio - trueRatio) > 0.4, { trueRatio, simulatedRatio });
+      expect('the chromatic text fails and is listed with its true ratio', plainRows.includes(shown(trueRatio)) && !plainRows.includes(shown(simulatedRatio)), { plainRows, trueRatio, simulatedRatio });
+      await select().selectOption('protanopia');
       await page.waitForTimeout(500);
       expect('the note says that a check reads the real colors', (await note().count()) === 1);
       expect('and says it in full', /reads the colors the page really has, not the\s+simulated ones/.test(await panel.innerText()), await panel.innerText());
       const simulated = await check();
       expect('a contrast check says the same with the filter on', simulated === plain, { plain, simulated });
+      expect('and lists the same failing texts with the same ratios', (await failing()) === plainRows, { plainRows, now: await failing() });
       out.data.summary = plain;
+      out.data.ratios = { trueRatio, simulatedRatio };
       await select().selectOption({ value: '' });
       await page.waitForTimeout(400);
       expect('the note goes with the simulation', (await note().count()) === 0);
@@ -91,7 +111,7 @@ async (page) => {
       await select().selectOption('tritanopia');
       await page.waitForTimeout(400);
       const welcome = page.locator('[data-item-id="screens-welcome--default"]');
-      if (!(await welcome.count())) await page.locator('[data-item-id="screens-welcome"]').click();
+      if (!(await welcome.count())) await page.locator('[data-item-id="screens-welcome"]').first().click();
       await welcome.first().click();
       await frame.locator('#storybook-root *').first().waitFor({ timeout: 30000 });
       await page.waitForTimeout(1500);

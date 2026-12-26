@@ -1,10 +1,12 @@
 // Color-vision simulation (feature `cvdSimulation`, off by default): the canvas seen as a person
 // with a color-vision deficiency would see it. The filter is put on the preview's iframe element
 // from the manager, so the story's own document is not touched: nothing is marked, nothing is
-// added to its styles, and nothing of it can reach an edit, a draft, an export or a prompt. A
-// filter on the iframe also covers what a filter inside the page would miss or disturb: a portal
-// in <body>, and an element with `position: fixed` (a filtered ancestor becomes the containing
-// block of its fixed descendants; the iframe element is outside the page, so none does).
+// added to its styles, and nothing of it can reach an edit, a draft, an export or a prompt (one
+// way is left to the user: a color picked from the screen with the browser's own eyedropper in a
+// color field gets the color that is on the screen). A filter on the iframe also covers what a
+// filter inside the page would miss or disturb: a portal in <body>, and an element with `position:
+// fixed` (a filtered ancestor becomes the containing block of its fixed descendants; the iframe
+// element is outside the page, so none does).
 
 /** The id of the iframe that shows the story (Storybook's, the one the addon's toolbar belongs to) */
 export const PREVIEW_IFRAME_ID = 'storybook-preview-iframe';
@@ -37,13 +39,17 @@ export const isCvdMode = (value: unknown): value is CvdMode =>
 type Matrix3 = readonly [number, number, number, number, number, number, number, number, number];
 
 /**
- * The matrices act on LINEAR light (before the sRGB curve), as the model that they come from
- * does: Machado, Oliveira and Fernandes, "A Physiologically-based Model for Simulation of Color
- * Vision Deficiency", 2009, severity 1.0 (full loss of one kind of cone). Achromatopsia is the
- * luminance of the Rec. 709 primaries, which is the same for the three outputs. Every row sums to
- * 1, so a gray stays the same gray, white stays white and black stays black.
- * Chromium's own vision emulation in DevTools agrees on achromatopsia and on grays and differs on
- * saturated colors (its dichromacy matrices are other numbers), so it is not the reference here
+ * The matrices are applied to LINEAR light (before the sRGB curve). They are those of Machado,
+ * Oliveira and Fernandes, "A Physiologically-based Model for Simulation of Color
+ * Vision Deficiency", 2009, severity 1.0 (full loss of one kind of cone), as the authors print them
+ * on their page; that page does not say which space they are for, and they are applied here to
+ * linear light, which is the SVG filter default and the usual way these matrices are applied.
+ * Achromatopsia is the luminance of the Rec. 709 primaries, which is the same for the three
+ * outputs. Every row sums to 1, so a gray stays the same gray, white stays white and black stays
+ * black.
+ * Chromium's own vision emulation in DevTools agrees on achromatopsia and on grays and gives other
+ * colors on saturated hues for the three dichromacies (by up to 44 levels on the flow's swatches),
+ * so it is not the reference here
  */
 export const CVD_MATRICES: Record<CvdMode, Matrix3> = {
   protanopia: [
