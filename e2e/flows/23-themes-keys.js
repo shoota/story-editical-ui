@@ -85,7 +85,7 @@ async (page) => {
       }));
       expect('a double click in a frame opens no text editor', inEdit.textbox === 0 && inEdit.editable === 0, inEdit);
       expect('and the text is as it was', inEdit.text === 'Themed by an attribute', inEdit);
-      await dialog.getByLabel('Width').focus();
+      await dialog.getByRole('button', { name: 'Theme .dark', exact: true }).focus();
       await page.keyboard.press('Delete');
       await page.keyboard.press('Backspace');
       await page.waitForTimeout(500);
@@ -128,7 +128,7 @@ async (page) => {
       for (let i = 0; i < (await dialog.locator('iframe').count()); i++) {
         texts.push(await (await frameAt(i)).evaluate(() => document.getElementById('tm-attr')?.textContent));
       }
-      expect('every frame shows them', texts.length === 7 && texts.every((t) => t === 'Edited by hand'), texts);
+      expect('every frame shows them', texts.length === 8 && texts.every((t) => t === 'Edited by hand'), texts);
       await closeView();
       await page.evaluate(() => sessionStorage.clear());
       await page.goto(`http://127.0.0.1:6007/?path=/story/${story}`, { timeout: 60000 });

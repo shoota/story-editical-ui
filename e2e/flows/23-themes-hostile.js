@@ -4,7 +4,7 @@
 // and not the real one): entries that are wrong in any field are dropped one by one and the rest
 // is listed (a kind that is not ours, a name that is not a `data-*` attribute that picks a look, a
 // value outside the alphabet or too long, markup, a class that does not name a look, a count that
-// is not a count); ten thousand entries are cut, and at most eight frames are made; no list at
+// is not a count, a host that is not html, body or root); ten thousand entries are cut, and at most eight frames are made; no list at
 // all, an error with a very long text, counts that are not counts, an answer to a request nobody
 // made, an answer that never comes, an answer after the view was closed. Nothing is run. Writes no
 // file. Port 6007.
@@ -98,6 +98,9 @@ async (page) => {
             { ...good, count: -1 },
             { ...good, count: 1e12 },
             { ...good, count: '3' },
+            { ...good, host: 'head' },
+            { ...good, host: '"><img src=x onerror="window.__pwned=1">' },
+            { ...good, host: null },
             { kind: 'attribute', name: 'data-state', value: 'open', count: 1 },
             { kind: 'attribute', name: 'onclick', value: 'x', count: 1 },
             { kind: 'attribute', name: 'data-theme"]', value: 'x', count: 1 },
@@ -136,6 +139,10 @@ async (page) => {
       await dialog.getByRole('button', { name: 'Theme .theme-9', exact: true }).click();
       await page.waitForTimeout(400);
       expect('and the place is taken again, never a ninth', (await dialog.locator('iframe').count()) === 8 && (await dialog.getByRole('button', { name: 'Theme .theme-0', exact: true }).isDisabled()));
+      // A click that gets through a disabled button makes no ninth frame either
+      await dialog.getByRole('button', { name: 'Theme .theme-0', exact: true }).click({ force: true });
+      await page.waitForTimeout(400);
+      expect('a forced click on a disabled button adds no frame', (await dialog.locator('iframe').count()) === 8, await dialog.locator('iframe').count());
       await close();
 
       // ---- 3. An answer that is not one ----------------------------------------------------------------------

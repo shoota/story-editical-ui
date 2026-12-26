@@ -202,7 +202,7 @@ Milestones are ticked when they are merged. Each optional feature in §9 is one 
 | M8 `pseudoStates` | done: a States group (`:hover`, `:focus`, `:focus-visible`, `:active`, `:disabled`) forces a state on the selected element by copying the rules that carry it, each right after the original; nothing is saved; flow 20 compares it with the real state on Radix Themes (design.md §3.19) |
 | M8 `contrast` | done: a Contrast section checks every text of the story at AA or AAA from computed styles, outlines the ones that fail on the canvas and suggests color tokens that pass; a text it cannot judge (an image or gradient behind it, opacity, a filter or blend mode, a clipped background, something painted over or under it) is counted with its reason and given no ratio; nothing is saved; flow 21 compares the backgrounds it reports with the pixels on Radix Themes (design.md §3.20) |
 | M8 `viewports` | done: a toolbar button opens a view that shows the story in up to eight frames of chosen widths side by side, with the `@media` and `@container` width breakpoints read from the style sheets offered as the two widths either side of each switch (fractions and strict comparisons handled, counts of rules shown); nothing is saved; flow 22 checks the list against the style sheets' own text, and that the page really switches at the widths it offers (design.md §3.21) |
-| `themeMatrix` | not started |
+| M8 `themeMatrix` | done: a toolbar button opens a view that shows the story as it loads and in each theme the style sheets define (a lone `[data-theme="…"]`-like attribute value or a class such as `.dark` on a rule that sets `color-scheme` or a palette of custom properties), side by side; the theme is put on the frame's page once the story has rendered and kept there, and each frame says whether it differs from the page's own look; rules that wait for the system's color scheme are counted, not shown; nothing is saved; flows 23 (design.md §3.22) |
 | `contentStress` | not started |
 | `a11yOutline` | not started |
 | `cvdSimulation` | not started |
@@ -226,7 +226,7 @@ addons: [
     options: {
       // Core features are on by default and can be switched off.
       // Optional features are off by default.
-      features: { tokens: true, pseudoStates: true, contrast: true, viewports: true },
+      features: { tokens: true, pseudoStates: true, contrast: true, viewports: true, themeMatrix: true },
     },
   },
 ];
@@ -240,7 +240,7 @@ Optional features that are specific to HTML being what Storybook renders. None o
 | --- | --- |
 | `pseudoStates` (done) | Force `:hover`, `:focus`, `:focus-visible`, `:active`, `:disabled` on the selected element, by cloning the matching CSSOM rules under a forcing attribute (each clone sits right after its original, so the cascade is the one a real state has) |
 | `viewports` (done) | Show a screen at several widths side by side, with the container-query and media-query breakpoints found in the stylesheets as the widths either side of each switch; at most eight frames, each a full preview; breakpoints read once when the view opens |
-| `themeMatrix` | Render a screen in every theme the stylesheets define (`[data-theme="…"]`, `.dark`, `color-scheme`) in one grid |
+| `themeMatrix` (done) | Render a screen in every theme the stylesheets define (`[data-theme="…"]`, `.dark`, `color-scheme`) side by side; at most eight frames, each a full preview; a theme found only under `prefers-color-scheme` is counted and not shown |
 | `contrast` (done) | WCAG contrast of every text and background pair from computed styles, with the failing elements outlined and color tokens suggested that make the pair pass (one side changed at a time); a text whose background is not a plain color is reported as "cannot be told", never given a guessed ratio |
 | `contentStress` | Replace text with long, empty, right-to-left, CJK or pseudo-localized strings, without changing the design |
 | `a11yOutline` | Landmarks, heading outline, tab order and computed accessible names drawn over the canvas |
@@ -255,7 +255,7 @@ Optional features that are specific to HTML being what Storybook renders. None o
 | `htmlSnapshot` | Copy the canvas as static HTML with the computed styles that matter, or as a PNG |
 | `agent` | The AI agent that exists today (already opt-in) |
 
-Order of work for these is by usefulness to a design-system user: `pseudoStates` (done), `contrast` (done), `viewports` (done), `themeMatrix`, `contentStress`, then the rest.
+Order of work for these is by usefulness to a design-system user: `pseudoStates` (done), `contrast` (done), `viewports` (done), `themeMatrix` (done), `contentStress`, then the rest.
 
 ## 10. Security
 

@@ -11,8 +11,18 @@ export const MAX_CELLS = 8;
 
 export type ThemeKind = 'attribute' | 'class';
 
+/**
+ * The element a rule is written for when its selector names one: `html.dark`, `body.dark`,
+ * `:root[data-theme="dark"]`. A theme with no host is written without one (`.dark`) and goes where
+ * the page already holds one of its kind
+ */
+export type ThemeHost = 'html' | 'body' | 'root';
+const HOSTS: readonly unknown[] = ['html', 'body', 'root'];
+
 export interface Theme {
   kind: ThemeKind;
+  /** The element the selector names, if it names one */
+  host?: ThemeHost;
   /** The attribute (`data-theme`); for a class, the word `class` */
   name: string;
   /** The value of the attribute, or the class */
@@ -22,29 +32,39 @@ export interface Theme {
 }
 
 const VALUE = /^[A-Za-z0-9_-]{1,40}$/;
-const CLASS_VALUE = /^[A-Za-z_][A-Za-z0-9_-]{0,40}$/;
+const CLASS_VALUE = /^[A-Za-z_][A-Za-z0-9_-]{0,39}$/;
 const ATTRIBUTE = /^data-[a-z][a-z0-9-]{0,40}$/;
-// An attribute that picks a look, not any `data-*`: Radix's `data-state` or `data-accent-color` are not themes
-const THEMEY_ATTRIBUTE = /theme|mode|scheme|appearance/;
+// A word of an attribute's name that picks a look: `data-theme`, `data-bs-theme`, `data-color-mode`,
+// `data-darkmode`, `data-appearance`. Radix's `data-state` or `data-accent-color`, or `data-model`,
+// are not themes
+const THEMEY_WORD = /^(?:\w*?(?:theme|mode|scheme)|appearance)$/;
 // A class that names a look: `dark`, `light`, `theme-x`, `x-theme`, `dark-mode`, `dark-x`, `x-dark`
 const THEMEY_CLASS =
   /^(?:dark|light)$|(?:^|[-_])(?:theme|mode|scheme)(?:$|[-_])|^(?:dark|light)[-_]|[-_](?:dark|light)$/i;
 
 export const isThemeAttribute = (name: string) =>
-  ATTRIBUTE.test(name) && THEMEY_ATTRIBUTE.test(name);
+  ATTRIBUTE.test(name) &&
+  name
+    .slice(5)
+    .split('-')
+    .some((word) => THEMEY_WORD.test(word));
 export const isThemeClass = (value: string) => CLASS_VALUE.test(value) && THEMEY_CLASS.test(value);
 
 export interface ThemeName {
   kind: ThemeKind;
+  host?: ThemeHost;
   name: string;
   value: string;
 }
 
+const hostOf = (prefix: string | undefined): ThemeHost | undefined =>
+  prefix === 'html' ? 'html' : prefix === 'body' ? 'body' : prefix === ':root' ? 'root' : undefined;
+
 // `[data-theme="dark"]`, with `html`, `body` or `:root` before it and nothing else
 const ATTRIBUTE_SELECTOR =
-  /^(?:html|body|:root)?\[(data-[a-z][a-z0-9-]*)=(?:"([^"\\]*)"|'([^'\\]*)'|([A-Za-z0-9_-]+))\]$/;
+  /^(html|body|:root)?\[(data-[a-z][a-z0-9-]*)=(?:"([^"\\]*)"|'([^'\\]*)'|([A-Za-z0-9_-]+))\]$/;
 // `.dark`, with `html`, `body` or `:root` before it and nothing else
-const CLASS_SELECTOR = /^(?:html|body|:root)?\.([A-Za-z_][A-Za-z0-9_-]*)$/;
+const CLASS_SELECTOR = /^(html|body|:root)?\.([A-Za-z_][A-Za-z0-9_-]*)$/;
 
 /** The parts of a selector list, split at the commas that are not inside brackets, parentheses or quotes */
 function splitList(selector: string): string[] {
@@ -54,9 +74,10 @@ function splitList(selector: string): string[] {
   let from = 0;
   for (let i = 0; i < selector.length; i++) {
     const char = selector[i];
-    if (quote) {
-      if (char === '\\') i++;
-      else if (char === quote) quote = '';
+    // A backslash escapes the next character, in or out of quotes: `.x\,y` is one class
+    if (char === '\\') i++;
+    else if (quote) {
+      if (char === quote) quote = '';
     } else if (char === '"' || char === "'") quote = char;
     else if (char === '(' || char === '[') depth++;
     else if (char === ')' || char === ']') depth = Math.max(0, depth - 1);
@@ -82,14 +103,19 @@ export function themesInSelector(selector: unknown): ThemeName[] {
     const text = part.trim();
     const attribute = ATTRIBUTE_SELECTOR.exec(text);
     if (attribute) {
-      const [, name = '', a, b, c] = attribute;
+      const [, prefix, name = '', a, b, c] = attribute;
       const value = a ?? b ?? c ?? '';
-      if (isThemeAttribute(name) && VALUE.test(value)) out.push({ kind: 'attribute', name, value });
+      if (isThemeAttribute(name) && VALUE.test(value)) {
+        const host = hostOf(prefix);
+        out.push({ kind: 'attribute', ...(host && { host }), name, value });
+      }
       continue;
     }
-    const klass = CLASS_SELECTOR.exec(text)?.[1];
-    if (klass !== undefined && isThemeClass(klass))
-      out.push({ kind: 'class', name: 'class', value: klass });
+    const klass = CLASS_SELECTOR.exec(text);
+    if (klass?.[2] !== undefined && isThemeClass(klass[2])) {
+      const host = hostOf(klass[1]);
+      out.push({ kind: 'class', ...(host && { host }), name: 'class', value: klass[2] });
+    }
   }
   return out;
 }
@@ -118,11 +144,13 @@ export function familyOf(theme: ThemeName): string {
 }
 
 export const themeKey = (theme: ThemeName) =>
-  `${theme.kind}\u0000${theme.name}\u0000${theme.value}`;
+  `${theme.kind}\u0000${theme.host ?? ''}\u0000${theme.name}\u0000${theme.value}`;
 
 /** How a theme is written for a person to read */
-export const describeTheme = (theme: ThemeName) =>
-  theme.kind === 'class' ? `.${theme.value}` : `[${theme.name}="${theme.value}"]`;
+export function describeTheme(theme: ThemeName): string {
+  const host = theme.host === 'root' ? ':root' : (theme.host ?? '');
+  return host + (theme.kind === 'class' ? `.${theme.value}` : `[${theme.name}="${theme.value}"]`);
+}
 
 /** The most used themes, at most `MAX_THEMES`, in a steady order */
 export function finishThemes(found: Iterable<Theme>): Theme[] {
@@ -141,7 +169,7 @@ const count = (value: unknown) =>
  * Reads what the preview said the themes are. A list that is not one is `undefined`; an entry
  * that is not an entry (a kind that is not ours, a name or value outside the alphabet, a name
  * that does not look like a theme's, a count that is not a count) is left out, the others stay.
- * At most `MAX_THEMES`, none twice, only the four fields
+ * At most `MAX_THEMES`, none twice, only the five fields (`host` when there is one)
  */
 export function parseThemes(input: unknown): Theme[] | undefined {
   if (!Array.isArray(input)) return undefined;
@@ -150,8 +178,9 @@ export function parseThemes(input: unknown): Theme[] | undefined {
   for (let i = 0; i < Math.min(input.length, MAX_THEMES * 2); i++) {
     const item: unknown = input[i];
     if (typeof item !== 'object' || item === null) continue;
-    const { kind, name, value, count: rules } = item as Record<string, unknown>;
+    const { kind, host, name, value, count: rules } = item as Record<string, unknown>;
     if (typeof value !== 'string' || typeof name !== 'string') continue;
+    if (host !== undefined && !HOSTS.includes(host)) continue;
     if (kind === 'class') {
       if (name !== 'class' || !isThemeClass(value)) continue;
     } else if (kind === 'attribute') {
@@ -159,7 +188,13 @@ export function parseThemes(input: unknown): Theme[] | undefined {
     } else continue;
     const n = count(rules);
     if (n === undefined) continue;
-    const theme: Theme = { kind, name, value, count: n };
+    const theme: Theme = {
+      kind,
+      ...(host !== undefined && { host: host as ThemeHost }),
+      name,
+      value,
+      count: n,
+    };
     const key = themeKey(theme);
     if (seen.has(key)) continue;
     seen.add(key);

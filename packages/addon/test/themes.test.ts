@@ -24,17 +24,24 @@ describe('themesInSelector', () => {
     assert.deepEqual(themesInSelector('[data-theme="dark"]'), [attr('dark')]);
     assert.deepEqual(themesInSelector("[data-theme='dark']"), [attr('dark')]);
     assert.deepEqual(themesInSelector('[data-theme=dark]'), [attr('dark')]);
-    assert.deepEqual(themesInSelector('html[data-theme="dark"]'), [attr('dark')]);
-    assert.deepEqual(themesInSelector(':root[data-color-mode="night"]'), [
-      attr('night', 'data-color-mode'),
+    assert.deepEqual(themesInSelector('html[data-theme="dark"]'), [
+      { ...attr('dark'), host: 'html' },
     ]);
-    assert.deepEqual(themesInSelector('body[data-appearance="x"]'), [attr('x', 'data-appearance')]);
+    assert.deepEqual(themesInSelector(':root[data-color-mode="night"]'), [
+      { ...attr('night', 'data-color-mode'), host: 'root' },
+    ]);
+    assert.deepEqual(themesInSelector('body[data-appearance="x"]'), [
+      { ...attr('x', 'data-appearance'), host: 'body' },
+    ]);
   });
 
   test('a lone class that names a look, alone or after html, body or :root', () => {
     assert.deepEqual(themesInSelector('.dark'), [klass('dark')]);
-    assert.deepEqual(themesInSelector('html.light'), [klass('light')]);
-    assert.deepEqual(themesInSelector(':root.theme-sepia'), [klass('theme-sepia')]);
+    assert.deepEqual(themesInSelector('html.light'), [{ ...klass('light'), host: 'html' }]);
+    assert.deepEqual(themesInSelector(':root.theme-sepia'), [
+      { ...klass('theme-sepia'), host: 'root' },
+    ]);
+    assert.deepEqual(themesInSelector('body.dark-mode'), [{ ...klass('dark-mode'), host: 'body' }]);
     for (const name of ['dark-theme', 'dark-mode', 'x-dark', 'dark-x', 'theme', 'color-scheme-x']) {
       assert.deepEqual(themesInSelector(`.${name}`), [klass(name)], name);
     }
@@ -85,8 +92,45 @@ describe('themesInSelector', () => {
     }
   });
 
+  test('an escape is an escape, in or out of quotes', () => {
+    // `.x\\,.dark` is one compound with an escaped comma, not a list with `.dark` in it
+    assert.deepEqual(themesInSelector('.x\\,.dark'), []);
+    // an escaped parenthesis or quote does not swallow the rest of the list
+    assert.deepEqual(themesInSelector('.a\\(b, .dark'), [klass('dark')]);
+    assert.deepEqual(themesInSelector(".a\\'b, .dark"), [klass('dark')]);
+    assert.deepEqual(themesInSelector('[data-x="a\\"b"], .dark'), [klass('dark')]);
+  });
+
+  test('which attributes pick a look', () => {
+    for (const name of [
+      'data-theme',
+      'data-bs-theme',
+      'data-color-mode',
+      'data-darkmode',
+      'data-mantine-color-scheme',
+      'data-appearance',
+      'data-colortheme',
+    ]) {
+      assert.deepEqual(themesInSelector(`[${name}="x"]`), [attr('x', name)], name);
+    }
+    for (const name of [
+      'data-model',
+      'data-moderator',
+      'data-state',
+      'data-accent-color',
+      'data-themed-by',
+      'data-schemes',
+      'data-appearances',
+    ]) {
+      assert.deepEqual(themesInSelector(`[${name}="x"]`), [], name);
+    }
+  });
+
   test('a name outside the alphabet or too long is not one', () => {
     assert.deepEqual(themesInSelector(`.dark-${'x'.repeat(60)}`), []);
+    // 40 characters are allowed, 41 are not
+    assert.equal(themesInSelector(`.dark-${'x'.repeat(35)}`).length, 1);
+    assert.deepEqual(themesInSelector(`.dark-${'x'.repeat(36)}`), []);
     assert.deepEqual(themesInSelector(`[data-theme="${'x'.repeat(41)}"]`), []);
     assert.deepEqual(themesInSelector('[data-theme="dark<img>"]'), []);
     assert.deepEqual(themesInSelector('.dark\\:x'), []);
@@ -111,6 +155,9 @@ describe('describeTheme and finishThemes', () => {
   test('a theme is written as a person would write the selector', () => {
     assert.equal(describeTheme(attr('dark')), '[data-theme="dark"]');
     assert.equal(describeTheme(klass('dark')), '.dark');
+    assert.equal(describeTheme({ ...klass('dark'), host: 'html' }), 'html.dark');
+    assert.equal(describeTheme({ ...klass('dark'), host: 'body' }), 'body.dark');
+    assert.equal(describeTheme({ ...attr('dark'), host: 'root' }), ':root[data-theme="dark"]');
   });
 
   test('the most used are kept, at most the limit, in a steady order', () => {
@@ -177,9 +224,9 @@ describe('parseThemes', () => {
       { ...good, value: '"><img>' },
       { ...good, value: 7 },
       { ...good, value: 'x'.repeat(41) },
-      { ...good, count: -1 },
-      { ...good, count: 1e12 },
-      { ...good, count: '3' },
+      { ...attr('c1'), count: -1 },
+      { ...attr('c2'), count: 1e12 },
+      { ...attr('c3'), count: '3' },
       { ...klass('dark'), count: 1 },
       { ...klass('button'), count: 1 },
       { ...klass('dark'), name: 'data-theme', count: 1 },
@@ -199,6 +246,13 @@ describe('parseThemes', () => {
         .join(),
       'count,kind,name,value',
     );
+    const hosted = parseThemes([{ ...good, host: 'html', extra: 1 }]);
+    assert.equal(
+      Object.keys(hosted?.[0] ?? {})
+        .sort()
+        .join(),
+      'count,host,kind,name,value',
+    );
     assert.equal(({} as { polluted?: boolean }).polluted, undefined);
   });
 
@@ -208,6 +262,48 @@ describe('parseThemes', () => {
       count: 1,
     }));
     assert.equal(parseThemes(huge)?.length, MAX_THEMES);
+  });
+
+  test('a list of entries that are all wrong is not read to its end', () => {
+    let reads = 0;
+    const list = new Proxy(
+      Array.from({ length: 100_000 }, () => null),
+      {
+        get(target, key, receiver) {
+          if (typeof key === 'string' && /^\d+$/.test(key)) reads++;
+          return Reflect.get(target, key, receiver);
+        },
+      },
+    );
+    assert.deepEqual(parseThemes(list), []);
+    assert.ok(reads <= MAX_THEMES * 2, `read ${reads} entries`);
+  });
+
+  test('a host is html, body or root, or there is none; a theme with another host is dropped', () => {
+    const out = parseThemes([
+      { ...good, host: 'html' },
+      { ...klass('dark'), host: 'body', count: 1 },
+      { ...klass('light'), host: 'root', count: 1 },
+      { ...good, host: 'head' },
+      { ...good, host: 'HTML' },
+      { ...good, host: null },
+      { ...good, host: 7 },
+      { ...good, host: { toString: () => 'html' } },
+    ]);
+    assert.deepEqual(
+      out?.map((theme) => `${theme.host ?? ''}:${theme.value}`),
+      ['html:dark', 'body:dark', 'root:light'],
+    );
+  });
+
+  test('the same name on two hosts is two themes', () => {
+    const out = parseThemes([
+      { ...klass('dark'), count: 1 },
+      { ...klass('dark'), host: 'html', count: 1 },
+      { ...klass('dark'), host: 'body', count: 1 },
+    ]);
+    assert.equal(out?.length, 3);
+    assert.equal(new Set(out?.map(themeKey)).size, 3);
   });
 
   test('a count is a count or zero', () => {
