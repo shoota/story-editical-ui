@@ -2,6 +2,7 @@ import type { Channel } from 'storybook/internal/channels';
 import { type A11yLens, isLens } from '../shared/a11y.ts';
 import { isLevel, MAX_CANDIDATES } from '../shared/contrast.ts';
 import { toCssRule } from '../shared/overrides.ts';
+import { type Box, measure } from '../shared/redlines.ts';
 import {
   type CommitEdit,
   type A11yDone,
@@ -84,6 +85,8 @@ export function setupEditor(channel: Channel) {
   let lastTree = '';
   let treeTimer: ReturnType<typeof setTimeout> | undefined;
   let hoverElement: Element | undefined;
+  /** Whether the distances between the selected and the hovered element are drawn (feature `redlines`; the manager turns it on) */
+  let redlinesOn = false;
   /** The pseudo-class states forced on the selected element (feature `pseudoStates`); they last as long as it stays selected */
   let forcedStates: PseudoState[] = [];
   const forcer = createPseudoForcer();
@@ -110,10 +113,23 @@ export function setupEditor(channel: Channel) {
     placeHover();
   };
 
+  /** The box of an element in the viewport, or nothing when it has none */
+  const boxOf = (element: Element): Box | undefined => {
+    const { left, top, right, bottom, width, height } = element.getBoundingClientRect();
+    return width > 0 || height > 0 ? { left, top, right, bottom } : undefined;
+  };
+
   /** Do not overlay the hover frame on the selected element */
   const placeHover = () => {
+    const target = selected();
     const element =
-      hoverElement?.isConnected && hoverElement !== selected()?.element ? hoverElement : undefined;
+      hoverElement?.isConnected && hoverElement !== target?.element ? hoverElement : undefined;
+    // Distances only in edit mode, with something selected and another element hovered, and not
+    // while a resize, a drag or an in-place edit is going on (each of them is a `gesture`)
+    const from = redlinesOn && editMode && !gesture && target ? boxOf(target.element) : undefined;
+    const to = from && element ? boxOf(element) : undefined;
+    // The distances first: when there are any, the hover label is not drawn
+    overlay.redlines(from && to ? measure(from, to) : []);
     overlay.hover(element, element ? labelFor(element).split(' "')[0] : '');
   };
 
@@ -456,6 +472,8 @@ export function setupEditor(channel: Channel) {
       refresh();
     };
     gesture = { cancel };
+    // The pointer is on the handle now: nothing is hovered, so no distance stays drawn (a drag does the same)
+    hover(undefined);
     handle.addEventListener('pointermove', move);
     handle.addEventListener('pointerup', up);
     handle.addEventListener('pointercancel', cancel);
@@ -472,6 +490,11 @@ export function setupEditor(channel: Channel) {
   channel.on(EVENTS.SELECT_ELEMENT, (next: Selection | null) => {
     if (!next && moving) gesture?.cancel();
     select(next ?? undefined);
+  });
+  channel.on(EVENTS.SET_REDLINES, (request: { enabled?: unknown } | null) => {
+    // Anything but `true` is off. Drawing touches nothing of the page, so no check goes stale
+    redlinesOn = request?.enabled === true;
+    placeHover();
   });
   channel.on(EVENTS.SET_PSEUDO, (request: { states?: unknown } | null) => {
     // Only the names the plan has, and only while something is selected in edit mode

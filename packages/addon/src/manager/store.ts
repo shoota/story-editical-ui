@@ -184,6 +184,8 @@ interface State {
   a11y?: A11yState;
   /** The color-vision simulation that is on the canvas now (feature `cvdSimulation`), if any */
   cvdMode: CvdMode | null;
+  /** Whether the distances between the selected and the hovered element are on (feature `redlines`); the preview is told, and starts off */
+  redlines: boolean;
   /** Design tokens (CSS custom properties) found in the preview's stylesheets */
   tokens?: TokenCatalog;
   classes?: ClassCatalog;
@@ -226,6 +228,7 @@ let state: State = {
   features: defaultFeatures(),
   featuresKnown: false,
   cvdMode: null,
+  redlines: false,
 };
 
 const listeners = new Set<() => void>();
@@ -1341,6 +1344,13 @@ export const argsChanged = (storyId: string) => !sameArgs(initialArgsOf(storyId)
 
 export const setCvdMode = (mode: CvdMode | null) => setState({ cvdMode: mode });
 
+/** Turns the distances between the selected and the hovered element on or off (feature `redlines`) */
+export function setRedlines(enabled: boolean) {
+  if (!state.featuresKnown || !state.features.redlines) return;
+  setState({ redlines: enabled });
+  addons.getChannel().emit(EVENTS.SET_REDLINES, { enabled });
+}
+
 export const setEditMode = (enabled: boolean) =>
   addons.getChannel().emit(EVENTS.SET_EDIT_MODE, { enabled });
 
@@ -1390,7 +1400,14 @@ export function connect(channel: Channel, storybookApi: StorybookApi) {
     // A check that is still waiting for its answer will not get one from the page that was
     contrastRun++;
     a11yRun++;
-    setState({ editMode: false, selection: undefined, contrast: undefined, a11y: undefined });
+    // The preview starts without distances, so the switch does too
+    setState({
+      editMode: false,
+      selection: undefined,
+      contrast: undefined,
+      a11y: undefined,
+      redlines: false,
+    });
     requestCatalogs();
   });
   // Any script in the preview can send this event, so the catalog is checked again before it is used

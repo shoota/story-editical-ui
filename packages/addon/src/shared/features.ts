@@ -52,6 +52,11 @@ export const FEATURE_DEFS = {
     summary:
       'See the canvas as a person with protanopia, deuteranopia, tritanopia or achromatopsia would, with a filter on the preview that leaves the story itself untouched',
   },
+  redlines: {
+    core: false,
+    summary:
+      'Show the distances in px between the selected element and the one under the pointer, drawn on the canvas, to see spacing without a ruler',
+  },
   viewports: {
     core: false,
     summary:
