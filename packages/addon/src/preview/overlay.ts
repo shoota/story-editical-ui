@@ -13,6 +13,18 @@ const HANDLES: Record<HandleName, { cursor: string; css: string }> = {
 const BLUE = '#1c7ed6';
 const ORANGE = '#f76707';
 const RED = '#e03131';
+const PURPLE = '#7048e8';
+
+/** What a note on the canvas says about its element: fine, worth a look, or wrong */
+export type NoteTone = 'ok' | 'warn' | 'bad';
+export interface Note {
+  element: Element;
+  /** Shown as text, never as markup */
+  text: string;
+  tone: NoteTone;
+}
+
+const NOTE_COLORS: Record<NoteTone, string> = { ok: PURPLE, warn: ORANGE, bad: RED };
 
 function create(css: string, parent: Element) {
   const element = document.createElement('div');
@@ -44,6 +56,8 @@ export function createOverlay() {
 
   /** The outlines of the texts whose contrast fails (feature `contrast`), made as they are needed */
   const markBoxes: HTMLElement[] = [];
+  /** The labelled outlines of the accessibility lens (feature `a11yOutline`), made as they are needed */
+  const noteBoxes: { box: HTMLElement; label: HTMLElement }[] = [];
 
   const handles = {} as Record<HandleName, HTMLElement>;
   for (const name of Object.keys(HANDLES) as HandleName[]) {
@@ -83,6 +97,45 @@ export function createOverlay() {
         used++;
       }
       for (const unused of markBoxes.slice(used)) unused.style.display = 'none';
+    },
+    /** Outlines these elements, each with a label, and no others. Elements that are gone or have no box are skipped */
+    notes(items: readonly Note[]) {
+      let used = 0;
+      for (const item of items) {
+        const rect = item.element.isConnected ? rectOf(item.element) : undefined;
+        if (!rect) continue;
+        const color = NOTE_COLORS[item.tone];
+        if (!noteBoxes[used]) {
+          const made = {
+            box: box(`2px solid ${color}`, 'transparent'),
+            label: create(pill(color), container),
+          };
+          // What is drawn is for the person editing, not for the page: a screen reader is told nothing of it.
+          // Each piece is hidden, not the container: the text box of the in-place editor lives in the
+          // container too, and has to stay reachable
+          made.box.setAttribute('aria-hidden', 'true');
+          made.label.setAttribute('aria-hidden', 'true');
+          noteBoxes[used] = made;
+        }
+        const { box: outline, label } = noteBoxes[used]!;
+        outline.style.border = `2px solid ${color}`;
+        put(outline, rect);
+        label.style.background = color;
+        label.textContent = item.text;
+        Object.assign(label.style, {
+          display: 'block',
+          maxWidth: '260px',
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          left: `${rect.left}px`,
+          top: `${rect.top >= 18 ? rect.top - 18 : rect.top + 2}px`,
+        });
+        used++;
+      }
+      for (const unused of noteBoxes.slice(used)) {
+        unused.box.style.display = 'none';
+        unused.label.style.display = 'none';
+      }
     },
     /** The hovered element. Gets a label with its name and size */
     hover(element: Element | undefined, name = '') {

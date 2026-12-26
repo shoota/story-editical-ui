@@ -20,6 +20,7 @@ import {
   sameArgs,
   sanitizeArgs,
 } from '../shared/args.ts';
+import { type A11yLens, type A11yReport, parseA11yReport } from '../shared/a11y.ts';
 import { type ComponentClip, parseClip } from '../shared/component.ts';
 import {
   type ContrastReport,
@@ -80,6 +81,8 @@ import {
   withoutStrayDesign,
 } from '../shared/overrides.ts';
 import {
+  type A11yDone,
+  type A11yRequest,
   type AgentEvent,
   type CommitEdit,
   type ContrastDone,
@@ -176,6 +179,8 @@ interface State {
   featuresKnown: boolean;
   /** The last contrast check (feature `contrast`) */
   contrast?: ContrastState;
+  /** The last accessibility check (feature `a11yOutline`) */
+  a11y?: A11yState;
   /** Design tokens (CSS custom properties) found in the preview's stylesheets */
   tokens?: TokenCatalog;
   classes?: ClassCatalog;
@@ -185,6 +190,11 @@ export type ContrastState =
   | { storyId: string; level: Level; status: 'running' }
   | { storyId: string; level: Level; status: 'done' | 'stale'; report: ContrastReport }
   | { storyId: string; level: Level; status: 'error'; error: string };
+
+export type A11yState =
+  | { storyId: string; status: 'running' }
+  | { storyId: string; status: 'done' | 'stale'; lens: A11yLens; report: A11yReport }
+  | { storyId: string; status: 'error'; error: string };
 
 const CLIP_KEY = 'story-editor:clip';
 
@@ -1060,6 +1070,41 @@ export function requestContrast(
   });
 }
 
+/** The landmarks, headings, Tab order and names of a story, from the preview. The answer is checked here: the preview is page code */
+export function requestA11y(storyId: string, timeoutMs = 15_000) {
+  const channel = addons.getChannel();
+  const requestId = createId();
+  return new Promise<A11yReport>((resolve, reject) => {
+    const done = () => {
+      clearTimeout(timer);
+      channel.off(EVENTS.A11Y_DONE, onAnswer);
+    };
+    const onAnswer = (message: A11yDone) => {
+      if (message?.requestId !== requestId) return;
+      done();
+      if (message.ok) {
+        const report = parseA11yReport(message.report, storyId);
+        if (report) resolve(report);
+        else reject(new Error('The answer could not be read'));
+      } else {
+        reject(
+          new Error(
+            typeof message.error === 'string'
+              ? message.error.slice(0, 200)
+              : 'The answer could not be read',
+          ),
+        );
+      }
+    };
+    const timer = setTimeout(() => {
+      done();
+      reject(new Error('No answer from the preview'));
+    }, timeoutMs);
+    channel.on(EVENTS.A11Y_DONE, onAnswer);
+    channel.emit(EVENTS.A11Y, { requestId, storyId } satisfies A11yRequest);
+  });
+}
+
 /** The breakpoints of the preview's stylesheets. The answer is checked here: the preview is page code */
 export function requestViewports(storyId: string, timeoutMs = 10_000) {
   const channel = addons.getChannel();
@@ -1172,6 +1217,41 @@ export function clearContrast() {
   if (!state.contrast) return;
   addons.getChannel().emit(EVENTS.CONTRAST_CLEAR);
   setState({ contrast: undefined });
+}
+
+let a11yRun = 0;
+
+/** Checks the accessibility of a story and keeps the answer in the store. Does nothing while the feature is off */
+export async function runA11y(storyId: string) {
+  if (!state.featuresKnown || !state.features.a11yOutline) return;
+  const run = ++a11yRun;
+  setState({ a11y: { storyId, status: 'running' } });
+  try {
+    const report = await requestA11y(storyId);
+    // The preview draws the landmarks first
+    if (run === a11yRun) setState({ a11y: { storyId, status: 'done', lens: 'landmarks', report } });
+  } catch (error) {
+    if (run !== a11yRun) return;
+    const text = error instanceof Error ? error.message : 'Failed';
+    setState({ a11y: { storyId, status: 'error', error: text } });
+  }
+}
+
+/** Draws another lens of the last check on the canvas */
+export function showA11yLens(lens: A11yLens) {
+  const current = state.a11y;
+  // A result that went stale has nothing on the canvas any more
+  if (current?.status !== 'done') return;
+  addons.getChannel().emit(EVENTS.A11Y_LENS, { lens });
+  setState({ a11y: { ...current, lens } });
+}
+
+/** Forgets the last check and takes its labels off the canvas */
+export function clearA11y() {
+  a11yRun++;
+  if (!state.a11y) return;
+  addons.getChannel().emit(EVENTS.A11Y_CLEAR);
+  setState({ a11y: undefined });
 }
 
 /**
@@ -1303,7 +1383,8 @@ export function connect(channel: Channel, storybookApi: StorybookApi) {
     pending.clear();
     // A check that is still waiting for its answer will not get one from the page that was
     contrastRun++;
-    setState({ editMode: false, selection: undefined, contrast: undefined });
+    a11yRun++;
+    setState({ editMode: false, selection: undefined, contrast: undefined, a11y: undefined });
     requestCatalogs();
   });
   // Any script in the preview can send this event, so the catalog is checked again before it is used
@@ -1313,6 +1394,12 @@ export function connect(channel: Channel, storybookApi: StorybookApi) {
     const current = state.contrast;
     if (current?.status === 'done' && message?.storyId === current.storyId) {
       setState({ contrast: { ...current, status: 'stale' } });
+    }
+  });
+  channel.on(EVENTS.A11Y_STALE, (message: { storyId?: unknown } | null) => {
+    const current = state.a11y;
+    if (current?.status === 'done' && message?.storyId === current.storyId) {
+      setState({ a11y: { ...current, status: 'stale' } });
     }
   });
   channel.on(EVENTS.CLASSES, (classes: unknown) =>

@@ -35,6 +35,7 @@ import { ClassEditor } from './ClassEditor.tsx';
 import { PseudoStates } from './PseudoStates.tsx';
 import { openCompare } from './Compare.tsx';
 import { DesignSection } from './DesignSection.tsx';
+import { A11ySection } from './A11ySection.tsx';
 import { ContrastSection } from './ContrastSection.tsx';
 import { ExportSection } from './ExportSection.tsx';
 import { FileChangesSection } from './FileChangesSection.tsx';
@@ -119,6 +120,7 @@ function Editor({ story }: { story: Story }) {
   const storyArgs = JSON.stringify([initialArgsOf(story.id), argsOf(story.id)]);
   const argsOn = useStore((s) => s.features.args);
   const contrastOn = useStore((s) => s.featuresKnown && s.features.contrast);
+  const a11yOn = useStore((s) => s.featuresKnown && s.features.a11yOutline);
   // A draft that came back with a take-back is kept while the manager still sees the file as it
   // was written: it would match it, and be dropped as saved. The guard goes once the manager has
   // read the old file, or after a while
@@ -183,6 +185,7 @@ function Editor({ story }: { story: Story }) {
           serverAvailable={server !== null}
         />
         {contrastOn && <ContrastSection story={story} />}
+        {a11yOn && <A11ySection story={story} />}
         <ChangesSection story={story} draft={draft} overrides={overrides} />
         <FileChangesSection />
         <StorySection story={story} draft={draft} />

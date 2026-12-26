@@ -12,6 +12,7 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
+    "dom-accessibility-api": "0.7.1",
     "magic-string": "1.4.5",
     "oxc-parser": "0.155.0"
   },
