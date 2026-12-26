@@ -427,8 +427,8 @@ export function setupEditor(channel: Channel) {
     select(next ?? undefined);
   });
   channel.on(EVENTS.SET_PSEUDO, (request: { states?: unknown } | null) => {
-    // Only the names the plan has, and only while something is selected
-    forcedStates = selection ? normalizeStates(request?.states) : [];
+    // Only the names the plan has, and only while something is selected in edit mode
+    forcedStates = selection && editMode ? normalizeStates(request?.states) : [];
     lastEmitted = '';
     refresh();
   });

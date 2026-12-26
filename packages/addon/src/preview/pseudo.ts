@@ -14,6 +14,8 @@ import { onStylesChanged, ownRules, walkStyleSheets } from './stylesheets.ts';
 // state that is forced are copied, at most `MAX_CLONES`, and the walks of the catalogs skip them.
 
 const MAX_CLONES = 1000;
+/** Rules looked at inside the copies of one forced state, a bound for a sheet that nests deeply or widely */
+const MAX_NESTED = 5000;
 
 interface Clone {
   owner: CSSStyleSheet | CSSGroupingRule;
@@ -50,6 +52,32 @@ export function createPseudoForcer() {
     cloned = '';
   };
 
+  /**
+   * A copy holds the rules nested in its original as they were. A nested rule that carries a state
+   * (`.a { &:hover { &:focus { … } } }`) is rewritten inside the copy, so that a forced `:hover` and
+   * a forced `:focus` meet there: the copy of the inner rule that sits in the original needs the
+   * real `:hover`. The rules in a copy are ours to change
+   */
+  const rewriteNested = (copy: CSSRule) => {
+    let budget = MAX_NESTED;
+    const visit = (rules: CSSRuleList | undefined) => {
+      if (!rules) return;
+      for (const rule of Array.from(rules)) {
+        if (budget-- <= 0) return;
+        if (rule instanceof CSSStyleRule) {
+          try {
+            const selector = forceSelector(rule.selectorText, states);
+            if (selector) rule.selectorText = selector;
+          } catch {
+            // a selector the browser will not take is left as it was
+          }
+        }
+        visit((rule as CSSGroupingRule).cssRules);
+      }
+    };
+    visit((copy as CSSGroupingRule).cssRules);
+  };
+
   const makeClones = () => {
     const wanted: { rule: CSSStyleRule; selector: string }[] = [];
     walkStyleSheets({
@@ -74,6 +102,7 @@ export function createPseudoForcer() {
         if (!copy) continue;
         ownRules.add(copy);
         clones.push({ owner, rule: copy });
+        rewriteNested(copy);
       } catch {
         // A rule the browser will not take (a selector it reads differently) is left out
       }

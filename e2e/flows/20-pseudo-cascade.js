@@ -86,6 +86,8 @@ async (page) => {
           .fx-not:not(:hover) { color: rgb(6, 6, 6); background-color: rgb(6, 6, 6); }
           .fx-parent:hover .fx-child { color: rgb(7, 7, 7); background-color: rgb(7, 7, 7); }
           .fx-nest { &:hover { color: rgb(8, 8, 8); background-color: rgb(8, 8, 8); } }
+          .fx-nest2 { &:hover { &:focus { color: rgb(14, 14, 14); background-color: rgb(14, 14, 14); } } }
+          .fx-nest3 { @media (min-width: 1px) { &:hover { @media (min-width: 1px) { &:focus { color: rgb(15, 15, 15); background-color: rgb(15, 15, 15); } } } } }
           .fx-combo:hover:focus { color: rgb(9, 9, 9); background-color: rgb(9, 9, 9); }
           .fx-list-a, .fx-list:hover { color: rgb(10, 10, 10); background-color: rgb(10, 10, 10); }
           .fx-dis:disabled { color: rgb(11, 11, 11); background-color: rgb(11, 11, 11); }
@@ -109,6 +111,8 @@ async (page) => {
         add(`<div id="fx-parent" class="fx fx-parent" ${at()}><span id="fx-child" class="fx-child">child</span></div>`);
         add(`<div id="fx-nest" class="fx fx-nest" ${at()}>nest</div>`);
         add(`<div id="fx-combo" class="fx fx-combo" tabindex="0" ${at()}>combo</div>`);
+        add(`<div id="fx-nest2" class="fx fx-nest2" tabindex="0" ${at()}>nest2</div>`);
+        add(`<div id="fx-nest3" class="fx fx-nest3" tabindex="0" ${at()}>nest3</div>`);
         add(`<div id="fx-list" class="fx fx-list" ${at()}>list</div>`);
         add(`<button id="fx-dis" class="fx fx-dis" ${at()}>disabled</button>`);
         add(`<div id="fx-class" class="fx fx-class:hover" ${at()}>class</div>`);
@@ -175,8 +179,9 @@ async (page) => {
       await compare('list', 'fx-list', hoverOver('fx-list'), unhover, { real: pair(10) });
       await compare('class named like a state', 'fx-class', hoverOver('fx-class'), unhover, {
         real: pair(12),
-        // The class `fx-class:hover` has the state in its name: hovering the element is a different
-        // thing, so this rule does not apply to a forced hover (and the copy must not be made of it)
+        // The class `fx-class:hover` has the state in its name: a rule for that class applies at
+        // rest, and forcing a hover must not break it (that no copy is made of it is a unit test of
+        // the rewriter: this only shows that the page keeps working)
         forced: pair(12),
         same: true,
       });
@@ -194,6 +199,22 @@ async (page) => {
         },
         { real: pair(9) },
       );
+      // Two states that are written one inside the other (`&:hover { &:focus { … } }`), also with an
+      // `@media` between them: the copy of the outer rule has to have the inner one rewritten too
+      const focusAndHover = (id) => async () => {
+        await frame.locator(`#${id}`).evaluate((e) => e.focus());
+        await frame.locator(`#${id}`).hover();
+      };
+      const blurAndLeave = (id) => async () => {
+        await frame.locator(`#${id}`).evaluate((e) => e.blur());
+        await park();
+      };
+      await compare('nested rules', 'fx-nest2', focusAndHover('fx-nest2'), blurAndLeave('fx-nest2'), {
+        real: pair(14),
+      });
+      await compare('nested through @media', 'fx-nest3', focusAndHover('fx-nest3'), blurAndLeave('fx-nest3'), {
+        real: pair(15),
+      });
       // A state that the element has when something inside it has it: select the child, force hover
       await pick('fx-child');
       const childRest = await colorOf('fx-child');

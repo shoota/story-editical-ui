@@ -226,9 +226,36 @@ async (page) => {
       await editMode(false);
       out.afterEditOff = { marks: await marked(), rules: await countRules() };
       expect('leaving edit mode takes it off', out.afterEditOff.marks === 0 && out.afterEditOff.rules === rules0, out.afterEditOff);
+      // Outside edit mode the group is not offered, and a request that arrives anyway is not carried out
+      out.afterEditOff.buttons = await panel.getByRole('button', { name: /^:(hover|focus|focus-visible|active|disabled)$/ }).count();
+      expect('the States group is not offered outside edit mode', out.afterEditOff.buttons === 0, out.afterEditOff);
+      await page.evaluate(() =>
+        window.__STORYBOOK_ADDONS_CHANNEL__.emit('story-editor/set-pseudo', { states: ['hover'] }),
+      );
+      await page.waitForTimeout(800);
+      out.afterEditOff.late = { marks: await marked(), rules: await countRules() };
+      expect('and a request that comes anyway forces nothing', out.afterEditOff.late.marks === 0 && out.afterEditOff.late.rules === rules0, out.afterEditOff.late);
       await editMode(true);
       await select(btn);
       expect('and it is not there when the element is selected again', (await pressed()).length === 0);
+
+      // Another story in the same page (no reload): the state goes with the story, and the sheets are
+      // as they were. The marks and the copies are in the page's head and on `html`, which a story
+      // switch does not replace
+      await toggle('hover').click();
+      await page.waitForTimeout(600);
+      expect('hover is forced before the switch', (await marked()) > 0);
+      await page.locator('[data-item-id="radix-button--soft"]').click();
+      await frame.locator('#storybook-root .rt-variant-soft').first().waitFor({ timeout: 30000 });
+      await page.waitForTimeout(1500);
+      out.afterSwitch = { marks: await marked(), rules: await countRules() };
+      expect('switching story takes the state off and the copies out', out.afterSwitch.marks === 0 && out.afterSwitch.rules === rules0, out.afterSwitch);
+      await page.locator('[data-item-id="radix-button--solid"]').click();
+      await frame.locator('#storybook-root .rt-variant-solid').first().waitFor({ timeout: 30000 });
+      await page.waitForTimeout(1500);
+      await editMode(true);
+      await select(btn);
+      expect('and back on the first story nothing is forced', (await pressed()).length === 0 && (await marked()) === 0);
 
       // A render that replaces the element (a remount) keeps the state on the new one
       await park();

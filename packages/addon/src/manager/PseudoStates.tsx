@@ -12,7 +12,9 @@ import { Note, Row } from './ui.tsx';
  */
 export function PseudoStates({ selection }: { selection: ElementInfo }) {
   const enabled = useStore((s) => s.features.pseudoStates);
-  if (!enabled) return null;
+  const editMode = useStore((s) => s.editMode);
+  // A state is forced while an element is selected in edit mode, and not after it
+  if (!enabled || !editMode) return null;
   // What the preview says is forced is what is shown, so the buttons are never ahead of the page
   const forced = new Set<string>(selection.pseudo ?? []);
   const toggle = (name: PseudoState) => {
