@@ -100,6 +100,10 @@ async (page) => {
   };
   // Delete on the element of a node hides it (an override) rather than taking the node out of
   // the page, which could not be saved with the feature off
+  await page.evaluate(() => {
+    window.__propsAsked = 0;
+    window.__STORYBOOK_ADDONS_CHANNEL__.on('story-editor/design-props', () => window.__propsAsked++);
+  });
   await tool.click();
   await page.waitForTimeout(500);
   const box = await frame.locator('#storybook-root > div > button').first().boundingBox();
@@ -117,6 +121,11 @@ async (page) => {
       children: draft?.design?.nodes?.[0]?.children?.length,
     };
   });
+  // The props inspector is part of design pages: with them off it is not there and asks nothing
+  out.propsInspectorWithDesignOff = {
+    asked: await page.evaluate(() => window.__propsAsked),
+    group: await panel.getByRole('group', { name: 'Props' }).count(),
+  };
   out.nodeStillInPage = await frame
     .locator('[data-se-node="n5"]')
     .evaluate((e) => getComputedStyle(e).display);

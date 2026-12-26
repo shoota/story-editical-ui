@@ -4,6 +4,10 @@ import { ProfileCard } from './ProfileCard';
 const meta = {
   title: 'Example/ProfileCard',
   component: ProfileCard,
+  argTypes: {
+    tags: { control: 'object', description: 'Short labels under the bio' },
+    isNew: { control: 'boolean', description: 'Shows the NEW badge' },
+  },
 } satisfies Meta<typeof ProfileCard>;
 
 export default meta;

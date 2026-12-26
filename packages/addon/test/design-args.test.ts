@@ -268,6 +268,56 @@ describe('where a text edit on the canvas goes', () => {
     });
   });
 
+  test('a text deeper in a component than its own element is not routed to a prop it equals', () => {
+    const nested = sanitizeDesign({
+      version: 1,
+      nodes: [
+        {
+          id: 'n1',
+          kind: 'component',
+          story: 'a--b',
+          props: { title: 'Save' },
+          children: [
+            {
+              id: 'n2',
+              kind: 'element',
+              tag: 'span',
+              children: [{ id: 'n3', kind: 'text', text: 'Save' }],
+            },
+          ],
+        },
+      ],
+    });
+    assert.ok(nested.ok);
+    // The element inside the component's output could show the child or the prop
+    assert.equal(
+      routeText(nested.doc, '[data-se-node="n1"] > span:nth-of-type(1)', 'Save', {}),
+      undefined,
+    );
+    // Without a child of the same wording it is the prop
+    const alone = sanitizeDesign({
+      version: 1,
+      nodes: [
+        {
+          id: 'n1',
+          kind: 'component',
+          story: 'a--b',
+          props: { title: 'Save' },
+          children: [{ id: 'n2', kind: 'text', text: 'Other' }],
+        },
+      ],
+    });
+    assert.ok(alone.ok);
+    assert.deepEqual(
+      routeText(alone.doc, '[data-se-node="n1"] > span:nth-of-type(1)', 'Save', {}),
+      {
+        to: 'prop',
+        id: 'n1',
+        prop: 'title',
+      },
+    );
+  });
+
   test('a prop with the name of something every object has is not taken for a link', () => {
     const odd = sanitizeDesign({
       version: 1,

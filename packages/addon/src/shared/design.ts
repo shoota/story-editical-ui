@@ -147,7 +147,7 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => {
 };
 
 /** Props the component's own props object can never carry (`key` and `ref` are common names in data) */
-const FORBIDDEN_PROP = /^(?:ref|key|style)$/;
+const FORBIDDEN_PROP = /^(?:ref|key|style)$/i;
 /** Key names refused at any depth, because a component may spread any of its props into an element */
 const FORBIDDEN_KEY = /^(?:__proto__|constructor|prototype)$/;
 const FORBIDDEN_KEY_ANY_CASE = /^(?:dangerouslySetInnerHTML|srcDoc)$/i;
@@ -262,9 +262,15 @@ const KEYS = {
 
 export const MAX_BINDINGS = 20;
 
+/**
+ * A prop name that props may carry, for the kind of value it is given (`only` and `online` may be
+ * switches, but a text under a name that starts with "on" is refused: see `isHandlerName`)
+ */
+export const isPropName = (prop: string, value: unknown) =>
+  prop.length <= 60 && !FORBIDDEN_PROP.test(prop) && !isForbiddenKey(prop, value);
+
 /** A prop name that props may carry. An arg's value is text, so a name that takes text is checked */
-const isBindableProp = (prop: string) =>
-  prop.length <= 60 && !FORBIDDEN_PROP.test(prop) && !isForbiddenKey(prop, '');
+export const isBindableProp = (prop: string) => isPropName(prop, '');
 
 function checkBind(value: unknown, where: string): Record<string, string> {
   if (!isPlainObject(value)) return fail(`${where}: bind must be an object`);

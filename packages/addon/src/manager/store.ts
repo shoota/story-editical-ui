@@ -30,6 +30,7 @@ import {
   findNode,
   isBoundValue,
   isNodeId,
+  type Json,
   nodeSelector,
   parseDesign,
   propsOf,
@@ -39,7 +40,8 @@ import {
   selectorNode,
   textOf,
 } from '../shared/design.ts';
-import { routeArg, routeText } from '../shared/design-args.ts';
+import { routeArg, routeText, writeProp } from '../shared/design-args.ts';
+import { parsePropSpecs, type PropSpec } from '../shared/props.ts';
 import {
   duplicateNode,
   linkProp,
@@ -70,6 +72,7 @@ import {
   type CommitEdit,
   type DesignDescribed,
   type DesignMove,
+  type DesignPropsDescribed,
   type EditCommand,
   type EditPatch,
   type EditTarget,
@@ -696,13 +699,20 @@ function routeTextEdit(storyId: string, target: EditTarget, patch: EditPatch, co
   const result = changeDocument(storyId, (doc, overrides) => {
     // The text or the prop that follows an arg keeps the new value too, so the page still reads
     // right where the arg is missing
-    const prop = route.to === 'text' ? undefined : route.prop;
-    const changed =
-      prop === undefined ? setText(doc, route.id, value) : setProp(doc, route.id, prop, value);
+    if (route.to === 'text' || route.prop === undefined) {
+      const changed = setText(doc, route.id, value);
+      if ('error' in changed) return changed;
+      const args = route.to === 'arg' ? withArg(current.args, route.name, value) : undefined;
+      if (route.to === 'arg' && !args) return { error: 'Too many args' };
+      return { doc: changed.doc, overrides: withoutText(overrides), ...(args ? { args } : {}) };
+    }
+    const changed = writeProp(doc, route.id, route.prop, value, current.args, state.features.args);
     if ('error' in changed) return changed;
-    const args = route.to === 'arg' ? withArg(current.args, route.name, value) : undefined;
-    if (route.to === 'arg' && !args) return { error: 'Too many args' };
-    return { doc: changed.doc, overrides: withoutText(overrides), ...(args ? { args } : {}) };
+    return {
+      doc: changed.doc,
+      overrides: withoutText(overrides),
+      ...(changed.args ? { args: changed.args } : {}),
+    };
   });
   return !('error' in result);
 }
@@ -823,6 +833,57 @@ export function describeStory(story: string, timeoutMs = 10_000) {
     channel.on(EVENTS.DESIGN_DESCRIBED, onAnswer);
     channel.emit(EVENTS.DESIGN_DESCRIBE, { requestId, story });
   });
+}
+
+/**
+ * Asks the preview what the component of a story takes. The answer is data from the preview, so it
+ * is reduced again here: it only chooses the kind of field and a few labels
+ */
+export function requestPropSpecs(story: string, timeoutMs = 10_000) {
+  const channel = addons.getChannel();
+  const requestId = createId();
+  let cancel = () => {};
+  const answer = new Promise<PropSpec[]>((resolve, reject) => {
+    const done = () => {
+      clearTimeout(timer);
+      channel.off(EVENTS.DESIGN_PROPS_DESCRIBED, onAnswer);
+    };
+    const onAnswer = (message: DesignPropsDescribed) => {
+      if (message?.requestId !== requestId) return;
+      done();
+      try {
+        if (message.ok) resolve(parsePropSpecs(message.specs));
+        else {
+          reject(
+            new Error(typeof message.error === 'string' ? message.error.slice(0, 200) : 'Failed'),
+          );
+        }
+      } catch {
+        reject(new Error('The answer could not be read'));
+      }
+    };
+    const timer = setTimeout(() => {
+      done();
+      reject(new Error('No answer from the preview'));
+    }, timeoutMs);
+    cancel = done;
+    channel.on(EVENTS.DESIGN_PROPS_DESCRIBED, onAnswer);
+    channel.emit(EVENTS.DESIGN_PROPS, { requestId, story });
+  });
+  return { answer, cancel: () => cancel() };
+}
+
+/**
+ * Sets one prop of a component node of the page (`undefined` takes it off, so the component's own
+ * default applies). A prop that follows an arg changes the arg as well. Returns why it could not
+ */
+export function editProp(storyId: string, id: string, prop: string, value: Json | undefined) {
+  const result = changeDocument(storyId, (doc) => {
+    const written = writeProp(doc, id, prop, value, effective(storyId).args, state.features.args);
+    if ('error' in written) return written;
+    return { doc: written.doc, ...(written.args ? { args: written.args } : {}) };
+  });
+  return 'error' in result ? result.error : undefined;
 }
 
 /** Copy the component that renders the selected element */

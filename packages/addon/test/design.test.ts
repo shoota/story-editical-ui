@@ -139,6 +139,16 @@ describe('sanitizeDesign: hostile documents', () => {
     refused(doc([{ kind: 'text', text: 'x' }]));
   });
 
+  test('refuses key, ref and style under any spelling of the name', () => {
+    for (const name of ['Style', 'STYLE', 'Key', 'Ref', 'style']) {
+      const result = sanitizeDesign({
+        version: 1,
+        nodes: [{ id: 'n1', kind: 'component', story: 'a--b', props: { [name]: 'x' } }],
+      });
+      assert.equal(result.ok, false, name);
+    }
+  });
+
   test('refuses tags outside the allowlist', () => {
     for (const tag of [
       'script',

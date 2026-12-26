@@ -89,7 +89,18 @@ Roadmap M5a. A text edit on the canvas (the inline editor, `patch.text`) has a h
 
 **Where the args live.** The args the editor sets are `Draft.args`, part of the draft and the undo history. The manager pushes them to Storybook (`UPDATE_STORY_ARGS`, and `RESET_STORY_ARGS` when an undo takes one away) and puts them back when the story is drawn again (a reload); it follows an edit made in the Controls panel for the names the draft holds (`STORY_ARGS_UPDATED`), so a save or a reload does not bring back an older value. Saving writes `args` with the values the story shows, one name at a time (the args the file has stay), and, for an arg that a page follows and the story has no `argTypes` entry for, `argTypes[name] = { control: 'text' | 'number' | 'boolean' }`: a shape of its own, never text from a request. A draft whose args the story file now holds is dropped, as one whose overrides are saved is. Controls shows no field for an arg that is in neither `args` nor `argTypes`, so a link made on a page gets its field with the first save.
 
-Not done: editing a component's props from its `argTypes` (a props inspector, M5b), removing an arg from the story file when a link is removed (it stays in `args`), linking an object or array prop, a link to an arg that a story shares through a variable (the write is refused with a message), and a text that Storybook's channel carries as another value (an ISO date in UTC, or one that begins with `_date_`, `_bigint_` and the like) is never an arg (design.md §3.14).
+Not done: removing an arg from the story file when a link is removed (it stays in `args`), linking an object or array prop, a link to an arg that a story shares through a variable (the write is refused with a message), and a text that Storybook's channel carries as another value (an ISO date in UTC, or one that begins with `_date_`, `_bigint_` and the like) is never an arg (design.md §3.14).
+
+### 4.4b Props inspector
+
+Roadmap M5b. A component node's props are edited from what its story says it takes. The story's `argTypes` are read **in the preview** (only it can load a story) and reduced there to a fixed plain shape (`shared/props.ts`: `name`, one of `text`, `number`, `boolean`, `select`, `json`, the choices of a select, a one-line description, a reason when the field cannot be edited); the manager reduces the answer again, because it comes from the preview. The reduction only chooses a field and its labels: every value that is written goes through `changeDocument` and `sanitizeDesign` like any other edit, so the inspector adds no way to put something into a document that did not exist.
+
+- **Which fields.** `control` first (`select`/`radio`/`inline-radio` with `options` is a select, `boolean`, `number`/`range`, `text`/`color`, `object` and the list controls are JSON), then `type`. A prop the story hides (`control: false`, which Storybook stores as `{ disable: true }`, or `table.disable`), `children` (the node's children are layers), handlers and every name the document refuses are not shown. A name that starts with "on" is kept when the field takes no text (a switch, a number, a list, a choice of numbers): the document refuses a text under such a name, so a text field for one would never write. A mapped arg (`mapping`) is shown and not edited: a design page passes props straight to the component and Storybook's mapping is not applied.
+- **Props the story does not describe** (a story with no `argTypes`, which is also what docgen-less projects have) are listed after the described ones, typed by their value, so the inspector works with no `argTypes` at all.
+- **Writing.** Text, number and JSON commit on Enter or blur (JSON on "Apply"): one undo step each, like the name field. A checkbox and a select commit at once. An empty number or "(default)" takes the prop off; "Reset" does too. A prop that follows an arg writes the arg and keeps the value as its fallback, as a canvas edit does (`writeProp`, shared with the text routing); it is not taken off until it is unlinked.
+- **No new flag.** The inspector is part of design pages (`features.design`): with them off the group is not drawn and nothing is asked.
+
+Not done: number ranges (`min`/`max`/`step` are not read), conditional args (`if`), a default value hint for an unset prop, editing the props of a plain element's attributes, docgen enum values given as objects (the prop falls back to a field typed by its value).
 
 ### 4.5 History and saving
 
@@ -150,7 +161,7 @@ Each milestone is one pull request, written, accepted and merged before the next
 | M3 (done) | **Design pages core.** Document, renderer (no wrapper elements, node-anchored overrides), palette from the index, New screen, append-insert, delete, select, save; one history with overrides | A screen is built from three components, saved, reloaded and identical; the document file passes the schema check; hostile documents are rejected |
 | M4 (done) | **Structure and layout.** Move, reorder, duplicate, wrap, unwrap, canvas drag and drop, auto-layout controls | Wrap and unwrap are inverse; dragging into a different parent works; undo and redo over every operation |
 | M5a (done) | **Text and Controls.** Text routing (document, prop, arg), text and props that follow an arg, `args` and `argTypes` in the saved story | A bound text edited on the canvas changes the Controls panel and the reverse; the saved story file has `args` and `argTypes` |
-| M5b | **Props inspector.** Props of a component node edited from its story's `argTypes` | A prop edited in the panel changes the page; undo restores; the value is checked like any document value |
+| M5b (done) | **Props inspector.** Props of a component node edited from its story's `argTypes` | A prop edited in the panel changes the page; undo restores; the value is checked like any document value |
 | M6 | **Export and file undo.** Export as JSX/TSX component, copy as HTML, server-side snapshot undo for file writes | Exported code compiles (`tsc`) and renders the same DOM as the design page; undo of a file write is refused when the file changed |
 | M7 | **OSS design system example.** A second example on a real design system with React components, CSS variables and classes | The whole flow (tokens, classes, compose, export) runs on it; gaps found are fixed or documented |
 | M8+ | Optional features (§9), one pull request each | Off by default, on through config, documented |
@@ -167,7 +178,7 @@ Milestones are ticked when they are merged. Each optional feature in §9 is one 
 | M3 design pages core | done: document and renderer without wrapper elements, node-anchored overrides, palette from the index, New screen, insert and delete with one history, save; React only (design.md §3.12) |
 | M4 structure and layout | done: move, reorder, duplicate, wrap, unwrap, rename, drag in the layers and on the canvas, Row and Column presets, auto-layout buttons; undo over every operation (design.md §3.13) |
 | M5a text and Controls | done: text routing, text and props that follow an arg, args and argTypes in the saved story, `args` feature flag (design.md §3.14) |
-| M5b props inspector | not started |
+| M5b props inspector | done: a field per prop from the story's `argTypes` (select, checkbox, number, text, JSON), props the story does not describe typed by their value, reset, props that follow an arg change the arg (design.md §3.15) |
 | M6 export and file undo | not started |
 | M7 OSS design system example | not started |
 | `pseudoStates` | not started |

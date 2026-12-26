@@ -21,6 +21,8 @@ export const EVENTS = {
   REQUEST_CATALOGS: `${ADDON_ID}/request-catalogs`,
   /** Asks the preview to turn a story of the design system into a node that can be inserted */
   DESIGN_DESCRIBE: `${ADDON_ID}/design-describe`,
+  /** Asks the preview what the component of a story takes (its `argTypes`, reduced to what a field can edit) */
+  DESIGN_PROPS: `${ADDON_ID}/design-props`,
   // preview -> manager
   EDIT_MODE_CHANGED: `${ADDON_ID}/edit-mode-changed`,
   ELEMENT_SELECTED: `${ADDON_ID}/element-selected`,
@@ -34,6 +36,8 @@ export const EVENTS = {
   CLASSES: `${ADDON_ID}/classes`,
   /** The answer to `DESIGN_DESCRIBE`: a node to insert, or why there is none */
   DESIGN_DESCRIBED: `${ADDON_ID}/design-described`,
+  /** The answer to `DESIGN_PROPS`: the props a field can edit, or why there are none */
+  DESIGN_PROPS_DESCRIBED: `${ADDON_ID}/design-props-described`,
   /** A node was dragged on the canvas to a new place (ids and a position; the manager decides whether it can be done) */
   DESIGN_MOVE: `${ADDON_ID}/design-move`,
   /**
@@ -330,6 +334,15 @@ export interface DesignMove {
 export type DesignDescribed =
   | { requestId: string; ok: true; node: unknown; dropped: string[] }
   | { requestId: string; ok: false; error: string };
+
+export interface DesignPropsRequest {
+  requestId: string;
+  story: string;
+}
+
+/** `specs` is checked again where it arrives (`parsePropSpecs`): it comes from the preview */
+export type DesignPropsDescribed =
+  { requestId: string; ok: true; specs: unknown } | { requestId: string; ok: false; error: string };
 
 export interface OverridesStatus {
   storyId: string;

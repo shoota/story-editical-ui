@@ -22,6 +22,7 @@ import {
 } from './store.ts';
 import { ArgLinks } from './ArgLinks.tsx';
 import { PageTools } from './PageTools.tsx';
+import { PropsInspector } from './PropsInspector.tsx';
 import { Details, Input, Note, Row, Section } from './ui.tsx';
 
 interface Props {
@@ -147,6 +148,7 @@ function Page({
       </Note>
       <Layers story={story} design={design} selection={selection} />
       <PageTools storyId={story.id} design={design} selection={selection} />
+      <PropsInspector storyId={story.id} design={design} selection={selection} />
       <ArgLinks storyId={story.id} design={design} selection={selection} />
       <Row>
         {PRESETS.map((preset) => (
