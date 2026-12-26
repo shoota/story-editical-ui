@@ -92,6 +92,25 @@ export const Landmarks = () => (
   </div>
 );
 
+// Rules that an earlier review asked about: a `section` with only a `title`, an `aria-hidden`
+// written in capitals, and a `header` and a `footer` inside an element that has `role="main"`
+export const Rules = () => (
+  <div id="rl-root" style={{ fontFamily: 'sans-serif', width: 480 }}>
+    <section id="rl-section-title" title="Titled section">
+      <p>Text</p>
+    </section>
+    <div {...({ 'aria-hidden': 'TRUE' } as Record<string, string>)}>
+      <nav id="rl-nav-upper-hidden" aria-label="Upper hidden">
+        <a href="#a">Link</a>
+      </nav>
+    </div>
+    <div id="rl-role-main" role="main">
+      <header id="rl-header-in-role-main">Header</header>
+      <footer id="rl-footer-in-role-main">Footer</footer>
+    </div>
+  </div>
+);
+
 export const Headings = () => (
   <div id="hd-root" style={{ fontFamily: 'sans-serif', width: 480 }}>
     <h1 id="hd-1">Title</h1>

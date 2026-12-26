@@ -195,6 +195,23 @@ async (page) => {
       }
 
       // ---------------------------------------------------------------------------------------
+      // Rules that an earlier review asked about: compared with Chromium, whatever it says
+      {
+        const a = await analyze('rules');
+        const mine = new Map(a.landmarks.map((row) => [row.id, { role: row.role, name: row.name }]));
+        const theirs = new Map(
+          a.tree
+            .filter((node) => LANDMARKS.has(node.role) && node.id.startsWith('rl-'))
+            .map((node) => [node.id, { role: node.role, name: node.name }]),
+        );
+        out.data.rules = { mine: [...mine], theirs: [...theirs] };
+        compare('rules', mine, theirs, ['role', 'name']);
+        expect('rules: a section with only a title is a region named by it', mine.get('rl-section-title')?.role === 'region' && mine.get('rl-section-title')?.name === 'Titled section', mine.get('rl-section-title'));
+        expect('rules: aria-hidden written in capitals hides, as Chromium reads it', !mine.has('rl-nav-upper-hidden') && !theirs.has('rl-nav-upper-hidden'));
+        expect('rules: a header and a footer inside role=main are no banner and no contentinfo', !mine.has('rl-header-in-role-main') && !mine.has('rl-footer-in-role-main') && !theirs.has('rl-header-in-role-main') && !theirs.has('rl-footer-in-role-main'));
+      }
+
+      // ---------------------------------------------------------------------------------------
       // Headings
       {
         const a = await analyze('headings');

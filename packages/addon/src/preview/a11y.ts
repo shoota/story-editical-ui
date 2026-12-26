@@ -51,6 +51,8 @@ const SKIP_TAGS = new Set([
   'link',
 ]);
 const SECTIONING = new Set(['article', 'aside', 'main', 'nav', 'section']);
+/** A written role that makes `header` and `footer` inside it no banner and no contentinfo, as the tags do */
+const SECTIONING_ROLES = new Set(['article', 'complementary', 'main', 'navigation', 'region']);
 /** Tags that are a landmark by what they are, with or without a name */
 const LANDMARK_TAGS = new Set([
   'main',
@@ -336,7 +338,9 @@ export function scanA11y(
     // `display: none` takes the element and all that is in it out of the page, the accessibility tree and the Tab order
     if (style.display === 'none') continue;
     const rendered = style.visibility === 'visible';
-    const hiddenFromAt = ariaHidden || element.getAttribute('aria-hidden') === 'true';
+    // The value is read in any case, as Chromium reads it
+    const hiddenFromAt =
+      ariaHidden || (element.getAttribute('aria-hidden') ?? '').toLowerCase() === 'true';
     const isInert = inert || element.hasAttribute('inert');
 
     if (element.shadowRoot) skipped.shadow++;
@@ -420,7 +424,10 @@ export function scanA11y(
     const inside = {
       ariaHidden: hiddenFromAt,
       inert: isInert,
-      sectioning: sectioning || SECTIONING.has(tag),
+      sectioning:
+        sectioning ||
+        SECTIONING.has(tag) ||
+        SECTIONING_ROLES.has(roleToken(element.getAttribute('role')) ?? ''),
     };
     for (let index = children.length - 1; index >= 0; index--) {
       stack.push({ element: children[index]!, ...inside });

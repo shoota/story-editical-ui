@@ -1,3 +1,5 @@
+// Needs the A11yTemp fixture copied into the Radix example (part 6 of this flow reads its Landmarks story):
+//   cp e2e/fixtures/A11yTemp.stories.tsx examples/radix-themes/src/screens/   (then wait ~9 s; remove it after)
 // Accessibility outline (M8, `a11yOutline`), part 6: the preview is page code, so anything it
 // answers is read again by the manager. The answer to a check is forged in the preview (the
 // editor's own emit is wrapped, so the manager gets the forged one and not the real one): rows that
