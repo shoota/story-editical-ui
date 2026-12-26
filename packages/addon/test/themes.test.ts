@@ -143,6 +143,14 @@ describe('themesInSelector', () => {
     assert.deepEqual(themesInSelector(`${'.a, '.repeat(300)}.dark`), []);
   });
 
+  test('a list is looked at for its first twenty names only', () => {
+    const list = Array.from({ length: 30 }, (_, i) => `.dark-${i}`).join(',');
+    const names = themesInSelector(list).map((name) => name.value);
+    assert.equal(names.length, 20);
+    assert.equal(names[0], 'dark-0');
+    assert.equal(names[19], 'dark-19');
+  });
+
   test('a long list of names that are not themes is read in bounded time', () => {
     const started = performance.now();
     themesInSelector(`${'[data-theme="'.repeat(40)}x`);
@@ -237,7 +245,7 @@ describe('parseThemes', () => {
     assert.deepEqual(out, [good, { ...klass('dark'), count: 1 }]);
   });
 
-  test('only the four fields are kept, and a theme is not kept twice', () => {
+  test('only the fields that are ours are kept (four, and `host` when there is one), and a theme is not kept twice', () => {
     const out = parseThemes([{ ...good, extra: '<b>', __proto__: { polluted: true } }, good]);
     assert.deepEqual(out, [good]);
     assert.equal(
