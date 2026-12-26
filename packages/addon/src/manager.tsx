@@ -2,6 +2,7 @@ import React from 'react';
 import { AddonPanel } from 'storybook/internal/components';
 import { addons, types } from 'storybook/manager-api';
 import { CompareTool } from './manager/Compare.tsx';
+import { CvdTool } from './manager/Cvd.tsx';
 import { EditModeTool } from './manager/EditTool.tsx';
 import { Panel } from './manager/Panel.tsx';
 import { StressTool } from './manager/Stress.tsx';
@@ -10,6 +11,7 @@ import { ViewportsTool } from './manager/Viewports.tsx';
 import { connect } from './manager/store.ts';
 import {
   ADDON_ID,
+  CVD_TOOL_ID,
   EDIT_TOOL_ID,
   PANEL_ID,
   STRESS_TOOL_ID,
@@ -58,6 +60,13 @@ addons.register(ADDON_ID, (api) => {
     title: 'Content stress',
     match: ({ viewMode }) => viewMode === 'story',
     render: () => <StressTool />,
+  });
+
+  addons.add(CVD_TOOL_ID, {
+    type: types.TOOL,
+    title: 'Color vision',
+    match: ({ viewMode }) => viewMode === 'story',
+    render: () => <CvdTool />,
   });
 
   addons.add(VIEWPORTS_TOOL_ID, {

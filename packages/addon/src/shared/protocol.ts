@@ -10,6 +10,7 @@ export const EDIT_TOOL_ID = `${ADDON_ID}/edit-mode`;
 export const VIEWPORTS_TOOL_ID = `${ADDON_ID}/viewports-tool`;
 export const THEMES_TOOL_ID = `${ADDON_ID}/themes-tool`;
 export const STRESS_TOOL_ID = `${ADDON_ID}/content-stress-tool`;
+export const CVD_TOOL_ID = `${ADDON_ID}/cvd-tool`;
 export const PARAM_KEY = 'storyEditor';
 export const SOURCE_ATTR = 'data-se-loc';
 export const ROOT_ATTR = 'data-se-root';
