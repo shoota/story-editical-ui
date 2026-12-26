@@ -70,6 +70,22 @@ async (page) => {
       );
       const fastLast = await inFrame(3, () => document.querySelector('#ct-fast span:last-child').textContent);
       expect('and the last of them is replaced', fastLast !== 'Item 21999' && fastLast.startsWith('['), fastLast);
+      // A second burst of the same size, five seconds on, is a new page doing it once more, not
+      // the first one going on: the frames that get it are followed as well
+      await page.waitForTimeout(5000);
+      for (const index of [1, 3, 4]) {
+        await inFrame(index, () => {
+          let n = 0;
+          for (const span of document.querySelectorAll('#ct-fast span')) span.firstChild.data = `Again ${n++}`;
+        });
+      }
+      await page.waitForTimeout(9000);
+      const second = await labelsOf();
+      out.data.second = second;
+      expect('a second burst of 22,000 texts is followed too, and no frame says it stopped', second.length === 6 && second.slice(1).every((t) => /: 22000 texts replaced$/.test(t)), second);
+      const secondLast = [];
+      for (const index of [1, 3, 4]) secondLast.push(await inFrame(index, () => document.querySelector('#ct-fast span:last-child').textContent));
+      expect('and the last of them is replaced in each', secondLast.every((t) => t !== 'Again 21999') && secondLast[1].startsWith('['), secondLast);
       await close();
 
       // ---- A page that puts its own text back ---------------------------------------------------------------------------------
@@ -79,7 +95,7 @@ async (page) => {
       out.data.restore = restore;
       expect(
         'every stressed frame says that it left the text alone, and stressed the other text',
-        restore.length === 6 && restore.slice(1).every((t) => t.includes('(1 left alone: the page rewrites it too often)')),
+        restore.length === 6 && restore.slice(1).every((t) => /: 1 text replaced \(1 left alone: the page rewrites it too often\)$/.test(t)),
         restore,
       );
       const restored = [];
@@ -114,9 +130,9 @@ async (page) => {
       // The frames are loaded and quiet now (loading six frames keeps the manager busy for a third of
       // a second, which would hide the writes), so 2,000 more texts of 12,000 letters come into three
       // frames, one after the other: the writes of one frame in one go take most of a second, in
-      // slices a frame takes a few tens of milliseconds. The first frame is the warm-up (the first
-      // insertion of this size costs the page, and the browser, a good deal that has nothing to do
-      // with how the writes are made: 600 ms and more in a measured run), and is not judged
+      // slices a frame takes a few tens of milliseconds. Every frame is judged, the pseudo-localized
+      // one first: that mode makes the longest text, and the count of replaced texts used to read
+      // every text of the page again at each look (800 ms in the first look, 130 ms in the rest)
       const gaps = [];
       for (const index of [3, 4, 5]) {
         // The markup is parsed first, apart from the page: that is the flow's own work, not the view's
@@ -135,7 +151,7 @@ async (page) => {
         gaps.push(await stopProbe());
       }
       out.data.lateGaps = gaps;
-      expect('the manager kept drawing while they were written: no gap of 300 ms', gaps.slice(1).every((gap) => gap < 300), gaps);
+      expect('the manager kept drawing while they were written: no gap of 300 ms', gaps.every((gap) => gap < 300), gaps);
       const late = [];
       for (const index of [3, 4, 5]) late.push(await inFrame(index, () => document.querySelector('#late-heavy p:last-child').textContent.slice(0, 4)));
       expect('and they are written', late.every((t) => !/^[a-z]{4}$/.test(t)) && late[0].startsWith('['), late);

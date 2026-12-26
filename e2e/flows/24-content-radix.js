@@ -184,6 +184,34 @@ async (page) => {
         expect(`frame ${i}: and the text that changed is replaced too`, replacedAgain, after.renders);
       }
 
+      // ---- A text the story takes out of the page is no longer counted ---------------------------------------------------------
+      const countsNow = async () =>
+        (await dialog.locator('[title]').evaluateAll((els) => els.map((el) => el.getAttribute('title') ?? '').filter((t) => t.includes(': ')))).map((t) =>
+          Number(/: (\d+) texts? replaced/.exec(t)?.[1] ?? Number.NaN),
+        );
+      const countsBefore = await countsNow();
+      for (let i = 1; i < 6; i++) await inFrame(i, () => document.getElementById('ct-lead').remove());
+      await page.waitForTimeout(1800);
+      const countsAfter = await countsNow();
+      expect(
+        'the lead is gone from every frame, and one text less is counted in each',
+        countsBefore.length === 6 && countsAfter.length === 6 && countsAfter.every((n, i) => (i === 0 ? Number.isNaN(n) : n === countsBefore[i] - 1)),
+        [countsBefore, countsAfter],
+      );
+
+      // A text the page changes into one that is data (no letter) is left as the page has it, and is not counted
+      // (Empty empties a text with no letter too, so there it is still counted)
+      for (let i = 1; i < 6; i++) await inFrame(i, () => { document.getElementById('ct-word').firstChild.data = '5'; });
+      await page.waitForTimeout(1800);
+      const countsData = await countsNow();
+      const dataTexts = [];
+      for (let i = 1; i < 6; i++) dataTexts.push(await inFrame(i, () => document.getElementById('ct-word').textContent));
+      expect(
+        'a word that the page makes into a number is left as a number, and counted no more (Empty still empties it)',
+        dataTexts.join('|') === '5||5|5|5' && countsData.every((n, i) => (i === 0 ? Number.isNaN(n) : i === 2 ? n === countsAfter[i] : n === countsAfter[i] - 1)),
+        [dataTexts, countsAfter, countsData],
+      );
+
       // ---- The main preview is the same, in the dialog and after it ------------------------------------------------------------
       const during = await mainState();
       expect('during: the main preview and the drafts are as they were', during.body === before.body && during.drafts === before.drafts, { same: during.body === before.body });

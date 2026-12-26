@@ -140,6 +140,52 @@ async (page) => {
       expect('and nothing a frame shows', !drafts.includes('and then a good deal') && !drafts.includes('~~') && !/[\u3041-\u3093\u4e00-\u56cf\u0627-\u0648]/u.test(drafts), drafts.slice(0, 160));
       await closeView();
       expect('the main preview keeps what was typed', (await frame.locator('#ct-title').innerText()) === 'Edited by hand');
+
+      // ---- A text override with no `textFrom`: the preview puts it back whenever it changes -----------------------------------
+      // The preview applies such an override unconditionally and watches its text, so a frame that
+      // replaced it would be answered with the override again, for ever. The view leaves that text
+      // as the preview has it after a few rounds and says so; the rest of the page is stressed
+      await page.evaluate(() => {
+        const drafts = JSON.parse(sessionStorage.getItem('story-editor:drafts'));
+        for (const id of Object.keys(drafts)) for (const override of drafts[id].overrides ?? []) delete override.textFrom;
+        sessionStorage.setItem('story-editor:drafts', JSON.stringify(drafts));
+      });
+      await page.goto(`http://127.0.0.1:6007/?path=/story/${story}`, { timeout: 60000 });
+      await frame.locator('#ct-title').waitFor({ timeout: 60000 });
+      await page.waitForTimeout(2500);
+      expect('the main preview shows the override', (await frame.locator('#ct-title').innerText()) === 'Edited by hand');
+      await openView();
+      await page.waitForTimeout(8000);
+      const held = await dialog.locator('[title]').evaluateAll((els) => els.map((el) => el.getAttribute('title') ?? '').filter((t) => t.includes(': ')));
+      out.data.held = held;
+      expect(
+        'Long, Pseudo-localized, CJK and right-to-left count their 14 other texts and say that they left one alone',
+        [1, 3, 4, 5].every((i) => /: 14 texts replaced \(1 left alone: the page rewrites it too often\)$/.test(held[i])),
+        held,
+      );
+      const heldTitles = [];
+      const heldOthers = [];
+      for (let i = 0; i < 6; i++) {
+        const read = await (await frameAt(i)).evaluate(() => [document.getElementById('ct-title').textContent, document.getElementById('ct-lead').textContent]);
+        heldTitles.push(read[0]);
+        heldOthers.push(read[1]);
+      }
+      expect('the override is as the preview has it in every frame that left it alone', [0, 1, 3, 4, 5].every((i) => heldTitles[i] === 'Edited by hand'), heldTitles);
+      expect('Empty empties it', heldTitles[2] === '', heldTitles);
+      expect('and the rest of the page is stressed as before', heldOthers[0] === 'Update your profile and notification options.' && [1, 3, 4, 5].every((i) => heldOthers[i] !== heldOthers[0] && heldOthers[i].length > 0) && heldOthers[2] === '', heldOthers);
+      const writesPerSecond = [];
+      for (const i of [1, 3, 4, 5]) {
+        writesPerSecond.push(await (await frameAt(i)).evaluate(() => new Promise((resolve) => {
+          let n = 0;
+          const observer = new MutationObserver((records) => { n += records.length; });
+          observer.observe(document.getElementById('ct-title'), { subtree: true, characterData: true, childList: true });
+          setTimeout(() => { observer.disconnect(); resolve(n); }, 1000);
+        })));
+      }
+      out.data.heldWrites = writesPerSecond;
+      expect('and nobody writes to it any more', writesPerSecond.every((n) => n === 0), writesPerSecond);
+      await closeView();
+
       await page.evaluate(() => sessionStorage.clear());
       await page.goto(`http://127.0.0.1:6007/?path=/story/${story}`, { timeout: 60000 });
       await frame.locator('#ct-title').waitFor({ timeout: 60000 });

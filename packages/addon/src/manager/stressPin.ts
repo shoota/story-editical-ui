@@ -1,3 +1,4 @@
+import { createBurstGuard } from '../shared/burst.ts';
 import { MAX_NODES, type StressMode, stressText } from '../shared/stress.ts';
 import { ageOf, GRACE_MS, isRendered } from './frameHold.ts';
 
@@ -94,16 +95,13 @@ export function stressFrame(win: Window, mode: StressMode): Stress {
   let applied = false;
   let gaveUp = false;
   let limited = false;
-  // The writes of the window that is being counted, and whether the window before was over the
-  // limit. A page that brings in a great deal of text at once (its content in two chunks, a table
-  // that is fetched) is over the limit in one window and quiet in the next, and is followed; one
-  // that keeps rewriting is over it in two, and is let alone
-  let writes = 0;
-  let burstFrom = performance.now();
-  let overBefore = false;
-  // Whether the count of replaced texts has to be made again
-  let dirty = true;
-  let counted = 0;
+  // A page that brings in a great deal of text at once (its content in two chunks, a table that is
+  // fetched) is over the limit in one window and quiet in the next, and is followed; one that
+  // keeps rewriting is over it in two windows in a row, and is let alone
+  const tooFast = createBurstGuard(MAX_WRITES, BURST_MS);
+  // The texts that hold what was written, so that the count is not made by reading every text of
+  // the page again (that is the length of all the text, on the manager's thread, at every look)
+  const ours = new Set<Text>();
 
   let observer: MutationObserver | undefined;
   // The text nodes that wait to be written, and the one that is next
@@ -111,11 +109,16 @@ export function stressFrame(win: Window, mode: StressMode): Stress {
   let at = 0;
   let draining: ReturnType<typeof setTimeout> | undefined;
 
-  const write = (node: Text, now: number) => {
-    if (held.has(node)) return;
+  /** Whether the text was written */
+  const write = (node: Text, now: number): boolean => {
+    if (held.has(node)) return false;
     const data = node.data;
     const mine = shown.get(node);
-    if (mine === data) return;
+    if (mine === data) {
+      // Our own write coming back as a change of the node
+      ours.add(node);
+      return false;
+    }
     if (mine !== undefined) {
       // The page changed what was written here. A page that does it again and again, as one
       // that puts its own text back does, is not followed on that text
@@ -128,17 +131,20 @@ export function stressFrame(win: Window, mode: StressMode): Stress {
         held.add(node);
         heldCount++;
         shown.delete(node);
-        return;
+        ours.delete(node);
+        return false;
       }
     }
     const out = stressText(mode, data);
     if (out === data) {
       shown.delete(node);
-      return;
+      ours.delete(node);
+      return false;
     }
     node.data = out;
     shown.set(node, out);
-    writes++;
+    ours.add(node);
+    return true;
   };
 
   const giveUp = () => {
@@ -148,32 +154,27 @@ export function stressFrame(win: Window, mode: StressMode): Stress {
     at = 0;
   };
 
-  const count = (now: number) => {
-    if (now - burstFrom > BURST_MS) {
-      overBefore = writes > MAX_WRITES;
-      burstFrom = now;
-      writes = 0;
-    } else if (writes > MAX_WRITES && overBefore) giveUp();
-  };
-
   const drain = () => {
     draining = undefined;
     if (gaveUp) return;
     try {
       const started = performance.now();
+      let wrote = 0;
       while (at < queue.length) {
-        write(queue[at++] as Text, started);
+        if (write(queue[at++] as Text, started)) wrote++;
         // The clock is read after every text: one text can be 20,000 letters, and a few of them
         // in a row are a long time
         if (performance.now() - started > SLICE_MS) break;
       }
-      dirty = true;
+      if (wrote > 0 && tooFast(wrote, performance.now())) {
+        giveUp();
+        return;
+      }
       if (at < queue.length) draining = setTimeout(drain, 0);
       else {
         queue = [];
         at = 0;
       }
-      count(performance.now());
     } catch {
       // A page that cannot be written to keeps what it has
     }
@@ -240,7 +241,6 @@ export function stressFrame(win: Window, mode: StressMode): Stress {
   // The manager's own observer, not the frame's: nothing of the page is called to watch the page
   observer = new MutationObserver((records) => {
     if (gaveUp) return;
-    dirty = true;
     for (const record of records) {
       if (everything) break;
       const nodes = record.type === 'characterData' ? [record.target] : [...record.addedNodes];
@@ -270,19 +270,9 @@ export function stressFrame(win: Window, mode: StressMode): Stress {
     },
     applied: () => applied,
     replaced: () => {
-      if (!dirty) return counted;
-      dirty = false;
-      try {
-        const body = doc.body;
-        counted = body
-          ? textNodesOf(body, body, MAX_NODES).filter(
-              (node) => shown.has(node) && shown.get(node) === node.data,
-            ).length
-          : 0;
-      } catch {
-        counted = 0;
-      }
-      return counted;
+      // A text the story took out of the page is no longer counted
+      for (const node of ours) if (!node.isConnected) ours.delete(node);
+      return ours.size;
     },
     stopped: () => gaveUp,
     limited: () => limited,
