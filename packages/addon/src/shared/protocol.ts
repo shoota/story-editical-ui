@@ -7,6 +7,7 @@ export const ADDON_ID = 'story-editor';
 export const PANEL_ID = `${ADDON_ID}/panel`;
 export const TOOL_ID = `${ADDON_ID}/compare`;
 export const EDIT_TOOL_ID = `${ADDON_ID}/edit-mode`;
+export const VIEWPORTS_TOOL_ID = `${ADDON_ID}/viewports-tool`;
 export const PARAM_KEY = 'storyEditor';
 export const SOURCE_ATTR = 'data-se-loc';
 export const ROOT_ATTR = 'data-se-root';
@@ -26,6 +27,10 @@ export const EVENTS = {
   CONTRAST_CLEAR: `${ADDON_ID}/contrast-clear`,
   /** The page changed after a contrast check, so what it said may no longer be true (`{ storyId }`) */
   CONTRAST_STALE: `${ADDON_ID}/contrast-stale`,
+  /** Asks the preview for the breakpoints its stylesheets switch at (`ViewportsRequest`; feature `viewports`) */
+  VIEWPORTS: `${ADDON_ID}/viewports`,
+  /** The answer to `VIEWPORTS` (`ViewportsDone`) */
+  VIEWPORTS_DONE: `${ADDON_ID}/viewports-done`,
   REQUEST_TREE: `${ADDON_ID}/request-tree`,
   /** Starts collecting the catalogs that are named (`{ tokens, classes }`) and sends them; sends them again when already started */
   REQUEST_CATALOGS: `${ADDON_ID}/request-catalogs`,
@@ -446,6 +451,21 @@ export interface ContrastDone {
   ok: boolean;
   /** A `ContrastReport`, which the manager reads again */
   report?: unknown;
+  error?: string;
+}
+
+export interface ViewportsRequest {
+  requestId: string;
+  storyId: string;
+}
+
+export interface ViewportsDone {
+  requestId: string;
+  ok: boolean;
+  /** A list of breakpoints, which the manager reads again */
+  breakpoints?: unknown;
+  /** How many style sheets could not be read (another origin, no CORS headers) */
+  unreadable?: unknown;
   error?: string;
 }
 

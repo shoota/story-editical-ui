@@ -12,6 +12,8 @@ import {
   type ExportHtmlRequest,
   type OverridesStatus,
   ROOT_ATTR,
+  type ViewportsDone,
+  type ViewportsRequest,
 } from '../shared/protocol.ts';
 import {
   findElement,
@@ -34,6 +36,7 @@ import { setupMove } from './design/move.ts';
 import { normalizeStates, type PseudoState } from '../shared/pseudo.ts';
 import { createPseudoForcer } from './pseudo.ts';
 import { scanContrast, watchStale } from './contrast.ts';
+import { collectBreakpoints } from './viewports.ts';
 import { buildTree } from './tree.ts';
 
 interface Selection {
@@ -487,6 +490,22 @@ export function setupEditor(channel: Channel) {
       done = { requestId, ok: false, error: 'The page could not be read' };
     }
     channel.emit(EVENTS.CONTRAST_DONE, done);
+  });
+  channel.on(EVENTS.VIEWPORTS, (request: ViewportsRequest | null) => {
+    const requestId = typeof request?.requestId === 'string' ? request.requestId.slice(0, 80) : '';
+    if (!request || !requestId) return;
+    let done: ViewportsDone;
+    try {
+      if (typeof request.storyId !== 'string' || !mountFor(request.storyId)) {
+        done = { requestId, ok: false, error: 'That story is not on the page' };
+      } else {
+        const { breakpoints, unreadable } = collectBreakpoints();
+        done = { requestId, ok: true, breakpoints, unreadable };
+      }
+    } catch {
+      done = { requestId, ok: false, error: 'The style sheets could not be read' };
+    }
+    channel.emit(EVENTS.VIEWPORTS_DONE, done);
   });
   channel.on(EVENTS.REQUEST_TREE, () => emitTree(true));
   channel.on(EVENTS.EXPORT_HTML, (request: ExportHtmlRequest) => {

@@ -4,8 +4,9 @@ import { addons, types } from 'storybook/manager-api';
 import { CompareTool } from './manager/Compare.tsx';
 import { EditModeTool } from './manager/EditTool.tsx';
 import { Panel } from './manager/Panel.tsx';
+import { ViewportsTool } from './manager/Viewports.tsx';
 import { connect } from './manager/store.ts';
-import { ADDON_ID, EDIT_TOOL_ID, PANEL_ID, TOOL_ID } from './shared/protocol.ts';
+import { ADDON_ID, EDIT_TOOL_ID, PANEL_ID, TOOL_ID, VIEWPORTS_TOOL_ID } from './shared/protocol.ts';
 
 addons.register(ADDON_ID, (api) => {
   connect(addons.getChannel(), api);
@@ -33,5 +34,12 @@ addons.register(ADDON_ID, (api) => {
     title: 'Compare stories side by side',
     match: ({ viewMode }) => viewMode === 'story',
     render: () => <CompareTool />,
+  });
+
+  addons.add(VIEWPORTS_TOOL_ID, {
+    type: types.TOOL,
+    title: 'Viewports',
+    match: ({ viewMode }) => viewMode === 'story',
+    render: () => <ViewportsTool />,
   });
 });
