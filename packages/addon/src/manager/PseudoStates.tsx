@@ -52,9 +52,9 @@ export function PseudoStates({ selection }: { selection: ElementInfo }) {
       </Row>
       {forced.size > 0 && (
         <Note>
-          Only for this element, and only while it is selected. Nothing is saved. Rules that need
-          the state to be absent (<code>:not(:hover)</code>) still apply, and the browser's own
-          focus ring and disabled look are not shown.
+          Only for this element, and only while it is selected in edit mode. Nothing is saved. Rules
+          that need the state to be absent (<code>:not(:hover)</code>) still apply, and the
+          browser's own focus ring and disabled look are not shown.
         </Note>
       )}
     </div>
