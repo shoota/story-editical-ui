@@ -74,9 +74,10 @@ const make = (axis: 'x' | 'y', from: Segment, guides: Segment[] = []): Redline =
 };
 
 /**
- * Edges closer than this are the same edge. Layout rounds to a 64th of a px and a transform adds
- * float error, so two boxes that share an edge can report edges a hair apart; that is "touching"
- * (0), not "crossing" (nothing)
+ * Edges closer than this are the same edge. A transform or a scale adds float error, so two boxes
+ * that share an edge can report edges a hair apart; that is "touching" (0), not "crossing"
+ * (nothing). It is not meant to absorb a layout unit (a 64th of a px, 0.0156): boxes that overlap
+ * by that much do overlap
  */
 const SAME_EDGE = 0.01;
 

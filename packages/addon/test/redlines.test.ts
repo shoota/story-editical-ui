@@ -63,7 +63,7 @@ describe('two boxes side by side', () => {
   });
 
   test('edges a hair apart are the same edge: touching, not crossing', () => {
-    // Layout rounds to a 64th of a px and a transform adds float error: 10.004 is 10
+    // A transform or a scale adds float error: 10.004 is 10
     const lines = measure(box(0, 0, 10.004, 50), box(10, 10, 40, 30));
     assert.deepEqual(
       lines.map((line) => `${line.axis}:${line.label}`),
@@ -73,10 +73,17 @@ describe('two boxes side by side', () => {
       measure(box(0, 0, 10.004, 10.004), box(10, 10, 20, 20)).map((line) => line.label),
       ['0', '0'],
     );
-    // A box that is flush with its container by that much is inside it
-    assert.equal(measure(box(-0.004, 10, 50, 40), box(0, 0, 100, 100)).length, 4);
-    // 0.02 is a real overlap
+    // A box that is flush with its container by that much is inside it, and its flush side says 0
+    // (the segment is drawn from its two ends, whichever comes first)
+    const inset = measure(box(-0.004, 10, 50, 40), box(0, 0, 100, 100));
+    assert.equal(inset.length, 4);
+    assert.deepEqual(
+      inset.map((line) => line.label),
+      ['0', '50', '10', '60'],
+    );
+    // A layout unit (a 64th of a px, 0.0156) is not float error: it is a real overlap
     assert.deepEqual(measure(box(0, 0, 10.02, 50), box(10, 10, 40, 30)), []);
+    assert.deepEqual(measure(box(0, 0, 10 + 1 / 64, 50), box(10, 10, 40, 30)), []);
   });
 
   test('a box of no width is still a box', () => {
