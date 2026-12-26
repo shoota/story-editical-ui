@@ -1,10 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from 'storybook/internal/components';
 import { useStorybookState } from 'storybook/manager-api';
-import { styled } from 'storybook/theming/emotion';
-import { sameDesign } from '../shared/design.ts';
-import { sameOverrides } from '../shared/overrides.ts';
 import {
   type Breakpoint,
   clampWidth,
@@ -15,7 +12,24 @@ import {
   PRESETS,
   widthsAround,
 } from '../shared/viewports.ts';
-import { argsChanged, requestViewports, savedDraftOf, useStore } from './store.ts';
+import {
+  Area,
+  Box,
+  Column,
+  DraftNotes,
+  Frame,
+  GAP,
+  HEIGHTS,
+  Header,
+  LABEL_HEIGHT,
+  Label,
+  Overlay,
+  PADDING,
+  SCALES,
+  useModal,
+  useSize,
+} from './modal.tsx';
+import { requestViewports, useStore } from './store.ts';
 import { Input, Note, Row } from './ui.tsx';
 
 /**
@@ -49,65 +63,6 @@ export function ViewportsTool() {
   );
 }
 
-const Overlay = styled.div(({ theme }) => ({
-  position: 'fixed',
-  inset: 0,
-  zIndex: 1000,
-  display: 'flex',
-  flexDirection: 'column',
-  background: theme.background.app,
-  color: theme.color.defaultText,
-  fontSize: 13,
-  outline: 'none',
-}));
-
-const Header = styled(Row)(({ theme }) => ({
-  padding: 8,
-  background: theme.background.bar,
-  borderBottom: `1px solid ${theme.appBorderColor}`,
-}));
-
-const Area = styled.div({
-  flex: 1,
-  minHeight: 0,
-  overflow: 'auto',
-  display: 'flex',
-  alignItems: 'flex-start',
-  gap: 12,
-  padding: 12,
-});
-
-const Column = styled.div({ display: 'flex', flexDirection: 'column', flex: 'none', minWidth: 96 });
-
-const Label = styled(Row)(({ theme }) => ({
-  height: 28,
-  flexWrap: 'nowrap',
-  fontWeight: 700,
-  color: theme.textMutedColor,
-}));
-
-const Box = styled.div(({ theme }) => ({
-  position: 'relative',
-  overflow: 'hidden',
-  border: `1px solid ${theme.appBorderColor}`,
-  background: '#fff',
-}));
-
-const Frame = styled.iframe({
-  position: 'absolute',
-  top: 0,
-  left: 0,
-  border: 0,
-  background: '#fff',
-  transformOrigin: '0 0',
-});
-
-const GAP = 12;
-const PADDING = 12;
-const LABEL_HEIGHT = 28;
-const HEIGHTS: (number | 'fit')[] = ['fit', 600, 800, 1000];
-const SCALES: (number | 'fit')[] = ['fit', 1, 0.75, 0.5, 0.25];
-
 type Found =
   | { status: 'loading' }
   | { status: 'done'; breakpoints: Breakpoint[]; unreadable: number }
@@ -117,63 +72,14 @@ const describeBreakpoint = (breakpoint: Breakpoint) =>
   `${breakpoint.kind === 'min' ? 'from' : 'up to'} ${breakpoint.width}px · @${breakpoint.source} · ${breakpoint.count} ${breakpoint.count === 1 ? 'rule' : 'rules'}`;
 
 function ViewportsView({ storyId, onClose }: { storyId: string; onClose: () => void }) {
-  const draft = useStore((s) => s.drafts[storyId]);
-  // Edits of the markup are kept in the browser and the frames read them; a value changed in Controls
-  // lives in the story's own preview only, and the frames start from the story's own values. A draft
-  // holds everything that is shown, so it is compared with what is saved to tell an edit of the markup
-  const saved = draft ? savedDraftOf(storyId) : undefined;
-  const draftedMarkup =
-    !!draft &&
-    !!saved &&
-    (!sameOverrides(draft.overrides, saved.overrides) || !sameDesign(draft.design, saved.design));
-  const draftedArgs = argsChanged(storyId);
   const [widths, setWidths] = useState<number[]>([...DEFAULT_WIDTHS]);
   const [height, setHeight] = useState<number | 'fit'>('fit');
   const [scaleChoice, setScaleChoice] = useState<number | 'fit'>('fit');
   const [custom, setCustom] = useState('');
   const [invalid, setInvalid] = useState(false);
   const [found, setFound] = useState<Found>({ status: 'loading' });
-  const area = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState({ width: 0, height: 0 });
-
-  const dialog = useRef<HTMLDivElement>(null);
-  // Focus moves into the view while it is open and goes back to where it was when it closes
-  useEffect(() => {
-    const before = document.activeElement;
-    dialog.current?.focus();
-    return () => {
-      if (before instanceof HTMLElement && before.isConnected) before.focus();
-    };
-  }, []);
-  const holdTab = (event: React.KeyboardEvent) => {
-    if (event.key !== 'Tab') return;
-    const items = [
-      ...(dialog.current?.querySelectorAll<HTMLElement>(
-        'button, input, select, [tabindex]:not([tabindex="-1"])',
-      ) ?? []),
-    ].filter(
-      (item) => item.getAttribute('aria-disabled') !== 'true' && !item.hasAttribute('disabled'),
-    );
-    const first = items[0];
-    const last = items[items.length - 1];
-    if (!first || !last) return;
-    const active = document.activeElement;
-    if (event.shiftKey && (active === first || active === dialog.current)) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && active === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  };
-
-  const onKey = useRef((event: KeyboardEvent) => event.key === 'Escape' && onClose());
-  onKey.current = (event) => event.key === 'Escape' && onClose();
-  useEffect(() => {
-    const listener = (event: KeyboardEvent) => onKey.current(event);
-    window.addEventListener('keydown', listener);
-    return () => window.removeEventListener('keydown', listener);
-  }, []);
+  const { dialog, holdTab, listenInFrame } = useModal(onClose);
+  const { area, size } = useSize();
 
   useEffect(() => {
     let live = true;
@@ -187,16 +93,6 @@ function ViewportsView({ storyId, onClose }: { storyId: string; onClose: () => v
       live = false;
     };
   }, [storyId]);
-
-  useEffect(() => {
-    const element = area.current;
-    if (!element) return;
-    const measure = () => setSize({ width: element.clientWidth, height: element.clientHeight });
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
 
   const toggle = (width: number) =>
     setWidths((now) =>
@@ -307,8 +203,7 @@ function ViewportsView({ storyId, onClose }: { storyId: string; onClose: () => v
             ))}
           </select>
         </label>
-        {draftedMarkup && <span>● Showing unsaved edits</span>}
-        {draftedArgs && <span>Edited Controls values are not applied in these frames</span>}
+        <DraftNotes storyId={storyId} />
         <span style={{ flex: 1 }} />
         <Button size="small" ariaLabel={false} onClick={onClose}>
           Close
@@ -374,16 +269,7 @@ function ViewportsView({ storyId, onClose }: { storyId: string; onClose: () => v
                 title={`${storyId} at ${width}px`}
                 src={`iframe.html?id=${encodeURIComponent(storyId)}&viewMode=story`}
                 style={{ width, height: frameHeight, transform: `scale(${scale})` }}
-                onLoad={(event) => {
-                  // A key pressed inside the frame does not reach this window: Escape still closes
-                  try {
-                    event.currentTarget.contentWindow?.addEventListener('keydown', (key) => {
-                      if (key.key === 'Escape' && !key.defaultPrevented) onKey.current(key);
-                    });
-                  } catch {
-                    // A frame that is not ours to read has no keys to listen to
-                  }
-                }}
+                onLoad={(event) => listenInFrame(event.currentTarget)}
               />
             </Box>
           </Column>

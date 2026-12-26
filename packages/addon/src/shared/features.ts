@@ -32,6 +32,11 @@ export const FEATURE_DEFS = {
     summary:
       "WCAG contrast of the story's texts against what is behind them, the ones that fail outlined on the canvas, with color tokens that would pass",
   },
+  themeMatrix: {
+    core: false,
+    summary:
+      'Show the story in every theme the style sheets define (a data-theme value or a class such as .dark) side by side',
+  },
   viewports: {
     core: false,
     summary:

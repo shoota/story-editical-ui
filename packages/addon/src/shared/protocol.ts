@@ -8,6 +8,7 @@ export const PANEL_ID = `${ADDON_ID}/panel`;
 export const TOOL_ID = `${ADDON_ID}/compare`;
 export const EDIT_TOOL_ID = `${ADDON_ID}/edit-mode`;
 export const VIEWPORTS_TOOL_ID = `${ADDON_ID}/viewports-tool`;
+export const THEMES_TOOL_ID = `${ADDON_ID}/themes-tool`;
 export const PARAM_KEY = 'storyEditor';
 export const SOURCE_ATTR = 'data-se-loc';
 export const ROOT_ATTR = 'data-se-root';
@@ -31,6 +32,10 @@ export const EVENTS = {
   VIEWPORTS: `${ADDON_ID}/viewports`,
   /** The answer to `VIEWPORTS` (`ViewportsDone`) */
   VIEWPORTS_DONE: `${ADDON_ID}/viewports-done`,
+  /** The manager asks the preview for the themes the style sheets define (`ThemesRequest`) */
+  THEMES: `${ADDON_ID}/themes`,
+  /** The answer to `THEMES` (`ThemesDone`) */
+  THEMES_DONE: `${ADDON_ID}/themes-done`,
   REQUEST_TREE: `${ADDON_ID}/request-tree`,
   /** Starts collecting the catalogs that are named (`{ tokens, classes }`) and sends them; sends them again when already started */
   REQUEST_CATALOGS: `${ADDON_ID}/request-catalogs`,
@@ -451,6 +456,23 @@ export interface ContrastDone {
   ok: boolean;
   /** A `ContrastReport`, which the manager reads again */
   report?: unknown;
+  error?: string;
+}
+
+export interface ThemesRequest {
+  requestId: string;
+  storyId: string;
+}
+
+export interface ThemesDone {
+  requestId: string;
+  ok: boolean;
+  /** A list of themes, which the manager reads again */
+  themes?: unknown;
+  /** How many rules wait for the system's color scheme (`prefers-color-scheme`) and cannot be shown */
+  preferenceRules?: unknown;
+  /** How many style sheets could not be read (another origin, no CORS headers) */
+  unreadable?: unknown;
   error?: string;
 }
 

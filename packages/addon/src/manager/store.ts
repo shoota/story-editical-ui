@@ -31,6 +31,7 @@ import { defaultFeatures, type Features, resolveFeatures } from '../shared/featu
 import { type ClassCatalog, cleanElementClasses, parseClassCatalog } from '../shared/classes.ts';
 import { normalizeStates, type PseudoState } from '../shared/pseudo.ts';
 import { parseCatalog, type TokenCatalog } from '../shared/tokens.ts';
+import { countOrZero, parseThemes, type Theme } from '../shared/themes.ts';
 import { type Breakpoint, parseBreakpoints } from '../shared/viewports.ts';
 import {
   appendNode,
@@ -104,6 +105,8 @@ import {
   type ResponsePayload,
   type StoryEditorParameters,
   type TreePayload,
+  type ThemesDone,
+  type ThemesRequest,
   type ViewportsDone,
   type ViewportsRequest,
 } from '../shared/protocol.ts';
@@ -1099,6 +1102,46 @@ export function requestViewports(storyId: string, timeoutMs = 10_000) {
     channel.on(EVENTS.VIEWPORTS_DONE, onAnswer);
     channel.emit(EVENTS.VIEWPORTS, { requestId, storyId } satisfies ViewportsRequest);
   });
+}
+
+/** The themes of the preview's stylesheets. The answer is checked here: the preview is page code */
+export function requestThemes(storyId: string, timeoutMs = 10_000) {
+  const channel = addons.getChannel();
+  const requestId = createId();
+  return new Promise<{ themes: Theme[]; preferenceRules: number; unreadable: number }>(
+    (resolve, reject) => {
+      const done = () => {
+        clearTimeout(timer);
+        channel.off(EVENTS.THEMES_DONE, onAnswer);
+      };
+      const onAnswer = (message: ThemesDone) => {
+        if (message?.requestId !== requestId) return;
+        done();
+        const themes = message.ok ? parseThemes(message.themes) : undefined;
+        if (themes) {
+          resolve({
+            themes,
+            preferenceRules: countOrZero(message.preferenceRules),
+            unreadable: countOrZero(message.unreadable),
+          });
+        } else {
+          reject(
+            new Error(
+              !message.ok && typeof message.error === 'string'
+                ? message.error.slice(0, 200)
+                : 'The answer could not be read',
+            ),
+          );
+        }
+      };
+      const timer = setTimeout(() => {
+        done();
+        reject(new Error('No answer from the preview'));
+      }, timeoutMs);
+      channel.on(EVENTS.THEMES_DONE, onAnswer);
+      channel.emit(EVENTS.THEMES, { requestId, storyId } satisfies ThemesRequest);
+    },
+  );
 }
 
 let contrastRun = 0;

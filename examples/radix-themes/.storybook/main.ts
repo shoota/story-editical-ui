@@ -8,7 +8,9 @@ const config: StorybookConfig = {
     {
       name: 'storybook-addon-story-editor',
       // Optional features are off until listed: this example turns the ones that fit a design system on
-      options: { features: { pseudoStates: true, contrast: true, viewports: true } },
+      options: {
+        features: { pseudoStates: true, contrast: true, viewports: true, themeMatrix: true },
+      },
     },
   ],
   framework: '@storybook/react-vite',
