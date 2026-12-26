@@ -42,6 +42,11 @@ export const FEATURE_DEFS = {
     summary:
       'Show the story with its text made long, empty, pseudo-localized, CJK or right-to-left side by side, to see what the layout does with it',
   },
+  a11yOutline: {
+    core: false,
+    summary:
+      'Landmarks, the heading outline, the Tab order and the accessible names of the story, drawn over the canvas, with what is missing or out of order',
+  },
   viewports: {
     core: false,
     summary:

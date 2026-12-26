@@ -1,8 +1,11 @@
 import type { Channel } from 'storybook/internal/channels';
+import { type A11yLens, isLens } from '../shared/a11y.ts';
 import { isLevel, MAX_CANDIDATES } from '../shared/contrast.ts';
 import { toCssRule } from '../shared/overrides.ts';
 import {
   type CommitEdit,
+  type A11yDone,
+  type A11yRequest,
   type ContrastDone,
   type ContrastRequest,
   type EditCommand,
@@ -37,6 +40,7 @@ import { missingTokens, watchTokens } from './tokens.ts';
 import { setupMove } from './design/move.ts';
 import { normalizeStates, type PseudoState } from '../shared/pseudo.ts';
 import { createPseudoForcer } from './pseudo.ts';
+import { type A11yScan, loadNames, scanA11y } from './a11y.ts';
 import { scanContrast, watchStale } from './contrast.ts';
 import { collectThemes } from './themes.ts';
 import { collectBreakpoints } from './viewports.ts';
@@ -85,6 +89,9 @@ export function setupEditor(channel: Channel) {
   const forcer = createPseudoForcer();
   /** The texts that failed the last contrast check (feature `contrast`), outlined on the canvas until the page changes */
   let contrast: { storyId: string; elements: Element[]; stop: () => void } | undefined;
+  /** The last accessibility check (feature `a11yOutline`): what each lens draws, and the one on the canvas, until the page changes */
+  let a11y:
+    { storyId: string; lens: A11yLens; notes: A11yScan['notes']; stop: () => void } | undefined;
 
   const mountFor = (storyId: string) => [...mounts.values()].find((m) => m.storyId === storyId);
 
@@ -96,6 +103,7 @@ export function setupEditor(channel: Channel) {
 
   const placeSelection = () => {
     overlay.marks(contrast?.elements ?? []);
+    overlay.notes(a11y ? a11y.notes[a11y.lens] : []);
     const target = selected();
     // Handles are shown only in edit mode
     overlay.select(target?.element, Boolean(target) && editMode);
@@ -170,6 +178,16 @@ export function setupEditor(channel: Channel) {
     contrast = undefined;
     overlay.marks([]);
     if (stale) channel.emit(EVENTS.CONTRAST_STALE, { storyId });
+  };
+
+  /** Takes the labels off. With `stale`, the manager is told that its result no longer holds */
+  const clearA11y = (stale: boolean) => {
+    if (!a11y) return;
+    const { storyId } = a11y;
+    a11y.stop();
+    a11y = undefined;
+    overlay.notes([]);
+    if (stale) channel.emit(EVENTS.A11Y_STALE, { storyId });
   };
 
   const setEditMode = (enabled: boolean) => {
@@ -457,9 +475,53 @@ export function setupEditor(channel: Channel) {
     // Only the names the plan has, and only while something is selected in edit mode
     forcedStates = selection && editMode ? normalizeStates(request?.states) : [];
     lastEmitted = '';
-    // The colors a forced state brings are not those a check saw
+    // The colors a forced state brings are not those a check saw, and a state can show or hide
+    // what a check listed
     clearContrast(true);
+    clearA11y(true);
     refresh();
+  });
+  channel.on(EVENTS.A11Y_CLEAR, () => clearA11y(false));
+  channel.on(EVENTS.A11Y_LENS, (request: { lens?: unknown } | null) => {
+    if (!a11y || !isLens(request?.lens)) return;
+    a11y.lens = request.lens;
+    overlay.notes(a11y.notes[a11y.lens]);
+  });
+  channel.on(EVENTS.A11Y, async (request: A11yRequest | null) => {
+    const requestId = typeof request?.requestId === 'string' ? request.requestId.slice(0, 80) : '';
+    if (!request || !requestId) return;
+    const storyId = typeof request.storyId === 'string' ? request.storyId : undefined;
+    const mount = storyId ? mountFor(storyId) : undefined;
+    const answer = (done: A11yDone) => channel.emit(EVENTS.A11Y_DONE, done);
+    const notOnThePage = { requestId, ok: false, error: 'That story is not on the page' };
+    if (!storyId || !mount) return answer(notOnThePage);
+    // The library that works out names comes in on the first check
+    const names = await loadNames().catch(() => undefined);
+    if (!names) {
+      return answer({
+        requestId,
+        ok: false,
+        error: 'The library that works out names could not be loaded',
+      });
+    }
+    // The story can change while the library comes in
+    if (mountFor(storyId) !== mount) return answer(notOnThePage);
+    try {
+      // What the last check drew is replaced by this one
+      clearA11y(false);
+      const { report, notes } = scanA11y(mount.storyId, mount, names);
+      a11y = {
+        storyId: mount.storyId,
+        lens: 'landmarks',
+        notes,
+        stop: watchStale(() => clearA11y(true)),
+      };
+      overlay.notes(notes.landmarks);
+      answer({ requestId, ok: true, report });
+    } catch {
+      // The manager waits for an answer: a page that cannot be read is an answer too
+      answer({ requestId, ok: false, error: 'The page could not be read' });
+    }
   });
   channel.on(EVENTS.CONTRAST_CLEAR, () => clearContrast(false));
   channel.on(EVENTS.CONTRAST, (request: ContrastRequest | null) => {
@@ -586,6 +648,7 @@ export function setupEditor(channel: Channel) {
   onMounted((mount) => {
     // A new render is a new page: what a check said about the last one does not carry over
     clearContrast(true);
+    clearA11y(true);
     // The theme or the root a token is read from can differ for a new story
     for (const reread of Object.values(catalogs)) reread(false);
     inline?.close(false);

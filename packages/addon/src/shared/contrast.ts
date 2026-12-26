@@ -5,7 +5,7 @@
 // only when both colors are fully known, because a ratio that is only probably right is worse than
 // none. The numbers here are pure; reading the page is `preview/contrast.ts`.
 
-import { isOverrideSelector } from './overrides.ts';
+import { count, isObject, readTarget, type Target, text } from './read.ts';
 import { isTokenName } from './tokens.ts';
 
 export const LEVELS = ['AA', 'AAA'] as const;
@@ -94,12 +94,7 @@ export const MAX_SUGGESTIONS = 3;
 export const MAX_SCANNED = 3000;
 export const MAX_CANDIDATES = 1500;
 
-export interface ContrastTarget {
-  selector: string;
-  tag: string;
-  label: string;
-  source?: string;
-}
+export type ContrastTarget = Target;
 
 export interface TokenSuggestion {
   /** Which color of the pair the token would replace */
@@ -156,32 +151,7 @@ export interface ContrastReport {
 
 // ---- Reading what the preview says: the page's code can send anything ---------------------------
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const text = (value: unknown, max: number) =>
-  typeof value === 'string' ? value.replace(/[\n\r]+/g, ' ').slice(0, max) : undefined;
-
-const count = (value: unknown, max = 1_000_000) =>
-  typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= max
-    ? value
-    : undefined;
-
 const HEX = /^#[0-9a-f]{6}$/;
-
-function readTarget(input: unknown): ContrastTarget | undefined {
-  if (!isObject(input)) return undefined;
-  // Not cut: a selector that is cut is another selector (an ancestor's), or none
-  const selector = typeof input.selector === 'string' ? input.selector : undefined;
-  const tag = typeof input.tag === 'string' && input.tag.length <= 40 ? input.tag : undefined;
-  const label = text(input.label, 200);
-  if (!selector || !isOverrideSelector(selector) || !tag || !/^[A-Za-z][A-Za-z0-9_-]*$/.test(tag)) {
-    return undefined;
-  }
-  if (label === undefined) return undefined;
-  const source = text(input.source, 300);
-  return { selector, tag, label, ...(source ? { source } : {}) };
-}
 
 function readSuggestion(input: unknown): TokenSuggestion | undefined {
   if (!isObject(input)) return undefined;

@@ -29,6 +29,16 @@ export const EVENTS = {
   CONTRAST_CLEAR: `${ADDON_ID}/contrast-clear`,
   /** The page changed after a contrast check, so what it said may no longer be true (`{ storyId }`) */
   CONTRAST_STALE: `${ADDON_ID}/contrast-stale`,
+  /** Asks the preview for the landmarks, headings, Tab order and accessible names of a story (`A11yRequest`; feature `a11yOutline`) */
+  A11Y: `${ADDON_ID}/a11y`,
+  /** The answer to `A11Y`: the report (`A11yDone`) */
+  A11Y_DONE: `${ADDON_ID}/a11y-done`,
+  /** Draws another lens of the last check on the canvas (`{ lens }`) */
+  A11Y_LENS: `${ADDON_ID}/a11y-lens`,
+  /** Takes what a check drew off the canvas */
+  A11Y_CLEAR: `${ADDON_ID}/a11y-clear`,
+  /** The page changed after an accessibility check, so what it said may no longer be true (`{ storyId }`) */
+  A11Y_STALE: `${ADDON_ID}/a11y-stale`,
   /** Asks the preview for the breakpoints its stylesheets switch at (`ViewportsRequest`; feature `viewports`) */
   VIEWPORTS: `${ADDON_ID}/viewports`,
   /** The answer to `VIEWPORTS` (`ViewportsDone`) */
@@ -452,6 +462,17 @@ export interface ContrastRequest {
   tokens: string[];
 }
 
+export interface A11yRequest {
+  requestId: string;
+  storyId: string;
+}
+export interface A11yDone {
+  requestId: string;
+  ok: boolean;
+  /** An `A11yReport`, which the manager reads again */
+  report?: unknown;
+  error?: string;
+}
 export interface ContrastDone {
   requestId: string;
   ok: boolean;
