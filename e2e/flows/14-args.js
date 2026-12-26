@@ -182,6 +182,25 @@ async (page) => {
       await page.waitForTimeout(3000);
       const pushes = await page.evaluate(() => window.__pushes);
       expect('an edit is pushed once', pushes === 1, pushes);
+
+      // The draft's args come back when the story starts again without `args` in the URL
+      await page.goto(`${base}${BUTTON}`, { timeout: 60000 });
+      await frame.locator('#storybook-root button').waitFor({ timeout: 60000 });
+      await page.waitForTimeout(3000);
+      expect(
+        'a draft is put back on a story that starts without args in its URL',
+        (await button.innerText()) === 'Pushed once' && (await draftOf(BUTTON))?.args?.children === 'Pushed once',
+        [await button.innerText(), await draftOf(BUTTON)],
+      );
+      // "Reset controls" for an arg the file has: the story shows the file's value again
+      await controlsTab();
+      await page.getByRole('button', { name: /Reset controls/i }).click();
+      await page.waitForTimeout(2000);
+      expect(
+        'Reset controls shows the value the file has and the draft is gone',
+        (await button.innerText()) === 'From Controls' && (await draftOf(BUTTON)) === null,
+        [await button.innerText(), await draftOf(BUTTON)],
+      );
       await page.evaluate(() => sessionStorage.clear());
 
       // Two args holding the same text: it cannot be told which one is shown, so it is an override

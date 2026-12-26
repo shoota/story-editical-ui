@@ -5,6 +5,7 @@ import {
   RESET_STORY_ARGS,
   STORY_ARGS_UPDATED,
   STORY_CHANGED,
+  STORY_PREPARED,
   STORY_RENDERED,
   UPDATE_STORY_ARGS,
 } from 'storybook/internal/core-events';
@@ -270,25 +271,31 @@ export function argsToSave(storyId: string, draft: Draft | undefined): Args | un
  * Storybook cannot hold as it is (a text that looks like a date is sent back as a date) would be
  * pushed after every draw for good
  */
-const pending = new Map<string, Args>();
+const pending = new Map<string, { args: Args; at: number }>();
+/** A push that was not heard back in this time is taken as lost (the story was not ready), and is pushed again */
+const PENDING_MS = 3000;
 
 function syncArgs(storyId: string, before: Args | undefined, after: Args | undefined) {
-  if (!state.featuresKnown || !state.features.args || storyData(storyId) === undefined) return;
+  if (!state.featuresKnown || !state.features.args) return;
+  const channel = addons.getChannel();
+  // A reset names the story, so it is sent even when another story is shown
+  const argNames = Object.keys(before ?? {}).filter(
+    (name) => !after || !Object.hasOwn(after, name),
+  );
+  if (argNames.length > 0) channel.emit(RESET_STORY_ARGS, { storyId, argNames });
+  // A value is only pushed to the story that is shown: what it shows now is what is compared with
+  if (storyData(storyId) === undefined) return;
   const current = argsOf(storyId);
-  const waiting = pending.get(storyId) ?? {};
+  const held = pending.get(storyId);
+  const waiting = held && Date.now() - held.at < PENDING_MS ? held.args : {};
   const updatedArgs = Object.fromEntries(
     Object.entries(after ?? {}).filter(
       ([name, value]) =>
         current[name] !== value && !(Object.hasOwn(waiting, name) && waiting[name] === value),
     ),
   );
-  const argNames = Object.keys(before ?? {}).filter(
-    (name) => !after || !Object.hasOwn(after, name),
-  );
-  const channel = addons.getChannel();
-  if (argNames.length > 0) channel.emit(RESET_STORY_ARGS, { storyId, argNames });
   if (Object.keys(updatedArgs).length > 0) {
-    pending.set(storyId, { ...waiting, ...updatedArgs });
+    pending.set(storyId, { args: { ...waiting, ...updatedArgs }, at: Date.now() });
     channel.emit(UPDATE_STORY_ARGS, { storyId, updatedArgs });
   }
 }
@@ -972,6 +979,8 @@ export function connect(channel: Channel, storybookApi: StorybookApi) {
     if (changed) writeDraft(storyId, { ...draft, args: next });
   });
   channel.on(STORY_CHANGED, () => pending.clear());
+  // A push made before the story was ready may have been lost: the story starts again from its own args
+  channel.on(STORY_PREPARED, () => pending.clear());
   // A story was drawn: the args of its draft are put back (after a reload, or a change of story)
   channel.on(STORY_RENDERED, (id: unknown) => {
     if (typeof id === 'string' && id === api?.getCurrentStoryData()?.id) applyDraftArgs(id);
@@ -1016,9 +1025,7 @@ export function connect(channel: Channel, storybookApi: StorybookApi) {
       const draft = state.drafts[target];
       if (draft) {
         discarded = { storyId: target, draft };
-        // The prompt carries the edits of elements; the args are the editor's own (they are saved
-        // with "Save to this story"), so they stay
-        writeDraft(target, draft.args ? { overrides: [], args: draft.args } : null);
+        writeDraft(target, null);
       }
     }
     setState({

@@ -19,7 +19,7 @@ import {
   sanitizeDesign,
   textOf,
 } from '../../shared/design.ts';
-import { type Args, sanitizeArgs } from '../../shared/args.ts';
+import { type Args, MAX_READ_ARGS, sanitizeArgs } from '../../shared/args.ts';
 import { DRAFT_KEY, parseDrafts } from '../../shared/overrides.ts';
 import { SeNode, stampNodes } from './stamp.ts';
 import { loadStoryEntry, storiesVersion, storyEntry, subscribeStories } from './stories.ts';
@@ -171,7 +171,7 @@ export function DesignRoot(props: {
 }) {
   const { storyId, saved, canvas, values } = props;
   // Anything in the preview can set an arg, so only plain values are let through
-  const args = useMemo(() => sanitizeArgs(values), [values]);
+  const args = useMemo(() => sanitizeArgs(values, MAX_READ_ARGS), [values]);
   const drafts = useSyncExternalStore(subscribeDrafts, readDrafts);
   // Re-render when a story finishes loading
   useSyncExternalStore(subscribeStories, storiesVersion);
