@@ -39,6 +39,11 @@ async (page) => {
       await page.waitForTimeout(1500);
       const early = await dialog.locator('[title]').evaluateAll((els) => els.map((el) => el.getAttribute('title') ?? '').filter((t) => t.includes(': ')));
       out.data.early = early;
+      expect(
+        'before the page is thought rendered the theme\'s frame says it is loading, not that nothing changed',
+        early.some((t) => t.startsWith('[data-theme="dark"]: Loading')) && !early.some((t) => /No visible change|Differs/.test(t)),
+        early,
+      );
       await page.waitForTimeout(7500);
       const titles = await dialog.locator('iframe').evaluateAll((els) => els.map((el) => el.title));
       expect('a frame for the page\'s own look and for the theme', titles.length === 2, titles);
