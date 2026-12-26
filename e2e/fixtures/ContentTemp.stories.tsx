@@ -1,6 +1,7 @@
 // Text of every kind the content stress view meets: a title and a paragraph with letters, a count
-// and a price with none, two elements with a `{' '}` between them, a list, a textarea and a
-// `<style>` whose text is not shown text, a placeholder, a portal in the body, a text that comes in
+// and a price with none, two elements with a `{' '}` between them, a list, two textareas (one has
+// its text as a child node) and a `<style>`, none of which is shown text, a placeholder, a portal
+// in the body, a text that comes in
 // late (1.5 s), a text that the story rewrites (three ticks, 0.7 s apart; one of them is a word
 // that changes) and a button that makes the story render again. The other stories are the hostile
 // pages: a story that is one portal in the body, 20,000 spans (60,000 text nodes), texts that are
@@ -42,6 +43,12 @@ function Page() {
       </ul>
       <input id="ct-input" placeholder="Search the settings" aria-label="Search" />
       <textarea id="ct-area" defaultValue="Typed text that stays" />
+      {/* A textarea whose text is a child node, as plain HTML has it (React sets the value instead) */}
+      <div
+        dangerouslySetInnerHTML={{
+          __html: '<textarea id="ct-plain">Child text that stays</textarea>',
+        }}
+      />
       <style id="ct-style">{'#ct-page { color: rgb(1, 2, 3); } /* style text stays */'}</style>
       <button id="ct-save" type="button">
         Save changes

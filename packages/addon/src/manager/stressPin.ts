@@ -144,6 +144,11 @@ export function stressFrame(win: Window, mode: StressMode): Stress {
     if (gaveUp) return;
     if (!applied) {
       first();
+      // The first pass took the whole body, so what was listed before it is done
+      if (applied) {
+        pending = new Set();
+        everything = false;
+      }
       return;
     }
     const roots = everything && doc.body ? [doc.body] : [...pending];

@@ -57,6 +57,13 @@ async (page) => {
         titles,
       );
 
+      const sources = await dialog.locator('iframe').evaluateAll((els) => els.map((el) => el.getAttribute('src')));
+      expect(
+        'every frame is the story itself, by its id',
+        sources.length === 6 && sources.every((src) => src === `iframe.html?id=${story}&viewMode=story`),
+        sources,
+      );
+
       // ---- The counts: against the text nodes of the page as it loads ---------------------------------------------
       const sourceNodes = await inFrame(0, () => {
         const out = [];
@@ -91,6 +98,7 @@ async (page) => {
         late: document.getElementById('ct-late')?.textContent ?? null,
         portal: document.getElementById('ct-portal')?.textContent ?? null,
         area: document.getElementById('ct-area').value,
+        plain: document.getElementById('ct-plain').value + '|' + document.getElementById('ct-plain').textContent,
         style: document.getElementById('ct-style').textContent,
         placeholder: document.getElementById('ct-input').getAttribute('placeholder'),
         chrome: [...document.querySelectorAll('.sb-wrapper')].map((el) => el.textContent).join('|'),
@@ -105,7 +113,7 @@ async (page) => {
       for (let i = 1; i < 6; i++) {
         const f = frames[i];
         expect(`frame ${i}: spaces between elements stay`, JSON.stringify(f.pairShape) === JSON.stringify(d.pairShape), f.pairShape);
-        expect(`frame ${i}: a textarea, a style, a placeholder and Storybook's hidden pages are not text to replace`, f.area === d.area && f.style === d.style && f.placeholder === d.placeholder && f.chrome === d.chrome && d.chrome.length > 0, [f.area, f.style, f.placeholder, f.chrome.slice(0, 40)]);
+        expect(`frame ${i}: a textarea, a style, a placeholder and Storybook's hidden pages are not text to replace`, f.area === d.area && f.plain === d.plain && d.plain === 'Child text that stays|Child text that stays' && f.style === d.style && f.placeholder === d.placeholder && f.chrome === d.chrome && d.chrome.length > 0, [f.area, f.plain, f.style, f.placeholder, f.chrome.slice(0, 40)]);
         expect(`frame ${i}: the direction of the page is not changed`, f.dir === d.dir, f.dir);
         expect(`frame ${i}: a portal, a late text and a text the story rewrites are all replaced`, f.portal !== d.portal && f.late !== d.late && f.word !== d.word, [f.portal, f.late, f.word]);
         if (i !== 2) expect(`frame ${i}: a count and a price have no letter, and stay`, f.count === '42' && f.price === '$9.99', [f.count, f.price]);

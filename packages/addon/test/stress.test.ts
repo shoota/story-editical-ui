@@ -146,6 +146,14 @@ describe('pseudo', () => {
   test('a letter outside the table is kept', () => {
     assert.ok(stressText('pseudo', '\u00e9a').includes('\u00e9'));
   });
+
+  test('the room is 40% of the text, rounded up, and at least one tilde', () => {
+    const tildes = (text: string) => /(~+)\]$/.exec(stressText('pseudo', text))?.[1]?.length;
+    assert.equal(tildes('Pay'), 2); // 1.2 up
+    assert.equal(tildes('Hello'), 2); // 2 exactly
+    assert.equal(tildes('Account settings'), 7); // 6.4 up
+    assert.equal(tildes('x'), 1); // 0.4 up, never none
+  });
 });
 
 const letters = (text: string) => [...text].filter((char) => /\p{L}/u.test(char));
