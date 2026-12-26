@@ -33,6 +33,7 @@ import {
 import { APPLY_INSTRUCTION, buildPrompt, describeOverride } from '../shared/prompt.ts';
 import { ClassEditor } from './ClassEditor.tsx';
 import { PseudoStates } from './PseudoStates.tsx';
+import { Redlines } from './Redlines.tsx';
 import { openCompare } from './Compare.tsx';
 import { DesignSection } from './DesignSection.tsx';
 import { A11ySection } from './A11ySection.tsx';
@@ -583,6 +584,7 @@ function PartsSection(props: {
             onPatch={(classes) => editElement(story.id, selectionTarget(selection), { classes })}
           />
           <PseudoStates selection={selection} />
+          <Redlines />
           <div>
             <Note>Text content</Note>
             {selection.text === null ? (

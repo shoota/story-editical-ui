@@ -22,6 +22,8 @@ export const EVENTS = {
   HOVER_ELEMENT: `${ADDON_ID}/hover-element`,
   /** Forces pseudo-class states (`{ states }`, from `PSEUDO_STATES`) on the selected element, for as long as it stays selected */
   SET_PSEUDO: `${ADDON_ID}/set-pseudo`,
+  /** Turns the distances between the selected element and the hovered one on or off (`{ enabled }`; feature `redlines`) */
+  SET_REDLINES: `${ADDON_ID}/set-redlines`,
   /** Asks the preview for the contrast of the texts of a story (`ContrastRequest`; feature `contrast`) */
   CONTRAST: `${ADDON_ID}/contrast`,
   /** The answer to `CONTRAST`: the report (`ContrastDone`) */
