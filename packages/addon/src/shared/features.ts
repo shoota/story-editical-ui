@@ -32,6 +32,11 @@ export const FEATURE_DEFS = {
     summary:
       "WCAG contrast of the story's texts against what is behind them, the ones that fail outlined on the canvas, with color tokens that would pass",
   },
+  viewports: {
+    core: false,
+    summary:
+      "Show the story at several widths side by side, with the breakpoints the page's @media and @container rules switch at",
+  },
 } as const satisfies Record<string, { core: boolean; summary: string }>;
 
 export type FeatureId = keyof typeof FEATURE_DEFS;

@@ -31,6 +31,7 @@ import { defaultFeatures, type Features, resolveFeatures } from '../shared/featu
 import { type ClassCatalog, cleanElementClasses, parseClassCatalog } from '../shared/classes.ts';
 import { normalizeStates, type PseudoState } from '../shared/pseudo.ts';
 import { parseCatalog, type TokenCatalog } from '../shared/tokens.ts';
+import { type Breakpoint, parseBreakpoints } from '../shared/viewports.ts';
 import {
   appendNode,
   type DesignDoc,
@@ -103,6 +104,8 @@ import {
   type ResponsePayload,
   type StoryEditorParameters,
   type TreePayload,
+  type ViewportsDone,
+  type ViewportsRequest,
 } from '../shared/protocol.ts';
 
 type StorybookApi = ReturnType<typeof useStorybookApi>;
@@ -1054,6 +1057,50 @@ export function requestContrast(
   });
 }
 
+/** The breakpoints of the preview's stylesheets. The answer is checked here: the preview is page code */
+export function requestViewports(storyId: string, timeoutMs = 10_000) {
+  const channel = addons.getChannel();
+  const requestId = createId();
+  return new Promise<{ breakpoints: Breakpoint[]; unreadable: number }>((resolve, reject) => {
+    const done = () => {
+      clearTimeout(timer);
+      channel.off(EVENTS.VIEWPORTS_DONE, onAnswer);
+    };
+    const onAnswer = (message: ViewportsDone) => {
+      if (message?.requestId !== requestId) return;
+      done();
+      const breakpoints = message.ok ? parseBreakpoints(message.breakpoints) : undefined;
+      if (breakpoints) {
+        const { unreadable } = message;
+        resolve({
+          breakpoints,
+          unreadable:
+            typeof unreadable === 'number' &&
+            Number.isInteger(unreadable) &&
+            unreadable >= 0 &&
+            unreadable <= 1_000_000
+              ? unreadable
+              : 0,
+        });
+      } else {
+        reject(
+          new Error(
+            !message.ok && typeof message.error === 'string'
+              ? message.error.slice(0, 200)
+              : 'The answer could not be read',
+          ),
+        );
+      }
+    };
+    const timer = setTimeout(() => {
+      done();
+      reject(new Error('No answer from the preview'));
+    }, timeoutMs);
+    channel.on(EVENTS.VIEWPORTS_DONE, onAnswer);
+    channel.emit(EVENTS.VIEWPORTS, { requestId, storyId } satisfies ViewportsRequest);
+  });
+}
+
 let contrastRun = 0;
 
 /** Checks the contrast of a story and keeps the answer in the store. Does nothing while the feature is off */
@@ -1158,6 +1205,13 @@ const isEditable = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   (/^(input|textarea|select)$/i.test(target.localName) || target.isContentEditable);
 
+/** A key pressed inside a modal view (the viewports view, Compare) is that view's own: edit mode does not take it */
+const inModal = (target: EventTarget | null) =>
+  target instanceof Element && target.closest('[aria-modal="true"]') !== null;
+
+/** Whether the story's args differ from the ones it starts with: a value changed in Controls, or by an edit that follows an arg */
+export const argsChanged = (storyId: string) => !sameArgs(initialArgsOf(storyId), argsOf(storyId));
+
 export const setEditMode = (enabled: boolean) =>
   addons.getChannel().emit(EVENTS.SET_EDIT_MODE, { enabled });
 
@@ -1167,7 +1221,7 @@ export function connect(channel: Channel, storybookApi: StorybookApi) {
   window.addEventListener(
     'keydown',
     (event) => {
-      if (!state.editMode || isEditable(event.target)) return;
+      if (!state.editMode || isEditable(event.target) || inModal(event.target)) return;
       const mod = event.metaKey || event.ctrlKey;
       const key = event.key.toLowerCase();
       const act = (run: () => void) => {
