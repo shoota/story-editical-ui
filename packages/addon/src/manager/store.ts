@@ -90,6 +90,7 @@ import {
   type ServerInfo,
   PARAM_KEY,
   type PasteResult,
+  type UndoResult,
   type ResponsePayload,
   type StoryEditorParameters,
   type TreePayload,
@@ -107,6 +108,25 @@ interface AgentState {
   discarded?: { storyId: string; draft: Draft };
 }
 
+/** A file the addon wrote, and what is needed to take it back (the server holds the file's content) */
+export interface FileWrite {
+  /** The id the server gave. The only thing the manager sends to take the write back */
+  undoId: string;
+  label: string;
+  /** The story file, as the index gives it */
+  file: string;
+  at: number;
+  /**
+   * The edits that the write took in (they are the story's draft again once it is undone).
+   * `fileBefore`: the write put them in that story's own file, and this is how the manager saw the
+   * story (`fileFingerprint`) before the write: once it sees that again, it has read the old file
+   */
+  restore?: { storyId: string; draft: Draft; fileBefore?: string };
+  /** A story the write added, and the story to be on when it goes */
+  created?: { storyId: string; returnTo: string };
+}
+const MAX_REMEMBERED_WRITES = 8;
+
 interface State {
   /** Mode for editing directly on the canvas. Mirrors the state held by the preview. */
   editMode: boolean;
@@ -123,6 +143,17 @@ interface State {
   clip?: ComponentClip;
   paste: { running: boolean; status?: { text: string; tone?: 'error' } };
   lastCopy?: { source: string; copy: string };
+  /** The files the addon wrote in this session that can still be taken back, the last first */
+  fileWrites: FileWrite[];
+  /**
+   * Stories whose draft came back with a take-back: until the manager has read the story file again
+   * (`expected` is how it looked before the write; `left` is set once the manager has seen
+   * something else), the draft must not be dropped for matching the file it still sees
+   */
+  restoreGuards: Record<string, { expected: string; left: boolean }>;
+  /** What the last take-back said: the section that shows it is drawn again when the story changes */
+  fileStatus?: { text: string; tone?: 'error' };
+  undoing: boolean;
   compare?: { left: string; right: string };
   /** Which features the dev server turned on (the defaults when there is no dev server) */
   features: Features;
@@ -153,6 +184,9 @@ let state: State = {
   unmatched: {},
   staleText: {},
   drafts: parseDrafts(sessionStorage.getItem(DRAFT_KEY)),
+  fileWrites: [],
+  restoreGuards: {},
+  undoing: false,
   agent: { running: false, lines: [] },
   features: defaultFeatures(),
   featuresKnown: false,
@@ -186,7 +220,10 @@ export function writeDraft(storyId: string, draft: Draft | null) {
     // The edits in the manager's state are the ones that get saved
   }
   const before = state.drafts[storyId]?.args;
-  setState({ drafts });
+  setState({
+    drafts,
+    ...(draft ? {} : { restoreGuards: withoutKey(state.restoreGuards, storyId) }),
+  });
   // The args a draft holds are set in Storybook too, so the canvas and the Controls panel show them
   if (!sameArgs(before, draft?.args)) syncArgs(storyId, before, draft?.args);
 }
@@ -1006,6 +1043,11 @@ export async function pasteClip() {
       importPath: entry.importPath,
       clip,
     });
+    rememberWrite({
+      undoId: result.undoId,
+      label: `Paste of <${result.name}> in ${result.exportName}`,
+      file: entry.importPath,
+    });
     const skipped = result.omitted.length > 0 ? ` (without ${result.omitted.join(', ')})` : '';
     setState({
       paste: {
@@ -1228,5 +1270,139 @@ export async function waitUntil(condition: () => boolean, timeoutMs = 15_000) {
       throw new Error('The file was updated, but the story list has not picked it up');
     }
     await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+}
+
+// ---- Taking a file write back ----------------------------------------------------------------
+
+const withoutKey = <T>(record: Record<string, T>, key: string): Record<string, T> => {
+  const { [key]: _gone, ...rest } = record;
+  return rest;
+};
+
+/**
+ * Keeps a write that the server can take back. Nothing is kept without an id, and nothing from an
+ * answer that is not shaped like one (the preview can send the manager's answers too)
+ */
+export function rememberWrite(write: Omit<FileWrite, 'at' | 'undoId'> & { undoId?: unknown }) {
+  const { undoId, ...rest } = write;
+  if (typeof undoId !== 'string' || !undoId || undoId.length > 200) return;
+  if (typeof rest.file !== 'string' || rest.file.length > 400) return;
+  if (typeof rest.label !== 'string' || rest.label.length > 400) return;
+  if (rest.restore && !isDraftKey(rest.restore.storyId)) return;
+  if (rest.created && !(isDraftKey(rest.created.storyId) && isDraftKey(rest.created.returnTo))) {
+    return;
+  }
+  const kept: FileWrite = { ...rest, undoId, at: Date.now() };
+  setState({
+    fileWrites: [kept, ...state.fileWrites.filter((w) => w.undoId !== undoId)].slice(
+      0,
+      MAX_REMEMBERED_WRITES,
+    ),
+    fileStatus: undefined,
+  });
+}
+
+/**
+ * What the manager knows of a story file's content: it changes when the manager has read the file
+ * again (the story's saved parameters, and the args its file gives it while it is the story shown)
+ */
+export function fileFingerprint(storyId: string) {
+  try {
+    return JSON.stringify([parametersOf(storyId), storyData(storyId)?.initialArgs]);
+  } catch {
+    return '';
+  }
+}
+
+/** How long a draft that came back is kept from being dropped while the file is not read again */
+export const RESTORE_GUARD_MS = 10_000;
+
+export function releaseRestoreGuard(storyId: string) {
+  if (state.restoreGuards[storyId]) {
+    setState({ restoreGuards: withoutKey(state.restoreGuards, storyId) });
+  }
+}
+
+/**
+ * The story shown looks like `fingerprint` to the manager. A guard goes once the manager has seen
+ * the story file change and come back to what it was before the write: only then does a draft that
+ * equals the saved view really mean that it was saved
+ */
+export function checkRestoreGuard(storyId: string, fingerprint: string) {
+  const guard = state.restoreGuards[storyId];
+  if (!guard) return;
+  if (fingerprint !== guard.expected) {
+    if (!guard.left) {
+      setState({ restoreGuards: { ...state.restoreGuards, [storyId]: { ...guard, left: true } } });
+    }
+  } else if (guard.left) {
+    releaseRestoreGuard(storyId);
+  }
+}
+
+/**
+ * Takes a write of the addon back. The server puts the file back only if it still holds what the
+ * write left. What the write took in then goes back where it came from: the saved edits become the
+ * story's draft again (guarded until the manager has read the old file, or the draft would be
+ * dropped for matching the file that still held them), and a story that the write added is left
+ * first. The outcome is in `fileStatus`, which is in the store because the story changes
+ */
+export async function undoWrite(undoId: string) {
+  if (state.undoing) return;
+  const write = state.fileWrites.find((w) => w.undoId === undoId);
+  if (!write) return;
+  const { restore, created } = write;
+  const say = (text: string, tone?: 'error') =>
+    setState({ fileStatus: { text, ...(tone ? { tone } : {}) } });
+  // Edits made since would be written over by the ones that come back
+  if (restore && state.drafts[restore.storyId]) {
+    say('Save or discard the edits made since first', 'error');
+    return;
+  }
+  setState({ undoing: true, fileStatus: undefined });
+  // The story the manager was moved off, to go back to if the file is not taken back
+  let left: string | undefined;
+  try {
+    if (created && api?.getCurrentStoryData()?.id === created.storyId) {
+      left = created.storyId;
+      api.selectStory(created.returnTo);
+      await waitUntil(() => api?.getCurrentStoryData()?.id === created.returnTo, 5_000);
+    }
+    const result = await request<UndoResult>(EVENTS.UNDO_WRITE_REQUEST, { undoId });
+    left = undefined;
+    setState({ fileWrites: state.fileWrites.filter((w) => w.undoId !== undoId) });
+    if (created && state.drafts[created.storyId]) writeDraft(created.storyId, null);
+    let kept = false;
+    if (restore) {
+      // The edits made while the file was put back stay: they are newer
+      kept = Boolean(state.drafts[restore.storyId]);
+      if (!kept) {
+        resetHistory(restore.storyId);
+        if (restore.fileBefore !== undefined) {
+          setState({
+            restoreGuards: {
+              ...state.restoreGuards,
+              [restore.storyId]: { expected: restore.fileBefore, left: false },
+            },
+          });
+        }
+        writeDraft(restore.storyId, restore.draft);
+      }
+    }
+    say(
+      `${result.removed ? 'Removed' : 'Put back'} ${result.file}` +
+        (kept ? '; the edits made since were kept and the saved edits did not come back' : ''),
+    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed';
+    // The server does not know the id (it restarted, or forgot it): the row cannot work again
+    if (message.startsWith('Nothing to undo')) {
+      setState({ fileWrites: state.fileWrites.filter((w) => w.undoId !== undoId) });
+    }
+    say(message, 'error');
+    if (left && api?.getData(left)) api.selectStory(left);
+  } finally {
+    setState({ undoing: false });
   }
 }

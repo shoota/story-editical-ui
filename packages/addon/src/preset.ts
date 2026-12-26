@@ -6,8 +6,9 @@ import type { InlineConfig } from 'vite';
 import { type AgentOption, resolveAgentConfig, runAgent } from './node/agent.ts';
 import { sourceStampPlugin } from './node/source-stamp.ts';
 import { resolveExportImports } from './node/export.ts';
+import { createJournal } from './node/journal.ts';
 import { pasteComponent } from './node/paste.ts';
-import { createScreen } from './node/screen.ts';
+import { createScreen, screenFile } from './node/screen.ts';
 import { resolveFeatures } from './shared/features.ts';
 import {
   duplicateStory,
@@ -25,7 +26,9 @@ import {
   type PasteRequest,
   type ResponsePayload,
   type SaveRequest,
+  type SaveResult,
   type ServerInfo,
+  type UndoRequest,
 } from './shared/protocol.ts';
 
 interface AddonOptions {
@@ -104,24 +107,30 @@ export const experimental_serverChannel = async (
     return next;
   };
 
+  // What the addon writes can be taken back (see `node/journal.ts`)
+  const journal = createJournal();
+
   handle(EVENTS.SERVER_INFO_REQUEST, async (): Promise<ServerInfo> => ({
     agent: { enabled: Boolean(agent), command: agent?.command, running: job?.id },
     features,
   }));
 
   handle<DuplicateRequest>(EVENTS.DUPLICATE_REQUEST, (request) =>
-    serialize(async () =>
-      duplicateStory(
-        await resolveStoryFile(request.importPath),
-        request,
-        features.design,
-        features.args,
-      ),
-    ),
+    serialize(async () => {
+      const file = await resolveStoryFile(request.importPath);
+      const { result, undoId } = await journal.record(file, () =>
+        duplicateStory(file, request, features.design, features.args),
+      );
+      return { ...result, undoId };
+    }),
   );
 
   handle<PasteRequest>(EVENTS.PASTE_REQUEST, (request) =>
-    serialize(async () => pasteComponent(await resolveStoryFile(request.importPath), request)),
+    serialize(async () => {
+      const file = await resolveStoryFile(request.importPath);
+      const { result, undoId } = await journal.record(file, () => pasteComponent(file, request));
+      return { ...result, undoId };
+    }),
   );
 
   handle<ExportImportsRequest>(EVENTS.EXPORT_IMPORTS_REQUEST, (request) =>
@@ -134,14 +143,13 @@ export const experimental_serverChannel = async (
   );
 
   handle<SaveRequest>(EVENTS.SAVE_REQUEST, (request) =>
-    serialize(async () =>
-      saveOverrides(
-        await resolveStoryFile(request.importPath),
-        request,
-        features.design,
-        features.args,
-      ),
-    ),
+    serialize(async (): Promise<SaveResult> => {
+      const file = await resolveStoryFile(request.importPath);
+      const { undoId } = await journal.record(file, () =>
+        saveOverrides(file, request, features.design, features.args),
+      );
+      return { undoId };
+    }),
   );
 
   handle<NewScreenRequest>(EVENTS.NEW_SCREEN_REQUEST, (request) =>
@@ -149,8 +157,16 @@ export const experimental_serverChannel = async (
       if (!features.design) {
         throw new StoryEditorError('Design pages are turned off (addon option "features")');
       }
-      return createScreen(await resolveStoryFile(request.importPath), request);
+      const neighbor = await resolveStoryFile(request.importPath);
+      const { result, undoId } = await journal.record(screenFile(neighbor, request.name), () =>
+        createScreen(neighbor, request),
+      );
+      return { ...result, undoId };
     }),
+  );
+
+  handle<UndoRequest>(EVENTS.UNDO_WRITE_REQUEST, (request) =>
+    serialize(() => journal.undo(request?.undoId)),
   );
 
   handle<AgentRunRequest>(EVENTS.AGENT_RUN, async ({ jobId, prompt }) => {

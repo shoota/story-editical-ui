@@ -24,6 +24,16 @@ export const Default = {
 `;
 }
 
+/** The file a new screen is written to, or why the name cannot be one */
+export function screenFile(neighbor: string, name: unknown) {
+  if (typeof name !== 'string' || !NAME.test(name) || RESERVED.test(name)) {
+    throw new StoryEditorError(
+      'The name must start with a capital letter and use only letters and digits (at most 40)',
+    );
+  }
+  return join(dirname(neighbor), `${name}.stories.tsx`);
+}
+
 /**
  * Writes `<Name>.stories.tsx` next to `neighbor` (a story file of the project that the caller has
  * already checked). A file that exists is never touched, and the name is held to what can be both a
@@ -34,12 +44,7 @@ export async function createScreen(
   { name }: Pick<NewScreenRequest, 'name'>,
   cwd = process.cwd(),
 ): Promise<NewScreenResult> {
-  if (typeof name !== 'string' || !NAME.test(name) || RESERVED.test(name)) {
-    throw new StoryEditorError(
-      'The name must start with a capital letter and use only letters and digits (at most 40)',
-    );
-  }
-  const file = join(dirname(neighbor), `${name}.stories.tsx`);
+  const file = screenFile(neighbor, name);
   const content = await formatFileContent(file, screenSource(name));
   try {
     await writeFile(file, content, { flag: 'wx' });

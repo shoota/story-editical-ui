@@ -23,6 +23,7 @@ import {
   EVENTS,
   MAX_TEXT_LENGTH,
   PARAM_KEY,
+  type SaveResult,
   type ServerInfo,
   STYLE_PROPERTIES,
   STYLE_PROPERTY_DEFS,
@@ -34,23 +35,29 @@ import { ClassEditor } from './ClassEditor.tsx';
 import { openCompare } from './Compare.tsx';
 import { DesignSection } from './DesignSection.tsx';
 import { ExportSection } from './ExportSection.tsx';
+import { FileChangesSection } from './FileChangesSection.tsx';
 import { TokenPicker, useTokenResolver } from './TokenPicker.tsx';
 import {
   argsSavedIn,
   argsOf,
   argsToSave,
+  checkRestoreGuard,
   clearClip,
   copyComponent,
   createId,
   discardDraft,
   editElement,
+  fileFingerprint,
   getState,
   initialArgsOf,
   pasteClip,
   redo,
+  rememberWrite,
   removeDraftArg,
+  releaseRestoreGuard,
   removeOverride,
   request,
+  RESTORE_GUARD_MS,
   resetHistory,
   selectionTarget,
   setEditMode,
@@ -109,8 +116,19 @@ function Editor({ story }: { story: Story }) {
   // (the args as plain values: the raw ones can hold what JSON cannot write)
   const storyArgs = JSON.stringify([initialArgsOf(story.id), argsOf(story.id)]);
   const argsOn = useStore((s) => s.features.args);
+  // A draft that came back with a take-back is kept while the manager still sees the file as it
+  // was written: it would match it, and be dropped as saved. The guard goes once the manager has
+  // read the old file, or after a while
+  const guard = useStore((s) => s.restoreGuards[story.id]);
+  const fingerprint = fileFingerprint(story.id);
   useEffect(() => {
-    if (!draft || !story.prepared) return;
+    if (!guard) return;
+    checkRestoreGuard(story.id, fingerprint);
+    const timer = setTimeout(() => releaseRestoreGuard(story.id), RESTORE_GUARD_MS);
+    return () => clearTimeout(timer);
+  }, [guard, fingerprint]);
+  useEffect(() => {
+    if (!draft || !story.prepared || guard) return;
     const stored: Draft = { overrides: saved, design: savedDesign };
     if (
       sameDraft(draft, {
@@ -124,7 +142,7 @@ function Editor({ story }: { story: Story }) {
     ) {
       writeDraft(story.id, null);
     }
-  }, [draft, saved, savedDesign, story.prepared, storyArgs, argsOn]);
+  }, [draft, saved, savedDesign, story.prepared, storyArgs, argsOn, guard]);
 
   useEffect(() => {
     request<ServerInfo>(EVENTS.SERVER_INFO_REQUEST, {}, 5000).then(
@@ -162,6 +180,7 @@ function Editor({ story }: { story: Story }) {
           serverAvailable={server !== null}
         />
         <ChangesSection story={story} draft={draft} overrides={overrides} />
+        <FileChangesSection />
         <StorySection story={story} draft={draft} />
         <AgentSection story={story} overrides={overrides} selection={selection} server={server} />
       </Columns>
@@ -201,7 +220,7 @@ function StorySection({ story, draft }: { story: Story; draft?: Draft }) {
     setStatus(undefined);
     try {
       const overrides = draft && carry ? normalizeOverrides(draft.overrides) : undefined;
-      const { newStoryId } = await request<DuplicateResult>(EVENTS.DUPLICATE_REQUEST, {
+      const { newStoryId, undoId } = await request<DuplicateResult>(EVENTS.DUPLICATE_REQUEST, {
         storyId: story.id,
         importPath: story.importPath,
         newName: name.trim(),
@@ -214,8 +233,21 @@ function StorySection({ story, draft }: { story: Story; draft?: Draft }) {
         resetHistory(story.id);
       }
       setState({ lastCopy: { source: story.id, copy: newStoryId } });
-      await waitUntil(() => Boolean(api.getData(newStoryId)));
-      api.selectStory(newStoryId);
+      try {
+        await waitUntil(() => Boolean(api.getData(newStoryId)));
+        api.selectStory(newStoryId);
+      } finally {
+        // Listed once the manager is on the copy (or has failed to get there): a take-back in
+        // between would remove a story that the manager is about to open
+        rememberWrite({
+          undoId,
+          label: `Added the story ${name.trim()}`,
+          file: story.importPath,
+          // The edits that moved to the copy are this story's again if the copy goes
+          ...(draft && overrides ? { restore: { storyId: story.id, draft } } : {}),
+          created: { storyId: newStoryId, returnTo: story.id },
+        });
+      }
     } catch (error) {
       setStatus({ text: (error as Error).message, tone: 'error' });
     } finally {
@@ -698,7 +730,9 @@ function ChangesSection(props: { story: Story; draft?: Draft; overrides: Element
     setBusy(true);
     setStatus(undefined);
     try {
-      await request(EVENTS.SAVE_REQUEST, {
+      // How the manager sees the story's file now: it is how it will see it again once the save is taken back
+      const fileBefore = fileFingerprint(story.id);
+      const { undoId } = await request<SaveResult>(EVENTS.SAVE_REQUEST, {
         storyId: story.id,
         importPath: story.importPath,
         overrides: normalizeOverrides(overrides),
@@ -706,6 +740,16 @@ function ChangesSection(props: { story: Story; draft?: Draft; overrides: Element
         design: getState().features.design ? draft?.design : undefined,
         args: argsToSave(story.id, draft),
       });
+      if (draft) {
+        rememberWrite({
+          undoId,
+          label: `Saved edits of ${story.name}`,
+          file: story.importPath,
+          restore: { storyId: story.id, draft, fileBefore },
+        });
+      }
+      // The draft just saved is no longer one that came back with a take-back
+      releaseRestoreGuard(story.id);
       setStatus({ text: 'Saved to the story file' });
     } catch (error) {
       setStatus({ text: (error as Error).message, tone: 'error' });
