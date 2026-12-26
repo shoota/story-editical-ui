@@ -141,6 +141,49 @@ async (page) => {
         await button.innerText(),
       );
 
+      // A canvas edit back to the value the file has, after the Controls panel changed it: the story
+      // must show the edit (the draft is not "saved" while the story shows something else)
+      await open(BUTTON, '#storybook-root button');
+      await editorTab();
+      await editMode(true);
+      await setArgs(BUTTON, { children: 'Elsewhere' });
+      await page.waitForTimeout(1200);
+      expect('the Controls edit shows', (await button.innerText()) === 'Elsewhere');
+      expect('a Controls edit is not a draft', (await draftOf(BUTTON)) === null, await draftOf(BUTTON));
+      await typeInto(button, 'From Controls');
+      expect(
+        'an edit back to the saved value is shown',
+        (await button.innerText()) === 'From Controls',
+        await button.innerText(),
+      );
+      await controlsTab();
+      expect(
+        'and the Controls panel agrees',
+        (await controls()).includes('children*=From Controls'),
+        await controls(),
+      );
+      await editorTab();
+
+      // A text the channel would carry as a date arrives as a Date: the edit is ignored (a limit of
+      // Storybook's channel), nothing throws, and nothing is pushed
+      await page.evaluate(() => {
+        window.__pushes = 0;
+        window.__STORYBOOK_ADDONS_CHANNEL__.on('updateStoryArgs', () => window.__pushes++);
+      });
+      await typeInto(button, '2026-12-26T10:00:00Z');
+      await page.waitForTimeout(2500);
+      draft = await draftOf(BUTTON);
+      expect('a date-like text is neither an override nor an arg', draft === null, draft);
+      expect('nothing was pushed to the args', (await page.evaluate(() => window.__pushes)) === 0);
+
+      // An edit is pushed to the story's args once, not after every draw
+      await page.evaluate(() => (window.__pushes = 0));
+      await typeInto(button, 'Pushed once');
+      await page.waitForTimeout(3000);
+      const pushes = await page.evaluate(() => window.__pushes);
+      expect('an edit is pushed once', pushes === 1, pushes);
+      await page.evaluate(() => sessionStorage.clear());
+
       // Two args holding the same text: it cannot be told which one is shown, so it is an override
       await page.evaluate(() => sessionStorage.clear());
       await open('example-profilecard--default', '.card');

@@ -28,20 +28,28 @@ export function routeText(
   const node = id ? findNode(doc, id) : undefined;
   if (!id || !node || node.kind === 'text') return undefined;
 
+  // A component that has a prop with the same text as well as a text of its own children: the
+  // text on screen could be either, so it is not routed
+  const props =
+    node.kind === 'component'
+      ? Object.entries(propsOf(node, args)).filter(([, value]) => value === from)
+      : [];
+
   // The element of the node is made of one text: that text is what is on screen
   if (selector === nodeSelector(id) && node.children?.length === 1) {
     const [only] = node.children;
     if (only?.kind === 'text' && textOf(only, args) === from) {
+      if (props.length > 0) return undefined;
       return only.arg ? { to: 'arg', name: only.arg, id: only.id } : { to: 'text', id: only.id };
     }
   }
 
   // Otherwise the text is a prop of the component that draws it, when exactly one prop is it
   if (node.kind === 'component') {
-    const props = Object.entries(propsOf(node, args)).filter(([, value]) => value === from);
     if (props.length !== 1) return undefined;
     const [prop] = props[0]!;
-    const name = node.bind?.[prop];
+    // An own entry only: a prop called `toString` is not linked because every object has one
+    const name = node.bind && Object.hasOwn(node.bind, prop) ? node.bind[prop] : undefined;
     return name ? { to: 'arg', name, id, prop } : { to: 'prop', id, prop };
   }
   return undefined;

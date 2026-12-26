@@ -60,7 +60,11 @@ export function ArgLinks({
           key={`${node.id}:${prop}`}
           label={prop}
           value={value}
-          arg={node.kind === 'component' ? node.bind?.[prop] : undefined}
+          arg={
+            node.kind === 'component' && node.bind && Object.hasOwn(node.bind, prop)
+              ? node.bind[prop]
+              : undefined
+          }
           suggestion={prop}
           link={(name) => linkPropToArg(storyId, node.id, prop, name)}
           unlink={() => unlinkProp(storyId, node.id, prop)}

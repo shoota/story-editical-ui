@@ -36,6 +36,7 @@ import { DesignSection } from './DesignSection.tsx';
 import { TokenPicker, useTokenResolver } from './TokenPicker.tsx';
 import {
   argsSavedIn,
+  argsOf,
   argsToSave,
   clearClip,
   copyComponent,
@@ -104,19 +105,25 @@ function Editor({ story }: { story: Story }) {
   const [server, setServer] = useState<ServerInfo | null>();
 
   // Once the saved edits reach the story's parameters (and its args), the draft has done its job
-  const initialArgs = JSON.stringify((story as { initialArgs?: unknown }).initialArgs ?? null);
+  // (the args as plain values: the raw ones can hold what JSON cannot write)
+  const storyArgs = JSON.stringify([initialArgsOf(story.id), argsOf(story.id)]);
+  const argsOn = useStore((s) => s.features.args);
   useEffect(() => {
     if (!draft || !story.prepared) return;
     const stored: Draft = { overrides: saved, design: savedDesign };
     if (
       sameDraft(draft, {
         ...stored,
-        ...(draft.args ? { args: argsSavedIn(initialArgsOf(story.id), draft.args) } : {}),
+        ...(draft.args
+          ? {
+              args: argsSavedIn(initialArgsOf(story.id), argsOf(story.id), draft.args, argsOn),
+            }
+          : {}),
       })
     ) {
       writeDraft(story.id, null);
     }
-  }, [draft, saved, savedDesign, story.prepared, initialArgs]);
+  }, [draft, saved, savedDesign, story.prepared, storyArgs, argsOn]);
 
   useEffect(() => {
     request<ServerInfo>(EVENTS.SERVER_INFO_REQUEST, {}, 5000).then(

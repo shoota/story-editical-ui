@@ -4,6 +4,7 @@ import {
   PREVIEW_INITIALIZED,
   RESET_STORY_ARGS,
   STORY_ARGS_UPDATED,
+  STORY_CHANGED,
   STORY_RENDERED,
   UPDATE_STORY_ARGS,
 } from 'storybook/internal/core-events';
@@ -13,6 +14,8 @@ import {
   type ArgValue,
   isArgName,
   isArgValue,
+  MAX_ARGS,
+  MAX_READ_ARGS,
   sameArgs,
   sanitizeArgs,
 } from '../shared/args.ts';
@@ -194,10 +197,11 @@ const storyData = (storyId: string) => {
   return data?.id === storyId ? data : undefined;
 };
 /** The args of the story that is shown, as Storybook holds them now (only plain values) */
-export const argsOf = (storyId: string): Args => sanitizeArgs(storyData(storyId)?.args);
+export const argsOf = (storyId: string): Args =>
+  sanitizeArgs(storyData(storyId)?.args, MAX_READ_ARGS);
 /** The args the story file gives it */
 export const initialArgsOf = (storyId: string): Args =>
-  sanitizeArgs(storyData(storyId)?.initialArgs);
+  sanitizeArgs(storyData(storyId)?.initialArgs, MAX_READ_ARGS);
 const argTypesOf = (storyId: string) => {
   const argTypes = storyData(storyId)?.argTypes;
   return argTypes && typeof argTypes === 'object'
@@ -205,20 +209,44 @@ const argTypesOf = (storyId: string) => {
     : undefined;
 };
 
-/** The edits of `args` that the story file already holds the same value for */
-export const argsSavedIn = (initial: Args, args: Args | undefined): Args | undefined => {
+/**
+ * The edits of `args` that are saved: the story file holds the value, and the story shows it (a
+ * value the story shows differently is still an edit, so that it gets pushed). A name the story
+ * cannot show at all (a text the channel turns into something else) counts on the file alone.
+ * With args switched off there is nothing to save, so what is left in a draft counts as saved
+ */
+export const argsSavedIn = (
+  initial: Args,
+  shown: Args,
+  args: Args | undefined,
+  enabled = true,
+): Args | undefined => {
   if (!args) return undefined;
+  if (!enabled) return args;
   const held = Object.entries(args).filter(
-    ([name, value]) => Object.hasOwn(initial, name) && initial[name] === value,
+    ([name, value]) =>
+      Object.hasOwn(initial, name) &&
+      initial[name] === value &&
+      (!Object.hasOwn(shown, name) || shown[name] === value),
   );
   return Object.fromEntries(held);
 };
 
-/** What is saved of `draft`: its overrides and document are compared as they are, its args by the story file's */
+/** What is saved of `draft`: its overrides and document are compared as they are, its args by `argsSavedIn` */
 export const savedViewOf = (storyId: string, draft: Draft): Draft => ({
   ...savedDraftOf(storyId),
-  ...(draft.args ? { args: argsSavedIn(initialArgsOf(storyId), draft.args) } : {}),
+  ...(draft.args
+    ? {
+        args: argsSavedIn(initialArgsOf(storyId), argsOf(storyId), draft.args, state.features.args),
+      }
+    : {}),
 });
+
+/** The draft's args with one more (or changed) name, or nothing when that would be more than a draft may hold */
+const withArg = (args: Args | undefined, name: string, value: ArgValue): Args | undefined => {
+  const next = { ...args, [name]: value };
+  return Object.keys(next).length > MAX_ARGS ? undefined : next;
+};
 
 /**
  * The args to write to the story file for a draft: the names the editor set, with the values the
@@ -235,19 +263,34 @@ export function argsToSave(storyId: string, draft: Draft | undefined): Args | un
   );
 }
 
+/**
+ * What has been pushed to a story's args and not been heard back as `STORY_ARGS_UPDATED` yet. The
+ * story draws again after a push, and `STORY_RENDERED` comes before the update that tells the
+ * manager the new values: without this the draw would push the same values again, and a value that
+ * Storybook cannot hold as it is (a text that looks like a date is sent back as a date) would be
+ * pushed after every draw for good
+ */
+const pending = new Map<string, Args>();
+
 function syncArgs(storyId: string, before: Args | undefined, after: Args | undefined) {
   if (!state.featuresKnown || !state.features.args || storyData(storyId) === undefined) return;
   const current = argsOf(storyId);
+  const waiting = pending.get(storyId) ?? {};
   const updatedArgs = Object.fromEntries(
-    Object.entries(after ?? {}).filter(([name, value]) => current[name] !== value),
+    Object.entries(after ?? {}).filter(
+      ([name, value]) =>
+        current[name] !== value && !(Object.hasOwn(waiting, name) && waiting[name] === value),
+    ),
   );
   const argNames = Object.keys(before ?? {}).filter(
     (name) => !after || !Object.hasOwn(after, name),
   );
   const channel = addons.getChannel();
   if (argNames.length > 0) channel.emit(RESET_STORY_ARGS, { storyId, argNames });
-  if (Object.keys(updatedArgs).length > 0)
+  if (Object.keys(updatedArgs).length > 0) {
+    pending.set(storyId, { ...waiting, ...updatedArgs });
     channel.emit(UPDATE_STORY_ARGS, { storyId, updatedArgs });
+  }
 }
 
 /** After a story is shown (or a reload), the args of its draft are set again: they live in the draft, not in Storybook */
@@ -318,7 +361,10 @@ export function commitList(storyId: string, next: ElementOverride[], coalesce?: 
 
 /** One undo step over the overrides and the document together */
 export function commitDraft(storyId: string, draft: Draft, coalesce?: string) {
-  const next = withoutOrphanOverrides(draft);
+  // Whatever built the draft, its args are plain values and no more than a draft may hold
+  const next = withoutOrphanOverrides(
+    draft.args ? { ...draft, args: sanitizeArgs(draft.args) } : draft,
+  );
   const before = effective(storyId);
   if (sameDraft(before, next)) return;
   const history = historyOf(storyId);
@@ -628,14 +674,11 @@ function routeTextEdit(storyId: string, target: EditTarget, patch: EditPatch, co
   if (!current.design) {
     if (!state.features.args || !isArgValue(value)) return false;
     const name = routeArg(args, from, argTypesOf(storyId));
-    if (!name) return false;
+    const next = name ? withArg(current.args, name, value) : undefined;
+    if (!next) return false;
     commitDraft(
       storyId,
-      {
-        ...current,
-        overrides: withoutText(current.overrides),
-        args: { ...current.args, [name]: value },
-      },
+      { ...current, overrides: withoutText(current.overrides), args: next },
       coalesce,
     );
     return true;
@@ -650,11 +693,9 @@ function routeTextEdit(storyId: string, target: EditTarget, patch: EditPatch, co
     const changed =
       prop === undefined ? setText(doc, route.id, value) : setProp(doc, route.id, prop, value);
     if ('error' in changed) return changed;
-    return {
-      doc: changed.doc,
-      overrides: withoutText(overrides),
-      ...(route.to === 'arg' ? { args: { ...current.args, [route.name]: value } } : {}),
-    };
+    const args = route.to === 'arg' ? withArg(current.args, route.name, value) : undefined;
+    if (route.to === 'arg' && !args) return { error: 'Too many args' };
+    return { doc: changed.doc, overrides: withoutText(overrides), ...(args ? { args } : {}) };
   });
   return !('error' in result);
 }
@@ -684,11 +725,14 @@ export function linkTextToArg(storyId: string, id: string, name: string) {
       textOf(node, argsOf(storyId)),
       (v) => typeof v === 'string',
     );
+    if (!isArgValue(value)) return { error: 'That text cannot be the value of an arg' };
+    const args = withArg(effective(storyId).args, name, value);
+    if (!args) return { error: `A story can have at most ${MAX_ARGS} args set here` };
     const linked = linkText(doc, id, name);
     if ('error' in linked) return linked;
     const synced = setText(linked.doc, id, value as string);
     if ('error' in synced) return synced;
-    return { doc: synced.doc, args: { ...effective(storyId).args, [name]: value as string } };
+    return { doc: synced.doc, args };
   });
   return 'error' in result ? result.error : undefined;
 }
@@ -719,11 +763,13 @@ export function linkPropToArg(storyId: string, id: string, prop: string, name: s
     if (!isBoundValue(prop, value)) {
       return { error: 'Only a text, a number or a yes/no value can follow an arg' };
     }
+    const args = withArg(effective(storyId).args, name, value as ArgValue);
+    if (!args) return { error: `A story can have at most ${MAX_ARGS} args set here` };
     const linked = linkProp(doc, id, prop, name);
     if ('error' in linked) return linked;
     const synced = setProp(linked.doc, id, prop, value as ArgValue);
     if ('error' in synced) return synced;
-    return { doc: synced.doc, args: { ...effective(storyId).args, [name]: value as ArgValue } };
+    return { doc: synced.doc, args };
   });
   return 'error' in result ? result.error : undefined;
 }
@@ -873,6 +919,7 @@ export function connect(channel: Channel, storybookApi: StorybookApi) {
   );
   // A reloaded preview is back to its initial state: edit mode off, nothing selected
   channel.on(PREVIEW_INITIALIZED, () => {
+    pending.clear();
     setState({ editMode: false, selection: undefined });
     requestCatalogs();
   });
@@ -907,10 +954,13 @@ export function connect(channel: Channel, storybookApi: StorybookApi) {
   // only plain values: anything in the preview can send this event
   channel.on(STORY_ARGS_UPDATED, (event: unknown) => {
     const { storyId, args } = (event ?? {}) as { storyId?: unknown; args?: unknown };
-    if (typeof storyId !== 'string' || !isDraftKey(storyId) || !state.features.args) return;
+    if (typeof storyId !== 'string' || !isDraftKey(storyId)) return;
+    // What was pushed has been heard back, so the story shows what it shows now
+    pending.delete(storyId);
+    if (!state.features.args) return;
     const draft = state.drafts[storyId];
     if (!draft?.args) return;
-    const shown = sanitizeArgs(args);
+    const shown = sanitizeArgs(args, MAX_READ_ARGS);
     const next = { ...draft.args };
     let changed = false;
     for (const name of Object.keys(next)) {
@@ -921,6 +971,7 @@ export function connect(channel: Channel, storybookApi: StorybookApi) {
     }
     if (changed) writeDraft(storyId, { ...draft, args: next });
   });
+  channel.on(STORY_CHANGED, () => pending.clear());
   // A story was drawn: the args of its draft are put back (after a reload, or a change of story)
   channel.on(STORY_RENDERED, (id: unknown) => {
     if (typeof id === 'string' && id === api?.getCurrentStoryData()?.id) applyDraftArgs(id);
@@ -965,7 +1016,9 @@ export function connect(channel: Channel, storybookApi: StorybookApi) {
       const draft = state.drafts[target];
       if (draft) {
         discarded = { storyId: target, draft };
-        writeDraft(target, null);
+        // The prompt carries the edits of elements; the args are the editor's own (they are saved
+        // with "Save to this story"), so they stay
+        writeDraft(target, draft.args ? { overrides: [], args: draft.args } : null);
       }
     }
     setState({

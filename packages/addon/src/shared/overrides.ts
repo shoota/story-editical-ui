@@ -35,14 +35,14 @@ export type Drafts = Record<string, Draft>;
  */
 /**
  * Whether a story id may be a key of the drafts. Ids are not limited to ASCII (Storybook keeps
- * letters of other scripts), so only what would reach the object's prototype is refused
+ * letters of other scripts), so only what would reach the object's prototype is refused: every
+ * name an object has before anything is put in it (`toString`, `hasOwnProperty`, `__proto__`...)
  */
 export const isDraftKey = (key: unknown): key is string =>
   typeof key === 'string' &&
   key.length > 0 &&
   key.length <= 400 &&
-  key !== '__proto__' &&
-  key !== 'constructor' &&
+  !(key in Object.prototype) &&
   key !== 'prototype';
 
 export function parseDrafts(raw: string | null): Drafts {
@@ -251,7 +251,9 @@ export function applyPatch(current: ElementOverride, patch: EditPatch): ElementO
   if (nextHidden) next.hidden = true;
   if (patch.text) {
     const { value, from } = patch.text;
-    if (value.trim() && value !== from) {
+    // The patch may come from the preview. Storybook's channel turns a text that looks like a date
+    // into a `Date`, so a value that is not text is left out (the edit is ignored, nothing throws)
+    if (typeof value === 'string' && typeof from === 'string' && value.trim() && value !== from) {
       next.text = value;
       next.textFrom = from;
     }

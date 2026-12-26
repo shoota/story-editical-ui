@@ -6,7 +6,7 @@
 // field that is not listed is refused, so a document cannot carry anything the renderer does not
 // know about.
 
-import { isArgName, isArgValue, type Args } from './args.ts';
+import { isArgName, isArgValue, MAX_ARGS, type Args } from './args.ts';
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
@@ -384,7 +384,11 @@ export function sanitizeDesign(input: unknown): DesignResult {
     if (JSON.stringify(nodes).length > MAX_DESIGN_JSON) {
       fail(`The document is too large (max ${MAX_DESIGN_JSON} characters as JSON)`);
     }
-    return { ok: true, doc: { version: DESIGN_VERSION, nodes } };
+    const doc: DesignDoc = { version: DESIGN_VERSION, nodes };
+    if (boundArgs(doc).length > MAX_ARGS) {
+      fail(`A page can follow at most ${MAX_ARGS} different args`);
+    }
+    return { ok: true, doc };
   } catch (error) {
     if (error instanceof DesignError) return { ok: false, error: error.message };
     throw error;

@@ -100,6 +100,27 @@ describe('a document that follows args', () => {
     bad({ ...component, arg: 'x' });
   });
 
+  test('a page follows at most 50 different args', () => {
+    const texts = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({
+        id: `n${i + 1}`,
+        kind: 'text',
+        text: 'x',
+        arg: `a${i}`,
+      }));
+    assert.equal(sanitizeDesign({ version: 1, nodes: texts(50) }).ok, true);
+    const over = sanitizeDesign({ version: 1, nodes: texts(51) });
+    assert.equal(over.ok, false);
+    // The same arg followed many times is one arg
+    const same = Array.from({ length: 80 }, (_, i) => ({
+      id: `n${i + 1}`,
+      kind: 'text',
+      text: 'x',
+      arg: 'one',
+    }));
+    assert.equal(sanitizeDesign({ version: 1, nodes: same }).ok, true);
+  });
+
   test('refuses a bind key that reaches the prototype even when built from JSON', () => {
     const node = JSON.parse(
       '{"id":"n1","kind":"component","story":"a--b","bind":{"__proto__":"x"}}',
@@ -209,6 +230,62 @@ describe('where a text edit on the canvas goes', () => {
       to: 'prop',
       id: 'n6',
       prop: 'bio',
+    });
+  });
+
+  test('a component with a prop that has the same text as its own text child is not routed', () => {
+    const doc = sanitizeDesign({
+      version: 1,
+      nodes: [
+        {
+          id: 'n1',
+          kind: 'component',
+          story: 'a--b',
+          props: { title: 'Save' },
+          children: [{ id: 'n2', kind: 'text', text: 'Save' }],
+        },
+      ],
+    });
+    assert.ok(doc.ok);
+    assert.equal(routeText(doc.doc, '[data-se-node="n1"]', 'Save', {}), undefined);
+    // With a different prop it is the text child
+    const other = sanitizeDesign({
+      version: 1,
+      nodes: [
+        {
+          id: 'n1',
+          kind: 'component',
+          story: 'a--b',
+          props: { title: 'Other' },
+          children: [{ id: 'n2', kind: 'text', text: 'Save' }],
+        },
+      ],
+    });
+    assert.ok(other.ok);
+    assert.deepEqual(routeText(other.doc, '[data-se-node="n1"]', 'Save', {}), {
+      to: 'text',
+      id: 'n2',
+    });
+  });
+
+  test('a prop with the name of something every object has is not taken for a link', () => {
+    const odd = sanitizeDesign({
+      version: 1,
+      nodes: [
+        {
+          id: 'n1',
+          kind: 'component',
+          story: 'a--b',
+          props: { toString: 'Hi', valueOf: 'Yo' },
+          bind: { other: 'x' },
+        },
+      ],
+    });
+    assert.ok(odd.ok);
+    assert.deepEqual(routeText(odd.doc, '[data-se-node="n1"]', 'Hi', {}), {
+      to: 'prop',
+      id: 'n1',
+      prop: 'toString',
     });
   });
 

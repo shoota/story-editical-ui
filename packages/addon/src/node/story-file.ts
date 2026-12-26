@@ -3,7 +3,7 @@ import { isAbsolute, relative, resolve } from 'node:path';
 import { formatFileContent, getProjectRoot } from 'storybook/internal/common';
 import { sanitize, storyNameFromExport, toId } from 'storybook/internal/csf';
 import { type CsfFile, printCsf, readCsf, unwrapExpression } from 'storybook/internal/csf-tools';
-import { type ArgValue, sanitizeArgs } from '../shared/args.ts';
+import { type ArgValue, isCleanArgs, sanitizeArgs } from '../shared/args.ts';
 import { MAX_CLASS_CHANGES, normalizeClasses } from '../shared/classes.ts';
 import { boundArgs, type DesignDoc, sanitizeDesign } from '../shared/design.ts';
 import {
@@ -315,11 +315,18 @@ const controlFor = (value: ArgValue) =>
 
 /**
  * Sets args in the story's `args` object, one by one, so that the args the file has are kept. A
- * name and a value are checked again here (they come from a request); what is not valid is left
- * out. An arg that the page follows also gets an `argTypes` entry of a fixed shape if the story has
+ * name and a value are checked again here (they come from a request); a request with anything that
+ * is not valid is refused whole. An arg that the page follows also gets an `argTypes` entry of a fixed shape if the story has
  * none for it, so the Controls panel shows a field for it
  */
 function writeArgs(csf: CsfFile, exportName: string, input: unknown, document?: DesignDoc) {
+  if (input === undefined) return;
+  // Refused, not cut: a save that quietly leaves an arg out would say "Saved" and not be
+  if (!isCleanArgs(input)) {
+    throw new StoryEditorError(
+      'The args cannot be saved: a name must be a letter or _ followed by letters, digits and _, a value must be text of at most 2000 characters, a number or true/false, and there can be at most 50',
+    );
+  }
   const args = sanitizeArgs(input);
   const names = Object.keys(args);
   if (names.length === 0) return;

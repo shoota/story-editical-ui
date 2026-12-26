@@ -235,6 +235,19 @@ describe('applyPatch / updateOverrides', () => {
     assert.deepEqual(normalizeOverrides([two])[0]!.style, { color: 'red' });
   });
 
+  test('a text value that is not text is ignored (the channel turns a date-like text into a Date)', () => {
+    const date = new Date('2026-12-26T10:00:00Z') as unknown as string;
+    for (const text of [
+      { value: date, from: 'Old' },
+      { value: 'New', from: date },
+      { value: 5 as unknown as string, from: 'Old' },
+    ]) {
+      const result = applyPatch(base, { text });
+      assert.equal(result.text, base.text);
+      assert.equal(result.textFrom, base.textFrom);
+    }
+  });
+
   test('text is removed when it equals the original or is whitespace-only', () => {
     const edited = applyPatch(base, { text: { value: 'New', from: 'Old' } });
     assert.deepEqual([edited.text, edited.textFrom], ['New', 'Old']);

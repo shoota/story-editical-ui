@@ -8,6 +8,38 @@ import { isArgName, isArgValue, sameArgs, sanitizeArgs } from '../src/shared/arg
 import { parseDrafts, sameDraft } from '../src/shared/overrides.ts';
 
 describe('args', () => {
+  test('a text the channel would turn into something else is not an arg value', () => {
+    for (const text of [
+      '2026-12-26T10:00:00Z',
+      '2026-12-26T10:00:00.123Z',
+      '_date_2026-12-26T10:00:00Z',
+      '_bigint_12',
+      '_regexp_g|a',
+      '_duplicate_[]',
+      '_symbol_x',
+      '_gsymbol_x',
+      '_NaN_',
+      '_Infinity_',
+      '_-Infinity_',
+      '_undefined_',
+    ]) {
+      assert.equal(isArgValue(text), false, text);
+      assert.deepEqual(sanitizeArgs({ a: text, b: 'ok' }), { b: 'ok' });
+    }
+    // Close to those, but carried as they are
+    for (const text of [
+      '2026-12-26',
+      '2026-12-26T10:00:00',
+      '2026-12-26T10:00:00+09:00',
+      '_date',
+      'x_date_',
+      '_NaN_ and more',
+      'Today',
+    ]) {
+      assert.equal(isArgValue(text), true, text);
+    }
+  });
+
   test('names are identifiers and never reach the prototype', () => {
     for (const name of ['label', 'children', '_x', 'a1', 'A'.repeat(60)])
       assert.ok(isArgName(name));
@@ -134,19 +166,33 @@ describe('saving args', () => {
     assert.equal(module.Default.args.label, tricky);
   });
 
-  test('leaves out names and values that are not valid, and writes nothing for an empty request', async () => {
+  test('refuses a request with anything that is not valid, and writes nothing', async () => {
     const content = `export default { title: 'Example/Card' };\nexport const Default = {};\n`;
-    const file = await setup(content);
-    await saveOverrides(
-      file,
-      request({ args: JSON.parse('{"__proto__":{"x":1},"a-b":1,"o":{},"ok":"yes"}') }),
-    );
-    const out = await readFile(file, 'utf8');
-    assert.match(out, /ok: ['"]yes['"]/);
-    assert.doesNotMatch(out, /proto|a-b|"o"|\bo:/);
-    const other = await setup(content);
-    await saveOverrides(other, request({ args: { 'a-b': 1 } }));
-    assert.doesNotMatch(await readFile(other, 'utf8'), /args/);
+    const many = Object.fromEntries(Array.from({ length: 51 }, (_, i) => [`a${i}`, i]));
+    for (const args of [
+      JSON.parse('{"__proto__":{"x":1},"ok":"yes"}'),
+      { 'a-b': 1, ok: 'yes' },
+      { o: {}, ok: 'yes' },
+      { n: Number.NaN, ok: 'yes' },
+      { long: 'x'.repeat(2001), ok: 'yes' },
+      many,
+      null,
+      [],
+      'text',
+    ]) {
+      const file = await setup(content);
+      await assert.rejects(
+        saveOverrides(file, request({ args })),
+        (error: unknown) =>
+          error instanceof StoryEditorError && /args cannot be saved/.test(error.message),
+        JSON.stringify(args).slice(0, 60),
+      );
+      assert.equal(await readFile(file, 'utf8'), content);
+    }
+    // Nothing to write is not an error
+    const empty = await setup(content);
+    await saveOverrides(empty, request({ args: {} }));
+    assert.doesNotMatch(await readFile(empty, 'utf8'), /args/);
   });
 
   test('writes next to a spread of shared args, which stay', async () => {
