@@ -28,6 +28,8 @@ import { createOverlay, type HandleName, isOwnUi } from './overlay.ts';
 import { watchClasses } from './classes.ts';
 import { missingTokens, watchTokens } from './tokens.ts';
 import { setupMove } from './design/move.ts';
+import { normalizeStates, type PseudoState } from '../shared/pseudo.ts';
+import { createPseudoForcer } from './pseudo.ts';
 import { buildTree } from './tree.ts';
 
 interface Selection {
@@ -68,6 +70,9 @@ export function setupEditor(channel: Channel) {
   let lastTree = '';
   let treeTimer: ReturnType<typeof setTimeout> | undefined;
   let hoverElement: Element | undefined;
+  /** The pseudo-class states forced on the selected element (feature `pseudoStates`); they last as long as it stays selected */
+  let forcedStates: PseudoState[] = [];
+  const forcer = createPseudoForcer();
 
   const mountFor = (storyId: string) => [...mounts.values()].find((m) => m.storyId === storyId);
 
@@ -91,7 +96,11 @@ export function setupEditor(channel: Channel) {
     overlay.hover(element, element ? labelFor(element).split(' "')[0] : '');
   };
 
+  /** Puts the forced states on the selected element, and takes them off anything else (also after a render replaced it) */
+  const syncPseudo = () => forcer.force(selected()?.element, forcedStates);
+
   const refresh = () => {
+    syncPseudo();
     placeSelection();
     // Do not send info while an action is in progress (send it all at once after it is committed)
     if (gesture) return;
@@ -99,7 +108,11 @@ export function setupEditor(channel: Channel) {
     // If the element is merely not found, such as for a moment during HMR, keep the selection
     if (selection && !target) return;
     const info = target
-      ? { ...describe(target.element, target.mount), missingTokens: missingTokens(target.element) }
+      ? {
+          ...describe(target.element, target.mount),
+          missingTokens: missingTokens(target.element),
+          ...(forcedStates.length > 0 ? { pseudo: [...forcedStates] } : {}),
+        }
       : null;
     canCopy = Boolean(info?.component);
     const serialized = JSON.stringify(info);
@@ -127,6 +140,10 @@ export function setupEditor(channel: Channel) {
 
   const select = (next: Selection | undefined) => {
     inline?.close(true);
+    // A state is forced on one element: another one starts without
+    if (next?.storyId !== selection?.storyId || next?.selector !== selection?.selector) {
+      forcedStates = [];
+    }
     selection = next;
     lastEmitted = '';
     refresh();
@@ -144,7 +161,11 @@ export function setupEditor(channel: Channel) {
     document.documentElement.toggleAttribute('data-se-editing', enabled);
     inline?.close(false);
     gesture?.cancel();
-    if (!enabled) hover(undefined);
+    if (!enabled) {
+      hover(undefined);
+      forcedStates = [];
+      syncPseudo();
+    }
     placeSelection();
     channel.emit(EVENTS.EDIT_MODE_CHANGED, { enabled });
   };
@@ -404,6 +425,12 @@ export function setupEditor(channel: Channel) {
   channel.on(EVENTS.SELECT_ELEMENT, (next: Selection | null) => {
     if (!next && moving) gesture?.cancel();
     select(next ?? undefined);
+  });
+  channel.on(EVENTS.SET_PSEUDO, (request: { states?: unknown } | null) => {
+    // Only the names the plan has, and only while something is selected
+    forcedStates = selection ? normalizeStates(request?.states) : [];
+    lastEmitted = '';
+    refresh();
   });
   channel.on(EVENTS.REQUEST_TREE, () => emitTree(true));
   channel.on(EVENTS.EXPORT_HTML, (request: ExportHtmlRequest) => {

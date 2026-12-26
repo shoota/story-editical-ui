@@ -18,6 +18,21 @@ describe('resolveFeatures', () => {
     assert.deepEqual(warnings, []);
   });
 
+  test('an optional feature is off until it is listed', () => {
+    assert.equal(defaultFeatures().pseudoStates, false);
+    const { features, warnings } = resolveFeatures({ pseudoStates: true });
+    assert.equal(features.pseudoStates, true);
+    assert.deepEqual(warnings, []);
+    // Nothing else changes with it
+    assert.deepEqual({ ...features, pseudoStates: false }, defaultFeatures());
+    // A value that is not a boolean does not turn it on
+    for (const bad of ['true', 1, {}, null]) {
+      const answer = resolveFeatures({ pseudoStates: bad });
+      assert.equal(answer.features.pseudoStates, false, String(bad));
+      assert.equal(answer.warnings.length, 1, String(bad));
+    }
+  });
+
   test('unknown names and non-boolean values warn and change nothing', () => {
     const { features, warnings } = resolveFeatures({ tokenz: true, tokens: 'no' });
     assert.deepEqual(features, defaultFeatures());

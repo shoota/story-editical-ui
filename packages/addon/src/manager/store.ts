@@ -23,6 +23,7 @@ import {
 import { type ComponentClip, parseClip } from '../shared/component.ts';
 import { defaultFeatures, type Features, resolveFeatures } from '../shared/features.ts';
 import { type ClassCatalog, cleanElementClasses, parseClassCatalog } from '../shared/classes.ts';
+import { normalizeStates, type PseudoState } from '../shared/pseudo.ts';
 import { parseCatalog, type TokenCatalog } from '../shared/tokens.ts';
 import {
   appendNode,
@@ -848,6 +849,12 @@ export function unlinkProp(storyId: string, id: string, prop: string) {
   return 'error' in result ? result.error : undefined;
 }
 
+/** Forces these pseudo-class states on the selected element (feature `pseudoStates`); an empty list takes them off */
+export function setPseudoStates(states: PseudoState[]) {
+  if (!state.featuresKnown || !state.features.pseudoStates) return;
+  addons.getChannel().emit(EVENTS.SET_PSEUDO, { states: normalizeStates(states) });
+}
+
 /** Asks the preview to describe a story of the design system as a node that can be inserted */
 export function describeStory(story: string, timeoutMs = 10_000) {
   const channel = addons.getChannel();
@@ -1191,6 +1198,8 @@ export function connect(channel: Channel, storybookApi: StorybookApi) {
             ...info,
             classes: cleanElementClasses(info.classes),
             node: isNodeId(info.node) ? info.node : undefined,
+            // The preview is the page's code: only the known names, and none when the feature is off
+            pseudo: state.features.pseudoStates ? normalizeStates(info.pseudo) : undefined,
           }
         : undefined,
     }),

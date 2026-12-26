@@ -22,6 +22,11 @@ export const FEATURE_DEFS = {
     summary:
       "Design pages: build a screen from the design system's components, and start new screens (saved pages are rendered whatever this says)",
   },
+  pseudoStates: {
+    core: false,
+    summary:
+      'Force :hover, :focus, :focus-visible, :active and :disabled on the selected element, to see and style a state without the pointer or the keyboard',
+  },
 } as const satisfies Record<string, { core: boolean; summary: string }>;
 
 export type FeatureId = keyof typeof FEATURE_DEFS;
