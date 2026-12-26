@@ -175,6 +175,23 @@ describe('parseContrastReport', () => {
     assert.equal(dropped?.failing[0]?.target.selector, target.selector);
   });
 
+  test('a tag is a name as the editor writes it: SVG names keep their capitals, markup does not pass', () => {
+    for (const tag of ['foreignObject', 'textPath', 'my-element', 'p']) {
+      const parsed = parseContrastReport({
+        ...report,
+        failing: [{ ...row, target: { ...target, tag } }],
+      });
+      assert.equal(parsed?.failing[0]?.target.tag, tag, tag);
+    }
+    for (const tag of ['<img>', 'a b', '1p', '', 'p;', 'x'.repeat(41)]) {
+      const parsed = parseContrastReport({
+        ...report,
+        failing: [{ ...row, target: { ...target, tag } }],
+      });
+      assert.equal(parsed?.failing.length, 0, tag);
+    }
+  });
+
   test('a story id of the length a draft may have is accepted', () => {
     const long = `a${'b'.repeat(300)}--c`;
     assert.equal(parseContrastReport({ ...report, storyId: long })?.storyId, long);
@@ -211,7 +228,7 @@ describe('parseContrastReport', () => {
       { ...row, weight: 0 },
       { ...row, target: { ...target, selector: '> p, body' } },
       { ...row, target: { ...target, selector: 'a { color: red }' } },
-      { ...row, target: { ...target, tag: 'P' } },
+      { ...row, target: { ...target, tag: 'p q' } },
       { ...row, target: null },
       null,
       7,

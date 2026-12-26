@@ -166,7 +166,7 @@ async (page) => {
         );
       };
 
-      await page.setViewportSize({ width: 1440, height: 1000 });
+      await page.setViewportSize({ width: 1440, height: 1200 });
       await open('radix-text--default');
       await frame.locator('#storybook-root').evaluate((root) => {
         const style = document.createElement('style');
@@ -233,6 +233,7 @@ async (page) => {
           <div style="background:#fff;position:relative;width:60px;height:20px"><div style="position:relative;width:60px;height:20px;background:#000"><span id="u-outside" style="position:absolute;left:100px;top:0;color:#000;white-space:nowrap">cannot-outside</span></div></div>
           <div style="background:#fff"><div style="display:contents;background:#000"><p id="f-contents" style="margin:0;color:#fff">contents-fail</p></div></div>
           <div class="fx-veil2"><p id="u-pseudo2" style="margin:0;color:#000">cannot-pseudo-passive</p></div>
+          <div class="fx-veil2"><p id="u-pseudo3" style="margin:0;color:#000;background:#fff">cannot-pseudo-opaque</p></div>
           <div class="fx-stripe"><p id="f-stripe" style="margin:0;color:#777">stripe-fail</p></div>
           <button id="x-btn" disabled style="color:#999;background:#fff">exempt-button</button>
           <fieldset disabled style="border:0;margin:0;padding:0"><button id="x-field" style="color:#999;background:#fff">exempt-fieldbutton</button><p id="x-text" style="color:#999;background:#fff;margin:0">checked-fieldset</p></fieldset>
@@ -311,6 +312,7 @@ async (page) => {
         ['cannot-negz', 'drawn over or under'],
         ['cannot-pseudo', 'drawn over or under'],
         ['cannot-pseudo-passive', 'drawn over or under'],
+        ['cannot-pseudo-opaque', 'drawn over or under'],
         ['cannot-nopointer', 'cannot be placed'],
         ['cannot-shadow', 'shadow tree'],
         ['cannot-outside', 'outside the box'],
@@ -372,6 +374,8 @@ async (page) => {
         for (const el of document.querySelectorAll('#storybook-root *')) {
           const own = [...el.childNodes].find((n) => n.nodeType === 3 && /\S/.test(n.nodeValue));
           if (!own) continue;
+          // Texts that are not shown are not judged, so they are not counted
+          if (getComputedStyle(el).visibility !== 'visible') continue;
           const range = document.createRange();
           range.selectNodeContents(own);
           const r = range.getClientRects()[0];
@@ -383,9 +387,8 @@ async (page) => {
         return out;
       });
       const offscreenNote = await panel.getByLabel('Off screen').allInnerTexts();
-      // The story's own button sits under the fixtures that were prepended, so it is below the fold too
-      expect('the texts below the fold are the story\'s button and the one that was put there', below.length === 2 && below.includes('edge-below') && below.includes('Text'), below);
-      expect('the panel counts the same texts as outside the visible part', offscreenNote.length === 1 && offscreenNote[0].startsWith(`${below.length} texts are outside`), offscreenNote);
+      expect('the text that was put below the fold is the only one there', below.length === 1 && below[0] === 'edge-below', below);
+      expect('the panel counts the same texts as outside the visible part', offscreenNote.length === 1 && offscreenNote[0].startsWith('1 text is outside'), offscreenNote);
       expect('nothing was judged on the canvas: each text has a background of its own', (await panel.getByLabel('On the canvas').count()) === 0);
       // The deep text: its row is there (its path is far over the 400 characters it was once cut to)
       expect('the deep text is listed', rowOf('edge-deep') !== undefined, rows.length);
@@ -653,10 +656,10 @@ async (page) => {
       // The window's size (a media query), the user's color scheme: a change with no change of the DOM
       await check();
       expect('a fresh check is not stale', !(await staleShown()));
-      await page.setViewportSize({ width: 1300, height: 1000 });
+      await page.setViewportSize({ width: 1300, height: 1200 });
       await page.waitForTimeout(800);
       expect('a resize of the window makes it stale', await staleShown());
-      await page.setViewportSize({ width: 1440, height: 1000 });
+      await page.setViewportSize({ width: 1440, height: 1200 });
       await page.waitForTimeout(500);
       await check();
       await page.emulateMedia({ colorScheme: 'dark' });

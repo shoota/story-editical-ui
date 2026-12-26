@@ -196,6 +196,14 @@ async (page) => {
             unknown: summary.unknown,
             rows: rows.map((r) => `${r.label.slice(0, 30)} ${r.ratio} ${r.fg} on ${r.bg}`),
           };
+          // Nothing is held back that does not have to be: every text of these stories is judged, but
+          // the Card's, whose surface is a translucent `::before` under the text (`z-index: -1`),
+          // which the styles of its ancestors do not show, so it is not given a ratio
+          if (story === 'radix-card--default') {
+            expect(`${key}: the Card's text cannot be told`, summary.unknown === 1 && summary.pass === 0 && summary.fail === 0, summary);
+          } else {
+            expect(`${key}: every text is judged`, summary.unknown === 0, summary);
+          }
           expect(`${key}: the counts add up`, summary.pass + summary.fail + summary.unknown + summary.exempt === summary.scanned, summary);
           expect(`${key}: a row for each failing text`, rows.length === Math.min(summary.fail, 100), { rows: rows.length, fail: summary.fail });
           // Each row's numbers: the ratio that is shown is what the colors it shows come to, and

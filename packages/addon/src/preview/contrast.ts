@@ -135,8 +135,6 @@ interface NodeLook {
   textClip: boolean;
   image: boolean;
   background: Rgba | undefined;
-  /** An absolutely positioned `::before` or `::after` that paints, as large as the element or larger */
-  veil: boolean;
   /** The element is the host of a shadow tree, or is slotted into one */
   shadow: boolean;
 }
@@ -179,7 +177,6 @@ export function scanContrast(storyId: string, mount: Mount, options: ScanOptions
             textClip: false,
             image: false,
             background: { r: 0, g: 0, b: 0, a: 0 },
-            veil: false,
             shadow: Boolean(node.shadowRoot || node.assignedSlot),
           }
         : {
@@ -191,7 +188,6 @@ export function scanContrast(storyId: string, mount: Mount, options: ScanOptions
             textClip: /text/.test(style.backgroundClip),
             image: style.backgroundImage !== 'none',
             background: read(style.backgroundColor),
-            veil: false,
             shadow: Boolean(node.shadowRoot || node.assignedSlot),
           };
     looks.set(node, look);
@@ -199,9 +195,16 @@ export function scanContrast(storyId: string, mount: Mount, options: ScanOptions
   };
 
   /** A pseudo-element laid over the element (a scrim, a veil): its pixels are not in anyone's computed background */
-  const veilOf = (node: Element) => {
-    const look = lookOf(node);
-    if (look.veil) return true;
+  const veils = new Map<Element, boolean>();
+  const veilOf = (node: Element): boolean => {
+    let found = veils.get(node);
+    if (found === undefined) {
+      found = hasVeil(node);
+      veils.set(node, found);
+    }
+    return found;
+  };
+  const hasVeil = (node: Element): boolean => {
     for (const which of ['::before', '::after']) {
       const style = getComputedStyle(node, which);
       if (style.content === 'none' || style.content === 'normal' || style.display === 'none')
@@ -214,7 +217,6 @@ export function scanContrast(storyId: string, mount: Mount, options: ScanOptions
       const width = Number.parseFloat(style.width);
       const height = Number.parseFloat(style.height);
       if (width < box.width / 2 || height < box.height / 2) continue;
-      look.veil = true;
       return true;
     }
     return false;
@@ -352,9 +354,10 @@ export function scanContrast(storyId: string, mount: Mount, options: ScanOptions
       if (look.textClip) reason ??= 'text-clip';
       // Text that a shadow tree draws or that is slotted into one: its styles are not the ones read here
       if (look.shadow) reason ??= 'shadow';
+      // A veil lies over everything under its element, so it counts above the opaque layer too
+      if (veilOf(ancestor)) reason ??= 'covered';
       if (settled) continue;
       if (look.image) reason ??= 'background-image';
-      if (veilOf(ancestor)) reason ??= 'covered';
       if (!look.background) reason ??= 'color';
       else if (look.background.a > 0) {
         if (!under(ancestor, x, y)) reason ??= 'outside';

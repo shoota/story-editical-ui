@@ -173,9 +173,9 @@ function readTarget(input: unknown): ContrastTarget | undefined {
   if (!isObject(input)) return undefined;
   // Not cut: a selector that is cut is another selector (an ancestor's), or none
   const selector = typeof input.selector === 'string' ? input.selector : undefined;
-  const tag = text(input.tag, 40);
+  const tag = typeof input.tag === 'string' && input.tag.length <= 40 ? input.tag : undefined;
   const label = text(input.label, 200);
-  if (!selector || !isOverrideSelector(selector) || !tag || !/^[a-z][a-z0-9-]*$/.test(tag)) {
+  if (!selector || !isOverrideSelector(selector) || !tag || !/^[A-Za-z][A-Za-z0-9_-]*$/.test(tag)) {
     return undefined;
   }
   if (label === undefined) return undefined;
