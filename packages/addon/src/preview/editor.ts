@@ -12,6 +12,8 @@ import {
   type ExportHtmlRequest,
   type OverridesStatus,
   ROOT_ATTR,
+  type ThemesDone,
+  type ThemesRequest,
   type ViewportsDone,
   type ViewportsRequest,
 } from '../shared/protocol.ts';
@@ -36,6 +38,7 @@ import { setupMove } from './design/move.ts';
 import { normalizeStates, type PseudoState } from '../shared/pseudo.ts';
 import { createPseudoForcer } from './pseudo.ts';
 import { scanContrast, watchStale } from './contrast.ts';
+import { collectThemes } from './themes.ts';
 import { collectBreakpoints } from './viewports.ts';
 import { buildTree } from './tree.ts';
 
@@ -506,6 +509,22 @@ export function setupEditor(channel: Channel) {
       done = { requestId, ok: false, error: 'The style sheets could not be read' };
     }
     channel.emit(EVENTS.VIEWPORTS_DONE, done);
+  });
+  channel.on(EVENTS.THEMES, (request: ThemesRequest | null) => {
+    const requestId = typeof request?.requestId === 'string' ? request.requestId.slice(0, 80) : '';
+    if (!request || !requestId) return;
+    let done: ThemesDone;
+    try {
+      if (typeof request.storyId !== 'string' || !mountFor(request.storyId)) {
+        done = { requestId, ok: false, error: 'That story is not on the page' };
+      } else {
+        const { themes, preferenceRules, unreadable } = collectThemes();
+        done = { requestId, ok: true, themes, preferenceRules, unreadable };
+      }
+    } catch {
+      done = { requestId, ok: false, error: 'The style sheets could not be read' };
+    }
+    channel.emit(EVENTS.THEMES_DONE, done);
   });
   channel.on(EVENTS.REQUEST_TREE, () => emitTree(true));
   channel.on(EVENTS.EXPORT_HTML, (request: ExportHtmlRequest) => {
