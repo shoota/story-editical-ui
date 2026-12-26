@@ -5,6 +5,7 @@ import type { Options } from 'storybook/internal/types';
 import type { InlineConfig } from 'vite';
 import { type AgentOption, resolveAgentConfig, runAgent } from './node/agent.ts';
 import { sourceStampPlugin } from './node/source-stamp.ts';
+import { resolveExportImports } from './node/export.ts';
 import { pasteComponent } from './node/paste.ts';
 import { createScreen } from './node/screen.ts';
 import { resolveFeatures } from './shared/features.ts';
@@ -19,6 +20,7 @@ import {
   type AgentRunRequest,
   type DuplicateRequest,
   EVENTS,
+  type ExportImportsRequest,
   type NewScreenRequest,
   type PasteRequest,
   type ResponsePayload,
@@ -120,6 +122,15 @@ export const experimental_serverChannel = async (
 
   handle<PasteRequest>(EVENTS.PASTE_REQUEST, (request) =>
     serialize(async () => pasteComponent(await resolveStoryFile(request.importPath), request)),
+  );
+
+  handle<ExportImportsRequest>(EVENTS.EXPORT_IMPORTS_REQUEST, (request) =>
+    serialize(async () => {
+      if (!features.design) {
+        throw new StoryEditorError('Design pages are turned off (addon option "features")');
+      }
+      return resolveExportImports(request);
+    }),
   );
 
   handle<SaveRequest>(EVENTS.SAVE_REQUEST, (request) =>

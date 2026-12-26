@@ -32,7 +32,7 @@ What this is not: a drawing tool. The canvas always shows the design system's ow
 | Rendered by | The story's own `render` | The addon, from the document |
 | Why | Non-destructive tweaks to a story that someone wrote | Free composition, where the GUI has to understand the structure |
 
-Why the document is data rather than JSX that the addon edits in place: structure operations (wrap, reorder, insert at a position) on hand-written JSX need a reliable mapping from a canvas element to a JSX node. Component instances carry no source stamp, and `.map`, conditionals and helpers make the mapping ambiguous. A document has stable node ids, so every operation is a plain tree edit that is easy to undo and easy to validate. Hand-written JSX stays editable through overrides and component paste (`docs/design.md` §3.9), and a design can be exported as JSX (M6), so the two meet in code.
+Why the document is data rather than JSX that the addon edits in place: structure operations (wrap, reorder, insert at a position) on hand-written JSX need a reliable mapping from a canvas element to a JSX node. Component instances carry no source stamp, and `.map`, conditionals and helpers make the mapping ambiguous. A document has stable node ids, so every operation is a plain tree edit that is easy to undo and easy to validate. Hand-written JSX stays editable through overrides and component paste (`docs/design.md` §3.9), and a design can be exported as JSX (M6a), so the two meet in code.
 
 ## 4. Design pages
 
@@ -102,9 +102,17 @@ Roadmap M5b. A component node's props are edited from what its story says it tak
 
 Not done: number ranges (`min`/`max`/`step` are not read), conditional args (`if`), a default value hint for an unset prop, editing the props of a plain element's attributes, docgen enum values given as objects (the prop falls back to a field typed by its value).
 
+### 4.4c Export
+
+Roadmap M6a. A design page can be copied as a TSX component, and any story as the HTML it renders. **Nothing is written to disk**: the code and the markup are shown in a read-only text area and put on the clipboard, so "the addon writes only to `*.stories.*` files inside the project" (§10) stays true.
+
+- **Component (TSX).** `shared/export.ts` prints the document as JSX: elements, components, texts. The components are imported the way the story file of their story imports them (the server reads the story file's `meta.component` and its import: named, default, aliased or a namespace member such as `Tabs.Root`; a relative path is made relative to the story file of the page, a package or an alias is kept as written). A component the server cannot import (declared in the story file itself, no `component`, an expression) is left in the code as a comment and named in the notes. Props are printed with the args applied, as the page shows them. Child nodes replace a `children` prop. The edits of the page are put in the code where JSX can hold them: on an element, its layout and look become `style` and its classes `className`, and a text edit replaces the element's text. An edit on a component (or inside what a component renders) cannot become a prop, so it is **not in the code and is listed in the notes**, never dropped silently.
+- **HTML.** "Copy as HTML" is a one-off copy of the current canvas: the preview clones `#storybook-root`, drops the editor's own elements and `data-se-*` marks, and sends the markup back (at most 400,000 characters; a larger page is refused, not cut). It is the DOM and not its look: the page's stylesheets are not included. It differs from the later optional `htmlSnapshot` flag (§9), which would add the computed styles that matter and a PNG option, and is off by default.
+- **Acceptance.** `17-export.js` exports a page that has a row and edits that cannot be exported, and `17-export-compare.js` renders the exported code (put in the example, next to a story that renders it, with `npm run typecheck` passing) and compares its markup and the row's computed layout with the page's; a changed text in the code and a wrong prop type each make the check fail.
+
 ### 4.5 History and saving
 
-The document is part of the same per-story draft and undo history as the overrides (a snapshot holds both), so undo order across the two is exact. The draft in `sessionStorage` is read in both the old shape (an array of overrides) and a new one (`{ overrides, design }`). The same `sanitizeDesign` runs in the preview before it renders, in the manager when it receives a document, and on the server, where it throws; unique ids are part of it. Saving writes the document with the story's other parameters through the story-file writer. File writes get a server-side snapshot stack so that a saved change, a paste or a new screen can be undone as long as the file has not changed since (M6).
+The document is part of the same per-story draft and undo history as the overrides (a snapshot holds both), so undo order across the two is exact. The draft in `sessionStorage` is read in both the old shape (an array of overrides) and a new one (`{ overrides, design }`). The same `sanitizeDesign` runs in the preview before it renders, in the manager when it receives a document, and on the server, where it throws; unique ids are part of it. Saving writes the document with the story's other parameters through the story-file writer. File writes get a server-side snapshot stack so that a saved change, a paste or a new screen can be undone as long as the file has not changed since (M6b).
 
 ### 4.6 Creating a screen
 
@@ -162,7 +170,8 @@ Each milestone is one pull request, written, accepted and merged before the next
 | M4 (done) | **Structure and layout.** Move, reorder, duplicate, wrap, unwrap, canvas drag and drop, auto-layout controls | Wrap and unwrap are inverse; dragging into a different parent works; undo and redo over every operation |
 | M5a (done) | **Text and Controls.** Text routing (document, prop, arg), text and props that follow an arg, `args` and `argTypes` in the saved story | A bound text edited on the canvas changes the Controls panel and the reverse; the saved story file has `args` and `argTypes` |
 | M5b (done) | **Props inspector.** Props of a component node edited from its story's `argTypes` | A prop edited in the panel changes the page; undo restores; the value is checked like any document value |
-| M6 | **Export and file undo.** Export as JSX/TSX component, copy as HTML, server-side snapshot undo for file writes | Exported code compiles (`tsc`) and renders the same DOM as the design page; undo of a file write is refused when the file changed |
+| M6a | **Export.** A design page as a TSX component (nothing is written to disk), copy as HTML | Exported code compiles (`tsc`) and renders the same DOM as the design page; what cannot be exported is listed |
+| M6b | **File undo.** Server-side snapshot undo for file writes | Undo of a file write is refused when the file changed |
 | M7 | **OSS design system example.** A second example on a real design system with React components, CSS variables and classes | The whole flow (tokens, classes, compose, export) runs on it; gaps found are fixed or documented |
 | M8+ | Optional features (§9), one pull request each | Off by default, on through config, documented |
 
@@ -179,7 +188,8 @@ Milestones are ticked when they are merged. Each optional feature in §9 is one 
 | M4 structure and layout | done: move, reorder, duplicate, wrap, unwrap, rename, drag in the layers and on the canvas, Row and Column presets, auto-layout buttons; undo over every operation (design.md §3.13) |
 | M5a text and Controls | done: text routing, text and props that follow an arg, args and argTypes in the saved story, `args` feature flag (design.md §3.14) |
 | M5b props inspector | done: a field per prop from the story's `argTypes` (select, checkbox, number, text, JSON), props the story does not describe typed by their value, reset, props that follow an arg change the arg (design.md §3.15) |
-| M6 export and file undo | not started |
+| M6a export | done: a design page as a TSX component with imports from the story files, edits as `style`, `className` and text, the rest in the notes; copy as HTML (§4.4c, design.md §3.16) |
+| M6b file undo | not started |
 | M7 OSS design system example | not started |
 | `pseudoStates` | not started |
 | `contrast` | not started |

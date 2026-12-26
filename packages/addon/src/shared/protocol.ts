@@ -23,6 +23,8 @@ export const EVENTS = {
   DESIGN_DESCRIBE: `${ADDON_ID}/design-describe`,
   /** Asks the preview what the component of a story takes (its `argTypes`, reduced to what a field can edit) */
   DESIGN_PROPS: `${ADDON_ID}/design-props`,
+  /** Asks the preview for the HTML of what a story renders now (without the editor's marks) */
+  EXPORT_HTML: `${ADDON_ID}/export-html`,
   // preview -> manager
   EDIT_MODE_CHANGED: `${ADDON_ID}/edit-mode-changed`,
   ELEMENT_SELECTED: `${ADDON_ID}/element-selected`,
@@ -38,6 +40,8 @@ export const EVENTS = {
   DESIGN_DESCRIBED: `${ADDON_ID}/design-described`,
   /** The answer to `DESIGN_PROPS`: the props a field can edit, or why there are none */
   DESIGN_PROPS_DESCRIBED: `${ADDON_ID}/design-props-described`,
+  /** The answer to `EXPORT_HTML`: the markup, or why there is none */
+  EXPORT_HTML_DONE: `${ADDON_ID}/export-html-done`,
   /** A node was dragged on the canvas to a new place (ids and a position; the manager decides whether it can be done) */
   DESIGN_MOVE: `${ADDON_ID}/design-move`,
   /**
@@ -50,6 +54,8 @@ export const EVENTS = {
   DUPLICATE_REQUEST: `${ADDON_ID}/duplicate-request`,
   SAVE_REQUEST: `${ADDON_ID}/save-request`,
   PASTE_REQUEST: `${ADDON_ID}/paste-request`,
+  /** How the story files import the components of the stories a design page uses (read-only) */
+  EXPORT_IMPORTS_REQUEST: `${ADDON_ID}/export-imports-request`,
   NEW_SCREEN_REQUEST: `${ADDON_ID}/new-screen-request`,
   AGENT_RUN: `${ADDON_ID}/agent-run`,
   AGENT_CANCEL: `${ADDON_ID}/agent-cancel`,
@@ -372,6 +378,24 @@ export interface DuplicateResult {
   newStoryId: string;
   exportName: string;
 }
+
+export interface ExportImportsRequest {
+  /** The story file of the design page: the code is meant to be put next to it, so imports are relative to it */
+  target: string;
+  /** The stories a page uses, each with the story file the index says it is in */
+  stories: { storyId: string; importPath: string }[];
+}
+
+/** The longest HTML the preview sends back: a page that is bigger is refused, not cut */
+export const MAX_EXPORT_HTML = 400_000;
+
+export interface ExportHtmlRequest {
+  requestId: string;
+  storyId: string;
+}
+
+export type ExportHtmlDone =
+  { requestId: string; ok: true; html: string } | { requestId: string; ok: false; error: string };
 
 export interface PasteRequest {
   storyId: string;

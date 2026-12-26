@@ -5,6 +5,8 @@ import {
   type EditCommand,
   type EditPatch,
   EVENTS,
+  type ExportHtmlDone,
+  type ExportHtmlRequest,
   type OverridesStatus,
   ROOT_ATTR,
 } from '../shared/protocol.ts';
@@ -20,6 +22,7 @@ import {
   setLive,
 } from './apply.ts';
 import { describe, labelFor, selectorFor, targetFor } from './describe.ts';
+import { htmlOf } from './export-html.ts';
 import { type InlineEditor, openInlineEditor } from './inline-text.ts';
 import { createOverlay, type HandleName, isOwnUi } from './overlay.ts';
 import { watchClasses } from './classes.ts';
@@ -403,6 +406,18 @@ export function setupEditor(channel: Channel) {
     select(next ?? undefined);
   });
   channel.on(EVENTS.REQUEST_TREE, () => emitTree(true));
+  channel.on(EVENTS.EXPORT_HTML, (request: ExportHtmlRequest) => {
+    const requestId = typeof request?.requestId === 'string' ? request.requestId.slice(0, 80) : '';
+    if (!requestId) return;
+    const mount = typeof request.storyId === 'string' ? mountFor(request.storyId) : undefined;
+    const result = mount ? htmlOf(mount.root) : { error: 'That story is not on the page' };
+    channel.emit(
+      EVENTS.EXPORT_HTML_DONE,
+      ('html' in result
+        ? { requestId, ok: true, html: result.html }
+        : { requestId, ok: false, error: result.error }) satisfies ExportHtmlDone,
+    );
+  });
   // Reading the stylesheets starts the first time the manager asks for a catalog, and only for the
   // catalogs it names, so a page where a feature is off pays nothing for it
   const catalogs: Partial<Record<'tokens' | 'classes', (force?: boolean) => void>> = {};

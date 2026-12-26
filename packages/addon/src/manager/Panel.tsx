@@ -33,6 +33,7 @@ import { APPLY_INSTRUCTION, buildPrompt, describeOverride } from '../shared/prom
 import { ClassEditor } from './ClassEditor.tsx';
 import { openCompare } from './Compare.tsx';
 import { DesignSection } from './DesignSection.tsx';
+import { ExportSection } from './ExportSection.tsx';
 import { TokenPicker, useTokenResolver } from './TokenPicker.tsx';
 import {
   argsSavedIn,
@@ -155,6 +156,7 @@ function Editor({ story }: { story: Story }) {
           selection={selection}
           serverAvailable={server !== null}
         />
+        <ExportSection story={story} isDesignPage={(draft?.design ?? savedDesign) !== undefined} />
         <ChangesSection story={story} draft={draft} overrides={overrides} />
         <StorySection story={story} draft={draft} />
         <AgentSection story={story} overrides={overrides} selection={selection} server={server} />
