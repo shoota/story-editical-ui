@@ -206,6 +206,7 @@ Milestones are ticked when they are merged. Each optional feature in §9 is one 
 | M8 `contentStress` | done: a toolbar button opens a view that shows the story as it loads and in five frames whose text is replaced: long, empty, pseudo-localized, CJK, right-to-left; the manager writes only the `data` of the frames' text nodes (no markup, no node added, nothing asked of the preview) and follows the page; nothing is saved and the main preview is never touched; the shell and the frame-holding code are shared with the Themes view; flows 24 (design.md §3.23) |
 | M8 `a11yOutline` | done: an Accessibility section reads the story's page once (the story's root, portals in the body, an open modal dialog on its own) and gives four lenses: landmarks, the heading outline, the Tab order and the accessible names (by `dom-accessibility-api`, loaded on the first check); the chosen lens is drawn as labels over the canvas and listed in the panel with findings, and a row selects its element; shadow roots, frames, media controls and image maps are counted and not entered; nothing is saved and the result goes stale when the page changes; flows 25 compare it with Chromium's accessibility tree and with real Tab presses (design.md §3.24) |
 | M8 `cvdSimulation` | done: a toolbar control sets protanopia, deuteranopia, tritanopia or achromatopsia and the canvas is shown through a color-matrix filter (the severity 1.0 matrices of Machado et al. 2009, applied to linear light, the color space written on the filter) that the manager puts on the preview's iframe element, so the story's document is not touched and a portal or a fixed element is covered; the pixels of flat swatches are held to worked-out colors, and the contrast section says that it reads the real colors; flows 26 (design.md §3.25); not on a composed Storybook's stories |
+| M8 `redlines` | done: a switch in the panel (edit mode, an element selected) draws the distance in CSS px between the selected element and the one under the pointer: the gap of a row, a column or a diagonal (with dashed guides), or the four insets when one is inside the other; boxes that cross draw nothing; the geometry is a pure module, drawn in the overlay outside the story's document, and held to the numbers of a fixture and to the browser's own boxes; flows 27 (design.md §3.26) |
 | `redlines` | not started |
 | `tokenLint` | not started |
 | `cssCoverage` | not started |
@@ -226,7 +227,7 @@ addons: [
     options: {
       // Core features are on by default and can be switched off.
       // Optional features are off by default.
-      features: { tokens: true, pseudoStates: true, contrast: true, viewports: true, themeMatrix: true, contentStress: true, a11yOutline: true, cvdSimulation: true },
+      features: { tokens: true, pseudoStates: true, contrast: true, viewports: true, themeMatrix: true, contentStress: true, a11yOutline: true, cvdSimulation: true, redlines: true },
     },
   },
 ];
@@ -245,7 +246,7 @@ Optional features that are specific to HTML being what Storybook renders. None o
 | `contentStress` (done) | Replace the text of a screen with long, empty, pseudo-localized, CJK or right-to-left strings in frames of their own, without changing the design or the main preview; only text nodes, at most 50,000 in a frame |
 | `a11yOutline` (done) | Landmarks, heading outline, Tab order and accessible names, drawn as labels over the canvas and listed with what is missing or out of order; compared with Chromium's accessibility tree and real Tab presses; shadow roots, frames, media controls and image maps are counted and not entered |
 | `cvdSimulation` (done) | Color-vision-deficiency filters on the canvas: protanopia, deuteranopia, tritanopia and achromatopsia through a color-matrix filter on the preview's iframe element, in linear light, held to worked-out colors by flat swatches; the story's document is not touched, the other views show true colors |
-| `redlines` | Distances between the selected element and the hovered one, as in Figma's alt-hover |
+| `redlines` (done) | Distances in px between the selected element and the hovered one (a gap, or the four insets of a box inside another), drawn on the canvas; opt-in switch in the panel, geometry unit-tested and drawing held to a fixture's numbers and the browser's boxes |
 | `tokenLint` | Raw values in a screen that equal a token's value, and token coverage per screen |
 | `cssCoverage` | Which classes and tokens of the design system a screen uses and which it never does |
 | `mediaEmulation` | Emulate `prefers-reduced-motion`, `prefers-color-scheme` and `forced-colors` by rewriting the matching `@media` rules |
@@ -255,7 +256,7 @@ Optional features that are specific to HTML being what Storybook renders. None o
 | `htmlSnapshot` | Copy the canvas as static HTML with the computed styles that matter, or as a PNG |
 | `agent` | The AI agent that exists today (already opt-in) |
 
-Order of work for these is by usefulness to a design-system user: `pseudoStates` (done), `contrast` (done), `viewports` (done), `themeMatrix` (done), `contentStress` (done), `a11yOutline` (done), `cvdSimulation` (done), then the rest.
+Order of work for these is by usefulness to a design-system user: `pseudoStates` (done), `contrast` (done), `viewports` (done), `themeMatrix` (done), `contentStress` (done), `a11yOutline` (done), `cvdSimulation` (done), `redlines` (done), then the rest.
 
 ## 10. Security
 
