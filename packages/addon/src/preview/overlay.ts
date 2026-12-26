@@ -246,7 +246,6 @@ export function createOverlay() {
       }
       quiet = used > 0;
       if (selectBox.style.display !== 'none') sizeLabel.style.display = quiet ? 'none' : 'block';
-      if (quiet) hoverLabel.style.display = 'none';
     },
     /** The hovered element. Gets a label with its name and size */
     hover(element: Element | undefined, name = '') {

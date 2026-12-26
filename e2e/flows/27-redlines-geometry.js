@@ -193,6 +193,15 @@ async (page) => {
       expect('f to g is 60.25 px in the browser', Math.abs(G.left - F.right - 60.25) < 0.02, { F, G });
       expect('and is written 60.3', JSON.stringify(texts(d)) === '["60.3"]', texts(d));
 
+      // ---- half a pixel: h to i, with the middle of the shared rows at 620.5 ------------------------------------------
+      await pick('h');
+      d = await at('i');
+      out.data.half = d;
+      expect('h to i is 40', JSON.stringify(texts(d)) === '["40"]', texts(d));
+      expect('and its segment sits on a whole pixel row, not smeared over two', d.lines.length === 1 && Number.isInteger(d.lines[0].top) && d.lines[0].height === 1, d.lines);
+      const H = await boxOf('h');
+      expect('(the middle of the rows they share is at a half pixel, so the snap is what is tested)', Math.abs(((H.top + H.bottom) / 2) % 1) === 0.5, H);
+
       // ---- a transform: d to t counts as it looks ---------------------------------------------------
       await pick('d');
       d = await at('t');
@@ -209,6 +218,22 @@ async (page) => {
       await pick('a');
       d = await at('a');
       expect('a box over itself: nothing', d.labels.length === 0 && d.lines.length === 0, d);
+
+      // ---- the preview scaled from outside: the numbers are the page's CSS px, not screen px ---------------------------
+      // (Storybook's own zoom tool is not in this toolbar, so the iframe is scaled the way a zoom would, from the manager)
+      await pick('a');
+      await page.evaluate(() => {
+        const iframe = document.getElementById('storybook-preview-iframe');
+        iframe.style.transformOrigin = '0 0';
+        iframe.style.transform = 'scale(0.5)';
+      });
+      await page.waitForTimeout(300);
+      d = await at('b');
+      expect('with the preview scaled to half, a to b is still 50 (CSS px of the page)', JSON.stringify(texts(d)) === '["50"]' && d.lines.length === 1 && d.lines[0].width === 50, { texts: texts(d), lines: d.lines });
+      await page.evaluate(() => {
+        document.getElementById('storybook-preview-iframe').style.transform = '';
+      });
+      await page.waitForTimeout(300);
 
       // ---- the pointer leaves the page --------------------------------------------------------------
       d = await at('b');

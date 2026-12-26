@@ -125,9 +125,8 @@ export function setupEditor(channel: Channel) {
     const element =
       hoverElement?.isConnected && hoverElement !== target?.element ? hoverElement : undefined;
     // Distances only in edit mode, with something selected and another element hovered, and not
-    // while a resize, a drag or an in-place edit is going on (the pointer is busy with that)
-    const from =
-      redlinesOn && editMode && !gesture && !inline && target ? boxOf(target.element) : undefined;
+    // while a resize, a drag or an in-place edit is going on (each of them is a `gesture`)
+    const from = redlinesOn && editMode && !gesture && target ? boxOf(target.element) : undefined;
     const to = from && element ? boxOf(element) : undefined;
     // The distances first: when there are any, the hover label is not drawn
     overlay.redlines(from && to ? measure(from, to) : []);

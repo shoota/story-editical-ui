@@ -71,6 +71,8 @@ async (page) => {
       // ---- the switch stays on while another element is selected -------------------------------------
       await setEditing(true);
       await pick('a');
+      // The page as it is before any distance was drawn (the pointer has not been over anything yet)
+      const htmlStart = await document_();
       await toggle().click();
       expect('the switch is on', await pressed());
       let d = await at('b');
@@ -117,19 +119,16 @@ async (page) => {
       const expected = [String(Pt.left - Aa.right), String(Pt.top - Aa.bottom)].sort();
       expect('a to a box in a portal is measured as the browser has them', JSON.stringify(d.labels) === JSON.stringify(expected), { labels: d.labels, expected });
 
-      // ---- while the text is edited in place, the pointer is the editor's: no distance ------------------------
-      await pick('txt');
-      await frame.locator('#rl-txt').dblclick({ force: true });
-      await page.waitForTimeout(500);
-      const editorOpen = await frame.locator('[data-se-ui] [contenteditable], [data-se-ui] textarea, [data-se-ui] input').count();
-      expect('the text editor is open on the box with text', editorOpen > 0 || (await frame.locator('#rl-txt[contenteditable], #rl-txt [contenteditable]').count()) > 0, editorOpen);
+      // ---- the switch works both ways ------------------------------------------------------------------------------
+      await pick('a');
+      await toggle().click();
+      expect('clicking the switch again turns it off', !(await pressed()));
       d = await at('b');
-      expect('while it is open, hovering another box draws no distance', d.labels.length === 0 && d.lines.length === 0, d);
-      await page.keyboard.press('Escape');
-      await page.waitForTimeout(400);
-      await pick('txt');
+      expect('and then nothing is drawn', d.labels.length === 0 && d.lines.length === 0, d);
+      await toggle().click();
+      expect('clicking it once more turns it on', await pressed());
       d = await at('b');
-      expect('and after it is closed, it does (txt to b is a diagonal)', d.labels.length === 2, d.labels);
+      expect('and it draws again', JSON.stringify(d.labels) === '["50"]', d.labels);
 
       // ---- a hover that comes from the panel -----------------------------------------------------------------
       await pick('a');
@@ -166,11 +165,31 @@ async (page) => {
       const forB = rowForB === undefined ? undefined : hovers.find((h, i) => i >= 0 && h && h.selector);
       expect('the manager sent the hover with a story and a selector', Boolean(forB && typeof forB.storyId === 'string' && typeof forB.selector === 'string'), hovers.slice(0, 2));
 
+      // ---- while the text is edited in place, the pointer is the editor's: no distance ------------------------
+      // (a hover from the pointer is not even followed then; a hover from the Layers list is, so that is the one to try)
+      await pick('txt');
+      await frame.locator('#rl-txt').dblclick({ force: true });
+      await page.waitForTimeout(500);
+      expect('the text editor is open on the box with text', (await frame.locator('[data-se-ui] textarea, [data-se-ui] input').count()) > 0);
+      await rows.nth(rowForB ?? 0).hover();
+      await page.waitForTimeout(250);
+      d = await drawn();
+      expect('while it is open, hovering a row of the Layers list draws no distance', d.labels.length === 0 && d.lines.length === 0, d);
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(400);
+      expect('the text editor is closed', (await frame.locator('[data-se-ui] textarea, [data-se-ui] input').count()) === 0);
+      await rows.nth(0).hover();
+      await rows.nth(rowForB ?? 0).hover();
+      await page.waitForTimeout(250);
+      d = await drawn();
+      expect('and after it is closed, the same row does (txt to b is a diagonal)', d.labels.length === 2, d.labels);
+
       // ---- leaving edit mode takes them off; a hover from the panel outside edit mode draws nothing ----------
+      await pick('a');
       await rows.nth(rowForB ?? 0).hover();
       await page.waitForTimeout(200);
       d = await drawn();
-      expect('(drawn from the list again)', d.labels.length === 1, d);
+      expect('(drawn from the list again)', JSON.stringify(d.labels) === '["50"]', d.labels);
       await setEditing(false);
       d = await drawn();
       expect('leaving edit mode takes the distances off the canvas', d.labels.length === 0, d);
@@ -189,12 +208,14 @@ async (page) => {
       expect('and it draws', JSON.stringify(d.labels) === '["50"]', d.labels);
 
       // ---- drawing them touches nothing of the page ------------------------------------------------------------------
-      const htmlBefore = await document_();
-      await at('c', { x: 140, y: 30 });
-      await at('d');
-      await at('b');
-      const htmlAfter = await document_();
-      expect('the preview document is the same after drawing distances', htmlBefore === htmlAfter && htmlBefore.length > 1000, { same: htmlBefore === htmlAfter, length: htmlBefore.length });
+      // Every box has been pointed at by now, in all the ways above: the page is the text it was at the start
+      const htmlNow = await document_();
+      let firstDifference = -1;
+      if (htmlNow !== htmlStart) {
+        firstDifference = [...htmlNow].findIndex((c, i) => c !== htmlStart[i]);
+        if (firstDifference < 0) firstDifference = Math.min(htmlNow.length, htmlStart.length);
+      }
+      expect('the preview document is the same text after all that drawing as before the first distance', htmlNow === htmlStart && htmlStart.length > 1000, { same: htmlNow === htmlStart, length: htmlStart.length, at: firstDifference, was: htmlStart.slice(Math.max(0, firstDifference - 60), firstDifference + 60), now: htmlNow.slice(Math.max(0, firstDifference - 60), firstDifference + 60) });
       // A contrast check and an accessibility check are not made out of date by it
       await page.mouse.move(700, 20);
       const check = panel.getByRole('button', { name: 'Check contrast' });
@@ -233,7 +254,18 @@ async (page) => {
       d = await at('b');
       expect('and the preview still draws (both sides kept it)', JSON.stringify(d.labels) === '["50"]', d.labels);
 
-      // ---- a reload starts with it off, in the panel and in the preview ----------------------------------------------------
+      // ---- a reload of the preview alone starts with it off: the panel is told, not left saying it is on -------------------
+      await frame.locator('body').evaluate(() => location.reload());
+      await frame.locator('#rl-a').waitFor({ timeout: 60000 });
+      await page.waitForTimeout(2500);
+      await setEditing(true);
+      await pick('a');
+      expect('after the preview alone is reloaded the switch is off again', !(await pressed()));
+      d = await at('b');
+      expect('and nothing is drawn', d.labels.length === 0 && d.lines.length === 0, d);
+
+      // ---- a reload of the whole page starts with it off, in the panel and in the preview --------------------------------
+      await toggle().click();
       await page.reload();
       await frame.locator('#rl-a').waitFor({ timeout: 60000 });
       await page.waitForTimeout(2500);

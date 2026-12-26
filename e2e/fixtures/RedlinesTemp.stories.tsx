@@ -12,6 +12,7 @@
 //   t   x 490..520 (moved by a transform from 460..490)  y 210..240         d to t: 100 as it looks (70 in the layout)
 //   s   a scroller, x 420..620  y 20..140, with j (x 10..70 of its content, y 10..40) and
 //       k (x 110..160, y 20..50): j to k is 40 apart; scrolling moves both
+//   h   x  20..60   y 600..641         i   x 100..140  y 600..641    h to i: 40 apart, on rows 600..641 (the middle is at 620.5, half a pixel)
 //   txt x 560..650  y 160..190, a box with text only (double-click edits the text in place)
 //   portal: a fixed box in <body>, outside the story's root
 //
@@ -53,6 +54,8 @@ function Screen() {
         id="rl-t"
         style={{ ...box(460, 210, 30, 30, '#e5dbff'), transform: 'translateX(30px)' }}
       />
+      <div id="rl-h" style={box(20, 600, 40, 41, '#e7f5ff')} />
+      <div id="rl-i" style={box(100, 600, 40, 41, '#fff0f6')} />
       <div id="rl-txt" style={{ ...box(560, 160, 90, 30, '#fff'), border: '1px solid #868e96' }}>
         Label
       </div>
