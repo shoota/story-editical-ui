@@ -37,6 +37,11 @@ export const FEATURE_DEFS = {
     summary:
       'Show the story in every theme the style sheets define (a data-theme value or a class such as .dark) side by side',
   },
+  contentStress: {
+    core: false,
+    summary:
+      'Show the story with its text made long, empty, pseudo-localized, CJK or right-to-left side by side, to see what the layout does with it',
+  },
   viewports: {
     core: false,
     summary:

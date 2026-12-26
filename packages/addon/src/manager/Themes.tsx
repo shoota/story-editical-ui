@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from 'storybook/internal/components';
 import { useStorybookState } from 'storybook/manager-api';
@@ -9,17 +9,17 @@ import {
   Column,
   DraftNotes,
   Frame,
+  FrameSizes,
   GAP,
-  HEIGHTS,
   Header,
   LABEL_HEIGHT,
   Label,
   Overlay,
   PADDING,
-  SCALES,
   useModal,
   useSize,
 } from './modal.tsx';
+import { useFrameAttach } from './frameHold.ts';
 import { requestThemes, useStore } from './store.ts';
 import { lookOf, type Pin, pinTheme } from './themePin.ts';
 import { Note, Row } from './ui.tsx';
@@ -108,51 +108,30 @@ function ThemeFrame({
   onPin: (id: string, pin: Pin | undefined) => void;
   onLoaded: () => void;
 }) {
-  const element = useRef<HTMLIFrameElement | null>(null);
-  const attached = useRef<Document | null>(null);
   const pin = useRef<Pin | undefined>(undefined);
   // The timer and the load event read the latest props, whenever they fire
   const latest = useRef({ cell, family, listenInFrame, register, onPin });
   latest.current = { cell, family, listenInFrame, register, onPin };
 
-  /**
-   * Takes hold of the frame's page once it has one: the key listener and the theme. It is tried on
-   * a timer as well as on `load`, because `load` waits for every image and a story that has one
-   * that never comes would be shown unthemed (and its Escape key would not work) until it does
-   */
-  const attach = () => {
-    const frame = element.current;
-    if (!frame) return;
-    try {
-      const win = frame.contentWindow;
-      const doc = win?.document;
-      if (!win || !doc || doc === attached.current || doc.location.href === 'about:blank') return;
-      attached.current = doc;
+  // The key listener and the theme go on once the frame has a page of its own
+  const { setElement, attach } = useFrameAttach(
+    (frame, win) => {
       const now = latest.current;
       now.listenInFrame(frame);
       pin.current?.stop();
       pin.current = now.cell.theme ? pinTheme(win, now.cell.theme, now.family) : undefined;
       now.onPin(now.cell.id, pin.current);
-    } catch {
-      // A frame that is not ours to read or write to keeps its own look
-    }
-  };
-  useEffect(() => {
-    const timer = setInterval(attach, 250);
-    // After a minute `load` is what is left, which a page that reloads itself still fires
-    const stop = setTimeout(() => clearInterval(timer), 60_000);
-    return () => {
-      clearInterval(timer);
-      clearTimeout(stop);
+    },
+    (frame) => latest.current.register(latest.current.cell.id, frame),
+  );
+  useEffect(
+    () => () => {
       pin.current?.stop();
       pin.current = undefined;
       latest.current.onPin(latest.current.cell.id, undefined);
-    };
-  }, []);
-  const setElement = useCallback((frame: HTMLIFrameElement | null) => {
-    element.current = frame;
-    latest.current.register(latest.current.cell.id, frame);
-  }, []);
+    },
+    [],
+  );
 
   return (
     // No data-is-storybook, so the manager does not mistake this iframe for the main preview
@@ -274,46 +253,15 @@ function ThemesView({ storyId, onClose }: { storyId: string; onClose: () => void
     >
       <Header>
         <strong>Themes</strong>
-        <label>
-          Width{' '}
-          <select value={width} onChange={(event) => setWidth(Number(event.target.value))}>
-            {WIDTHS.map((value) => (
-              <option key={value} value={value}>
-                {value}px
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Height{' '}
-          <select
-            value={String(height)}
-            onChange={(event) =>
-              setHeight(event.target.value === 'fit' ? 'fit' : Number(event.target.value))
-            }
-          >
-            {HEIGHTS.map((value) => (
-              <option key={value} value={value}>
-                {value === 'fit' ? 'Fit' : `${value}px`}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Scale{' '}
-          <select
-            value={String(scaleChoice)}
-            onChange={(event) =>
-              setScaleChoice(event.target.value === 'fit' ? 'fit' : Number(event.target.value))
-            }
-          >
-            {SCALES.map((value) => (
-              <option key={value} value={value}>
-                {value === 'fit' ? 'Fit to window' : `${value * 100}%`}
-              </option>
-            ))}
-          </select>
-        </label>
+        <FrameSizes
+          widths={WIDTHS}
+          width={width}
+          onWidth={setWidth}
+          height={height}
+          onHeight={setHeight}
+          scale={scaleChoice}
+          onScale={setScaleChoice}
+        />
         <DraftNotes storyId={storyId} />
         <span style={{ flex: 1 }} />
         <Button size="small" ariaLabel={false} onClick={onClose}>
