@@ -19,6 +19,7 @@ const config: StorybookConfig = {
           cssCoverage: true,
           mediaEmulation: true,
           embedStory: true,
+          webComponents: true,
           viewports: true,
           themeMatrix: true,
           contentStress: true,

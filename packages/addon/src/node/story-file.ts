@@ -164,18 +164,27 @@ export function sanitizeDesignInput(input: unknown): DesignDoc | null | undefine
 }
 
 /**
- * With `embedStory` off a document may keep the embedded stories the story's file already has,
- * and may not gain or change one (a save of a page that has an embed must still work). What the
- * file has is read from the file, not from the request
+ * With `embedStory` or `webComponents` off a document may keep the embedded stories, or the custom
+ * elements, the story's file already has, and may not gain or change one (a save of a page that has
+ * one must still work). What the file has is read from the file, not from the request
  */
-function checkEmbeds(csf: CsfFile, exportName: string, document: DesignDoc | null | undefined) {
-  if (!document) return;
+function checkMarks(
+  csf: CsfFile,
+  exportName: string,
+  document: DesignDoc | null | undefined,
+  allow: { embed: boolean; element: boolean },
+) {
+  if (!document || (allow.embed && allow.element)) return;
   const story = findObject(csf, exportName);
   const path = ['parameters', PARAM_KEY, 'design'];
   const saved =
     story.inspect(path).kind === 'value' ? sanitizeDesign(story.getValue(path)) : undefined;
-  const added = addedEmbeds(saved?.ok ? saved.doc : undefined, document);
-  if (added.length > 0) throw new StoryEditorError(embedRefusal(added));
+  const before = saved?.ok ? saved.doc : undefined;
+  for (const mark of ['embed', 'element'] as const) {
+    if (allow[mark]) continue;
+    const added = addedEmbeds(before, document, mark);
+    if (added.length > 0) throw new StoryEditorError(embedRefusal(added, mark));
+  }
 }
 
 /**
@@ -319,6 +328,7 @@ export async function duplicateStory(
   allowDesign = true,
   allowArgs = true,
   allowEmbed = true,
+  allowElement = true,
 ): Promise<DuplicateResult> {
   if (design !== undefined && design !== null && !allowDesign) {
     throw new StoryEditorError('Design pages are turned off (addon option "features")');
@@ -328,7 +338,7 @@ export async function duplicateStory(
   }
   const { csf, story } = await readStory(file, storyId);
   const document = sanitizeDesignInput(design);
-  if (!allowEmbed) checkEmbeds(csf, story.exportName!, document);
+  checkMarks(csf, story.exportName!, document, { embed: allowEmbed, element: allowElement });
   duplicateInCsf(
     csf,
     story.exportName!,
@@ -389,6 +399,7 @@ export async function saveOverrides(
   allowDesign = true,
   allowArgs = true,
   allowEmbed = true,
+  allowElement = true,
 ) {
   if (design !== undefined && !allowDesign) {
     throw new StoryEditorError('Design pages are turned off (addon option "features")');
@@ -398,7 +409,7 @@ export async function saveOverrides(
   }
   const document = sanitizeDesignInput(design);
   const { csf, story } = await readStory(file, storyId);
-  if (!allowEmbed) checkEmbeds(csf, story.exportName!, document);
+  checkMarks(csf, story.exportName!, document, { embed: allowEmbed, element: allowElement });
   const written = writeOverrides(csf, story.exportName!, sanitizeOverrides(overrides), document);
   writeArgs(csf, story.exportName!, args, written);
   await save(file, csf);

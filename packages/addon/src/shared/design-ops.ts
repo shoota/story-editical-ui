@@ -4,6 +4,7 @@ import {
   DESIGN_VERSION,
   ELEMENT_TAGS,
   findNode,
+  isSlotName,
   isVoidTag,
   type Json,
   MAX_NODE_NAME,
@@ -29,9 +30,13 @@ type Container = DesignNode & { kind: 'element' | 'component' };
 
 const hasChildren = (node: DesignNode): node is Container => node.kind !== 'text';
 
-/** Only an element that is not void is a place to put things (a component may not render what it is given) */
+/**
+ * An element that is not void is a place to put things, and so is a custom element (what is put
+ * into it is its own content). A component that is not one may not render what it is given
+ */
 export const isContainer = (node: DesignNode | undefined) =>
-  node?.kind === 'element' && !isVoidTag(node.tag);
+  (node?.kind === 'element' && !isVoidTag(node.tag)) ||
+  (node?.kind === 'component' && node.element === true);
 
 const childrenOf = (doc: DesignDoc, parent: string | undefined): DesignNode[] | undefined => {
   if (parent === undefined) return doc.nodes;
@@ -258,6 +263,32 @@ export function setProp(doc: DesignDoc, id: string, prop: string, value: Json | 
     const props = { ...node.props };
     if (value === undefined) delete props[prop];
     else props[prop] = value;
+    const { props: _, ...rest } = node;
+    return (Object.keys(props).length > 0 ? { ...rest, props } : rest) as DesignNode;
+  });
+}
+
+/**
+ * The slot of a custom element that the node goes into (`slot="icon"`), or none with an empty name.
+ * An element carries it as an attribute and a component as its `slot` prop. A text has no
+ * attributes: it is wrapped in an element to be given a slot
+ */
+export function setSlot(doc: DesignDoc, id: string, slot: string): Done {
+  const name = slot.trim();
+  if (name !== '' && !isSlotName(name))
+    return { error: 'A slot name is letters, digits, "_" and "-"' };
+  return changeNode(doc, id, (node) => {
+    if (node.kind === 'text') return 'A text has no slot: wrap it in an element first';
+    if (node.kind === 'element') {
+      const attrs = { ...node.attrs };
+      if (name === '') delete attrs.slot;
+      else attrs.slot = name;
+      const { attrs: _, ...rest } = node;
+      return (Object.keys(attrs).length > 0 ? { ...rest, attrs } : rest) as DesignNode;
+    }
+    const props = { ...node.props };
+    if (name === '') delete props.slot;
+    else props.slot = name;
     const { props: _, ...rest } = node;
     return (Object.keys(props).length > 0 ? { ...rest, props } : rest) as DesignNode;
   });

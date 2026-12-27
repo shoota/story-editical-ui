@@ -24,7 +24,9 @@ import { DRAFT_KEY, parseDrafts } from '../../shared/overrides.ts';
 import { SeNode, stampNodes } from './stamp.ts';
 import {
   loadStoryEntry,
+  IS_ELEMENT,
   NO_COMPONENT,
+  NOT_ELEMENT,
   storiesVersion,
   storyEntry,
   subscribeStories,
@@ -124,7 +126,11 @@ function renderComponent(node: ComponentNode, args: Args): ReactNode {
           ? `${node.story}: ${entry.embedError ?? 'This story cannot be embedded'}`
           : !node.embed && entry.component === undefined
             ? `${node.story}: ${NO_COMPONENT}`
-            : undefined;
+            : !node.embed && node.element && typeof entry.component !== 'string'
+              ? `${node.story}: ${NOT_ELEMENT}`
+              : !node.embed && !node.element && typeof entry.component === 'string'
+                ? `${node.story}: ${IS_ELEMENT}`
+                : undefined;
   // The story's own render when the node embeds the story, its component otherwise
   const shown =
     entry?.status === 'ready' && !reason
@@ -145,7 +151,7 @@ function renderComponent(node: ComponentNode, args: Args): ReactNode {
       kids,
       hint: node.embed ? 'decorators set on the story or its meta are not applied here' : undefined,
       // A failure is tried again after an edit: of the props, of the story or of the way it is used
-      resetKey: `${node.embed ? 'embed' : 'component'} ${node.story} ${JSON.stringify(props)}`,
+      resetKey: `${node.embed ? 'embed' : node.element ? 'element' : 'component'} ${node.story} ${JSON.stringify(props)}`,
     },
     shown && createElement(SeNode, { id: node.id }, shown),
   );

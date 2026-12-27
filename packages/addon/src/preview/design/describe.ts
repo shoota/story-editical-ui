@@ -22,7 +22,9 @@ import { loadStoryEntry, NO_COMPONENT } from './stories.ts';
  * insert comes from; the receiver checks it again before it uses it.
  *
  * With `embed` the node is the story as it renders (feature `embedStory`): it has no props, so it
- * follows the story's own args until a prop is set, and no children.
+ * follows the story's own args until a prop is set, and no children. A story whose component is a
+ * custom element gives a node marked `element` (feature `webComponents`): the receiver decides
+ * whether the page may have it.
  */
 export async function describeStory(
   story: string,
@@ -42,6 +44,7 @@ export async function describeStory(
   const { props, dropped } = plainProps(entry.initialArgs);
   // A text `children` becomes a text node, so it can be selected and removed like any other
   const node: ComponentNode = { id: 'n1', kind: 'component', story, name };
+  if (typeof entry.component === 'string') node.element = true;
   if (typeof props.children === 'string') {
     node.children = [{ id: 'n2', kind: 'text', text: props.children }];
     delete props.children;

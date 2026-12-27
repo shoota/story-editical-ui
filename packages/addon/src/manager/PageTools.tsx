@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Button } from 'storybook/internal/components';
-import { type DesignDoc, findNode, nodeLabel } from '../shared/design.ts';
+import { type DesignDoc, type DesignNode, findNode, nodeLabel } from '../shared/design.ts';
 import { isContainer, where } from '../shared/design-ops.ts';
 import type { ElementInfo } from '../shared/protocol.ts';
 import {
@@ -8,6 +8,7 @@ import {
   editElement,
   renameDesignNode,
   reorderDesignNode,
+  setDesignNodeSlot,
   selectionTarget,
   unwrapDesignNode,
   wrapDesignNode,
@@ -45,6 +46,9 @@ export function PageTools({
     if (name.trim() !== shownName) run(renameDesignNode(storyId, node.id, name));
   };
   const canUnwrap = node.kind === 'element' && Boolean(node.children?.length);
+  // A node inside a custom element can be put into one of its named slots
+  const parentNode = spot.parent ? findNode(design, spot.parent) : undefined;
+  const inElement = parentNode?.kind === 'component' && parentNode.element === true;
 
   return (
     <>
@@ -102,9 +106,53 @@ export function PageTools({
           Unwrap
         </Button>
       </Row>
+      {inElement && node.kind !== 'text' && (
+        <SlotField storyId={storyId} node={node} parentLabel={nodeLabel(parentNode)} run={run} />
+      )}
       {isContainer(node) && <AutoLayout storyId={storyId} selection={selection} />}
       {status && <Note tone={status.tone}>{status.text}</Note>}
     </>
+  );
+}
+
+/** The slot of its parent (a custom element) that the selected node fills; empty is the default slot */
+function SlotField({
+  storyId,
+  node,
+  parentLabel,
+  run,
+}: {
+  storyId: string;
+  node: DesignNode;
+  parentLabel: string;
+  run: (problem: string | undefined) => void;
+}) {
+  const current =
+    node.kind === 'element'
+      ? (node.attrs?.slot ?? '')
+      : node.kind === 'component' && typeof node.props?.slot === 'string'
+        ? node.props.slot
+        : '';
+  const [slot, setSlot] = useState(current);
+  useEffect(() => setSlot(current), [node.id, current]);
+  const commit = () => {
+    if (slot.trim() !== current) run(setDesignNodeSlot(storyId, node.id, slot));
+  };
+  return (
+    <Row>
+      <Input
+        aria-label={`Slot of ${nodeLabel(node)} in ${parentLabel}`}
+        placeholder="slot (empty: the default slot)"
+        value={slot}
+        maxLength={40}
+        onChange={(event) => setSlot(event.target.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') commit();
+        }}
+        style={{ flex: 1 }}
+      />
+    </Row>
   );
 }
 

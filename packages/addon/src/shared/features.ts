@@ -72,6 +72,11 @@ export const FEATURE_DEFS = {
     summary:
       'Put a story on a design page as it renders (its own `render`, not just its component), so a story that composes several components, or sets up what its component needs, can be a block of a page',
   },
+  webComponents: {
+    core: false,
+    summary:
+      "Use a story whose component is a custom element (`component: 'my-button'`, as a design system built on Web Components writes it) as a component of a design page, with its props, its slots and an export that writes the tag",
+  },
   redlines: {
     core: false,
     summary:
