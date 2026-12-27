@@ -108,10 +108,9 @@ export function createMediaRewriter(options: {
       if (records.has(list)) restore(list);
       return { named, outcome: 'none' };
     }
+    // A record is kept only while our text is in place (a page's own text drops it above)
     const kept = records.get(list);
-    if (kept && kept.requested === next && current === kept.written) {
-      return { named, outcome: 'changed' };
-    }
+    if (kept && kept.requested === next) return { named, outcome: 'changed' };
     if (!canWrite) {
       if (kept) restore(list);
       return { named, outcome: 'skipped' };

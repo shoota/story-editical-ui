@@ -167,6 +167,15 @@ async (page) => {
       await addSheet('md-added-2');
       await page.waitForTimeout(1200);
       expect('emulating: a sheet that comes in is answered, and the manager is told', JSON.stringify(await sheetText('md-added-2')) === JSON.stringify(['(min-width: 0px)']) && (await page.evaluate(() => window.__heard)) > heardAfterAsk, { text: await sheetText('md-added-2'), heard: await page.evaluate(() => window.__heard), before: heardAfterAsk });
+      const heardBeforePlain = await page.evaluate(() => window.__heard);
+      await frame.locator('body').evaluate(() => {
+        const style = document.createElement('style');
+        style.id = 'md-plain-sheet';
+        style.textContent = '.md-none { margin: 1px; }';
+        document.head.append(style);
+      });
+      await page.waitForTimeout(1200);
+      expect('a sheet with no query in it changes nothing, so the manager is not told again', (await page.evaluate(() => window.__heard)) === heardBeforePlain, { before: heardBeforePlain, after: await page.evaluate(() => window.__heard) });
       await addon({});
       await settle();
       expect('cleared: both are as written', JSON.stringify(await sheetText('md-added-1')) === JSON.stringify([DARK_TEXT]) && JSON.stringify(await sheetText('md-added-2')) === JSON.stringify([DARK_TEXT]));
@@ -214,7 +223,7 @@ async (page) => {
 
       // ---- 3b. A sheet that is switched off through its own property while the emulation changes ----
       await open('screens-mediatemp--default', '#md-stage');
-      await addon({ scheme: 'dark' });
+      const countsWith = await addon({ scheme: 'dark' });
       await settle();
       expect('the <style media> of .md-sm is answered', (await color('.md-sm')) === 'rgb(16, 0, 0)', await color('.md-sm'));
       await frame.locator('body').evaluate(() => {
@@ -222,8 +231,9 @@ async (page) => {
         window.__mdSheet = style.sheet;
         style.sheet.disabled = true;
       });
-      await addon({ scheme: 'light' });
+      const countsWithout = await addon({ scheme: 'light' });
       await settle();
+      expect('a sheet that is switched off is not counted', countsWithout.named.scheme === countsWith.named.scheme - 1 && countsWithout.changed === countsWith.changed - 1, { with: [countsWith.named.scheme, countsWith.changed], without: [countsWithout.named.scheme, countsWithout.changed] });
       await frame.locator('body').evaluate(() => {
         window.__mdSheet.disabled = false;
       });
@@ -255,19 +265,99 @@ async (page) => {
       await settle();
 
       // The preview starts again: the manager hears that it is ready and asks it what it has (control for the off flow)
+      await media.getByRole('group', { name: 'Color scheme' }).getByRole('button', { name: 'Dark', exact: true }).click();
+      await settle();
       await page.evaluate(() => {
         window.__setMedia = 0;
         const channel = window.__STORYBOOK_ADDONS_CHANNEL__;
         const send = channel.emit.bind(channel);
         channel.emit = (name, ...args) => {
-          if (name === 'story-editor/set-media') window.__setMedia++;
+          // The ask is counted and not sent, so that the preview answers nothing and the panel can only show what it knows
+          if (name === 'story-editor/set-media') {
+            window.__setMedia++;
+            if (window.__dropSetMedia) return undefined;
+          }
           return send(name, ...args);
         };
+        window.__dropSetMedia = true;
         document.getElementById('storybook-preview-iframe').contentWindow.location.reload();
       });
       await frame.locator('#md-stage').waitFor({ state: 'attached', timeout: 60000 });
       await page.waitForTimeout(2500);
       expect('control: when the feature is on, a preview that started again is asked', (await page.evaluate(() => window.__setMedia)) >= 1, await page.evaluate(() => window.__setMedia));
+      expect('the panel starts again from the browser\'s own preferences, not from the answer of the page that is gone', (await pressed('Color scheme', /^Browser/)) && !(await pressed('Color scheme', 'Dark')));
+      await page.evaluate(() => {
+        window.__dropSetMedia = false;
+      });
+      // The choice made before is not carried over: the next one is built on what the preview has now
+      await media.getByRole('group', { name: 'Motion' }).getByRole('button', { name: 'Reduce', exact: true }).click();
+      await page.waitForTimeout(900);
+      expect('a choice after that is not built on the one made for the page that is gone', (await color('.md-s1')) === 'rgb(1, 0, 0)' && (await opacity('.md-m1')) === '0.5', { s1: await color('.md-s1'), m1: await opacity('.md-m1') });
+      await addon({});
+      await settle();
+
+      // ---- 3d. A sheet that is switched off is not counted, nor is the sheet it imports ----
+      await open('screens-mediatemp--default', '#md-stage');
+      const countsOn = await addon({ scheme: 'dark' });
+      await settle();
+      await frame.locator('body').evaluate(() => {
+        window.__mdImporter = [...document.querySelectorAll('style')].find((s) => s.textContent.includes('@import'));
+        window.__mdImporter.sheet.disabled = true;
+      });
+      const countsOff = await addon({ scheme: 'light' });
+      await frame.locator('body').evaluate(() => window.__mdImporter.remove());
+      await page.waitForTimeout(1000);
+      const countsGone = await addon({ scheme: 'dark' });
+      expect('a sheet that is switched off, and the one it imports, are counted as a page without them', countsOff.named.scheme === countsGone.named.scheme && countsOff.changed === countsGone.changed && countsOn.named.scheme > countsGone.named.scheme, { on: [countsOn.named.scheme, countsOn.changed], off: [countsOff.named.scheme, countsOff.changed], gone: [countsGone.named.scheme, countsGone.changed] });
+      await addon({});
+      await settle();
+
+      // ---- 3e. A sheet that left the page while it held our text is put back on Clear ----
+      await open('screens-mediatemp--default', '#md-stage');
+      await addon({ scheme: 'dark' });
+      await settle();
+      const heldWhenGone = await frame.locator('body').evaluate(() => {
+        const style = [...document.querySelectorAll('style')].find((s) => s.textContent.includes('.md-sm'));
+        window.__mdGone = style.sheet;
+        const text = window.__mdGone.media.mediaText;
+        style.remove();
+        return text;
+      });
+      expect('the sheet held the constant when it left the page', heldWhenGone === '(min-width: 0px)', heldWhenGone);
+      await page.waitForTimeout(800);
+      await addon({});
+      await settle();
+      const backWhenGone = await frame.locator('body').evaluate(() => window.__mdGone.media.mediaText);
+      expect('and Clear puts the page\'s text back in it, though it is no longer in the page', backWhenGone === DARK_TEXT, backWhenGone);
+
+      // ---- 3f. A browser that does not take the text we write ----
+      await open('screens-mediatemp--default', '#md-stage');
+      const asWritten = await listTexts();
+      await frame.locator('body').evaluate(() => {
+        const real = window.matchMedia.bind(window);
+        window.__mdRealMatch = window.matchMedia;
+        window.matchMedia = (text) => (String(text).includes('min-width: 0px') ? { media: 'not all', matches: false } : real(text));
+      });
+      const refused = await addon({ scheme: 'dark' });
+      await settle();
+      expect('texts that the browser would not take are not left in place', JSON.stringify(await listTexts()) === JSON.stringify(asWritten));
+      expect('and the report counts them as skipped, not as changed', refused.changed === 0 && refused.skipped > 0, { changed: refused.changed, skipped: refused.skipped });
+      await frame.locator('body').evaluate(() => {
+        window.matchMedia = window.__mdRealMatch;
+      });
+      await addon({});
+      await settle();
+
+      // ---- 3g. A panel that is opened after the preview was ready shows what the page asks about ----
+      await page.emulateMedia({ colorScheme: null, reducedMotion: null, forcedColors: null });
+      await page.goto('http://127.0.0.1:6007/?path=/story/screens-mediatemp--default&addonPanel=storybook/controls/panel', { timeout: 60000 });
+      await frame.locator('#md-stage').waitFor({ state: 'attached', timeout: 60000 });
+      await page.waitForTimeout(3000);
+      expect('control: another panel is open, so the Media section is not mounted yet', (await page.getByRole('heading', { name: 'Media', exact: true }).count()) === 0);
+      await page.getByRole('tab', { name: 'Story Editor' }).click();
+      await page.waitForTimeout(1200);
+      const lateCounts = await panel.getByText(/media quer(y|ies) in the page's style sheets asks?\b/).count();
+      expect('the panel, opened late, says how many queries ask about each feature', lateCounts === 3, lateCounts);
 
       // ---- 4. A state forced from the panel, in both orders ----
       const hoverLight = await (async () => {
@@ -334,6 +424,26 @@ async (page) => {
       expect('and with the emulation cleared the forced state is the hover rule again', (await color('.md-ps')) === 'rgb(26, 2, 0)', await color('.md-ps'));
       await clearStates();
       expect('cleared: the rest color', (await color('.md-ps')) === 'rgb(26, 1, 0)', await color('.md-ps'));
+      await editMode(false);
+
+      // ---- 4b. A sheet comes in while a state is forced and the emulation is on ----
+      await open('screens-mediatemp--late', '#md-stage');
+      await editMode(true);
+      await frame.locator('.md-late').click({ position: { x: 2, y: 2 } });
+      await page.waitForTimeout(800);
+      await park();
+      await hoverToggle.click();
+      await page.waitForTimeout(800);
+      await addon({ scheme: 'dark' });
+      await settle();
+      await frame.locator('body').evaluate(() => window.__mdAddLate());
+      await page.waitForTimeout(1500);
+      expect('forced :hover, dark on, then a sheet comes in: the copy of its rule has the nested query as the emulation answers it', (await color('.md-late')) === 'rgb(27, 3, 0)', await color('.md-late'));
+      await addon({});
+      await settle();
+      await page.waitForTimeout(500);
+      expect('and with the emulation cleared it is the hover rule again', (await color('.md-late')) === 'rgb(27, 2, 0)', await color('.md-late'));
+      await clearStates();
       await editMode(false);
 
       // ---- 5. The checks that hold a result are told ----

@@ -105,6 +105,27 @@ async (page) => {
       expect('and the token lint answered', typeof base.lint.rules === 'number', base.lint);
       out.data.base = { preferenceRules: base.themes.preferenceRules, breakpoints: base.viewports.breakpoints?.length, lintRules: base.lint.rules };
 
+      // A sheet that is switched off is read by nothing but the emulation (which has to put its queries right for when it
+      // comes back): the catalogs do not list what only it has, and do list what a sheet that is on has
+      await frame.locator('body').evaluate(() => {
+        for (const [id, off] of [['md-off-sheet', true], ['md-on-sheet', false]]) {
+          const style = document.createElement('style');
+          style.id = id;
+          style.textContent = `:root { --${id}-token: 1px; } .${id}-class { color: red; }`;
+          document.head.append(style);
+          style.sheet.disabled = off;
+        }
+      });
+      await page.waitForTimeout(900);
+      const withSheets = JSON.stringify((await readAll()).catalogs);
+      expect('control: the catalogs list the token and the class of a sheet that is on', withSheets.includes('md-on-sheet-token') && withSheets.includes('md-on-sheet-class'), withSheets.length);
+      expect('a sheet that is switched off is in no catalog', !withSheets.includes('md-off-sheet-token') && !withSheets.includes('md-off-sheet-class'));
+      await frame.locator('body').evaluate(() => {
+        document.getElementById('md-off-sheet').remove();
+        document.getElementById('md-on-sheet').remove();
+      });
+      await page.waitForTimeout(900);
+
       // The browser's own emulation, read the same way: what the lint says about each state
       const real = {};
       for (const [name, emulation] of [

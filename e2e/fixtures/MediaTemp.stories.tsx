@@ -137,7 +137,10 @@ export const Default = {
   render: function Render() {
     const [urls] = useState(() => ({
       link: blobUrl('.md-lk { color: rgb(17, 0, 0); }'),
-      imported: blobUrl('.md-im { color: rgb(18, 0, 0); }'),
+      // The imported sheet has a query of its own: it is in a sheet that is switched off when the flow does that to its importer
+      imported: blobUrl(
+        '.md-im { color: rgb(18, 0, 0); } @media (prefers-color-scheme: dark) { .md-im2 { color: rgb(18, 9, 0); } }',
+      ),
     }));
     return (
       <div id="md-stage">
@@ -195,7 +198,8 @@ export const Late = {
         const style = document.createElement('style');
         style.id = 'md-late-sheet';
         style.textContent =
-          '.md-late { color: rgb(27, 1, 0); } @media (prefers-color-scheme: dark) { .md-late { color: rgb(27, 0, 0); } }';
+          '.md-late { color: rgb(27, 1, 0); } @media (prefers-color-scheme: dark) { .md-late { color: rgb(27, 0, 0); } } ' +
+          '.md-late:hover { color: rgb(27, 2, 0); @media (prefers-color-scheme: dark) { color: rgb(27, 3, 0); } }';
         document.head.append(style);
       };
       return () => {

@@ -106,6 +106,7 @@ async (page) => {
       await frame.locator('#storybook-root article').first().waitFor({ timeout: 30000 });
       await page.waitForTimeout(2500);
       expect('after the preview started again there is still no section, and nothing about media was sent', (await section()) === 0 && !(await page.evaluate(() => window.__sent)).some((name) => /set-media/.test(name)));
+      expect('and the preview, which was never asked, said nothing about media when its story was drawn again', JSON.stringify(await page.evaluate(() => window.__heard)) === JSON.stringify(['story-editor/media-applied']), await page.evaluate(() => window.__heard));
       if (((await tool.getAttribute('aria-pressed')) === 'true') !== false) await tool.click();
       await page.waitForTimeout(600);
       await page.locator('[data-item-id="example-profilecard--new-member"]').first().click().catch(async () => {

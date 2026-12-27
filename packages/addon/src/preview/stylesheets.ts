@@ -31,7 +31,6 @@ export function isEditsSheet(rule: CSSRule): boolean {
  * already has. (`cssText` would serialize the whole block, which is large for a framework's layer.)
  */
 function headOf(rule: CSSRule) {
-  const media = (rule as { media?: MediaList }).media;
   // The text of a `@media` rule is not the emulation's: it is what the page wrote
   const condition =
     rule instanceof CSSMediaRule
@@ -39,7 +38,7 @@ function headOf(rule: CSSRule) {
       : (rule as { conditionText?: string }).conditionText;
   const name = (rule as { name?: string }).name;
   const kind = rule.constructor.name.replace(/^CSS|Rule$/g, '').toLowerCase();
-  const detail = condition ?? (media ? mediaTextOf(media) : undefined) ?? name ?? '';
+  const detail = condition ?? name ?? '';
   return clip(`@${kind === 'layerblock' ? 'layer' : kind}${detail ? ` ${detail}` : ''}`, 100);
 }
 

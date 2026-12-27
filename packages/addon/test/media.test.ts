@@ -240,6 +240,10 @@ describe('the report that the preview sends', () => {
       parseMediaReport({ ...good, real: Object.create(good.real), named: good.named }),
       undefined,
     );
+    assert.equal(
+      parseMediaReport({ ...good, named: Object.create(good.named), real: good.real }),
+      undefined,
+    );
     const hostile = {
       ...good,
       get changed(): number {

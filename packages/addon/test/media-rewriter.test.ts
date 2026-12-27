@@ -190,6 +190,39 @@ describe('what is left as the page wrote it', () => {
     assert.equal(long.writes, 0);
   });
 
+  test('a text the page wrote over ours is not written over again when the emulation ends', () => {
+    const { rewriter } = setup();
+    const list = new List(DARK);
+    rewriter.visit(list, { scheme: 'dark' }, true);
+    list.mediaText = '(min-width: 1px)';
+    const writes = list.writes;
+    rewriter.clear();
+    assert.equal(list.mediaText, '(min-width: 1px)');
+    assert.equal(list.writes, writes);
+    assert.equal(rewriter.held(), 0);
+  });
+
+  test('a page text that is too long for the emulation to read is no longer held', () => {
+    const { rewriter } = setup();
+    const list = new List(DARK);
+    rewriter.visit(list, { scheme: 'dark' }, true);
+    assert.equal(rewriter.held(), 1);
+    list.mediaText = `${DARK}${' and (min-width: 1px)'.repeat(200)}`;
+    assert.equal(rewriter.visit(list, { scheme: 'dark' }, true).outcome, 'skipped');
+    assert.equal(rewriter.held(), 0);
+  });
+
+  test('a list whose only test of the new emulation is one it does not decide goes back to what the page wrote', () => {
+    const { rewriter } = setup();
+    const text = `${DARK}, (prefers-reduced-motion: banana)`;
+    const list = new List(text);
+    assert.equal(rewriter.visit(list, { scheme: 'dark' }, true).outcome, 'changed');
+    assert.notEqual(list.mediaText, text);
+    assert.equal(rewriter.visit(list, { motion: 'reduce' }, true).outcome, 'none');
+    assert.equal(list.mediaText, text);
+    assert.equal(rewriter.held(), 0);
+  });
+
   test('a text over the limit that names only a feature that is not emulated is not a problem', () => {
     const { rewriter } = setup();
     const long = new List(`${DARK}${' and (min-width: 1px)'.repeat(200)}`);
