@@ -26,9 +26,13 @@
 //   .tl-r  a custom property and margin-top 3.3px   the custom property is not a value
 //   .tl-s  in a <style media> that is off           not read (the media of the sheet, not of a rule)
 //   .tl-t  in a <style media> that is on            read
-//   inline styles: s1 (color, margin 3.3px), s2 (var()), an SVG rect (fill)
+//   svg|rect  a namespaced selector                 "could not be judged": a query cannot ask for a namespace prefix
+//   inline styles: s1 (color, margin 3.3px), s2 (var()), an SVG rect (fill), and a second one whose fill is a
+//                  paint server (`url(#tl-grad)`: not a color, so not a value that a token could have; nothing is added)
 //
-// The story `Slow` is a page that takes long to read, for the time limit.
+// The story `Slow` is a page that takes long to read, for the time limit. `Inline3000` and `Inline3001`
+// are 3,000 and 3,001 elements with a `style` attribute, the number that one check reads and one more.
+// `Scoped` has its token on the story's own wrapper and not on the root, as Radix Themes does.
 //
 // The same screen without any style (story `Plain`) is the baseline: what the page's own style
 // sheets (Radix Themes) add is the same in both, so the difference is what this file adds.
@@ -83,6 +87,11 @@ function Screen({ styled }: { styled: boolean }) {
   return (
     <div id="tl-stage">
       {styled && <style>{CSS}</style>}
+      {styled && (
+        <style>
+          {'@namespace svg url(http://www.w3.org/2000/svg);\nsvg|rect { fill: #12ab34; }'}
+        </style>
+      )}
       {styled && <style media="(max-width: 1px)">{'.tl-s { padding: 13px; }'}</style>}
       {styled && <style media="(min-width: 1px)">{'.tl-t { padding: 13px; }'}</style>}
       {classes.map((letter) => (
@@ -98,6 +107,12 @@ function Screen({ styled }: { styled: boolean }) {
       </div>
       <svg width="20" height="20">
         <rect id="tl-s3" width="20" height="20" style={styled ? { fill: '#12ab34' } : undefined} />
+        <rect
+          id="tl-s4"
+          width="20"
+          height="20"
+          style={styled ? { fill: 'url(#tl-grad)' } : undefined}
+        />
       </svg>
     </div>
   );
@@ -129,3 +144,31 @@ function Stress() {
 }
 
 export const Slow = { render: () => <Stress /> };
+
+// Elements with a `style` attribute: 3,000 are what one check reads, a 3,001st is not read and the
+// check says that it stopped at its limit
+function Styled({ count }: { count: number }) {
+  return (
+    <div id="tl-many">
+      {Array.from({ length: count }, (_, i) => (
+        <i key={i} style={{ padding: 13 }} />
+      ))}
+    </div>
+  );
+}
+
+export const Inline3000 = { render: () => <Styled count={3000} /> };
+export const Inline3001 = { render: () => <Styled count={3001} /> };
+
+// A token that is declared on the story's wrapper and not on :root (a design system that wraps its
+// stories in a theme element does this): reading tokens at the root would not find it
+function Scoped() {
+  return (
+    <div id="tl-scoped" className="tl-scope">
+      <style>{'.tl-scope { --tl-scoped: 17px; } .tl-scoped-user { padding: 17px; }'}</style>
+      <div className="tl-scoped-user" />
+    </div>
+  );
+}
+
+export const ScopedToken = { render: () => <Scoped /> };

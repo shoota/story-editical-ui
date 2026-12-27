@@ -95,6 +95,9 @@ describe('declarations of a block of css', () => {
     assert.ok(usesToken('calc(var(--a) * 2)'));
     assert.ok(!usesToken('1px solid red'));
     assert.ok(!usesToken('variable'));
+    // A function of another name that ends in "var" is not var()
+    assert.ok(!usesToken('invar(1)'));
+    assert.ok(!usesToken('somevar(--x)'));
   });
 });
 
@@ -256,6 +259,20 @@ describe('what one declaration is', () => {
     assert.deepEqual(judgeDeclaration('', [], normalize, tokens), { kind: 'skip' });
   });
 
+  test('a var() in a property that no token stands for is nothing at all', () => {
+    for (const [name, value] of [
+      ['width', 'var(--w)'],
+      ['display', 'var(--d)'],
+      ['z-index', 'calc(var(--z) + 1)'],
+    ] as const) {
+      assert.deepEqual(
+        judgeDeclaration(value, longhands([name, value]), normalize, tokens),
+        { kind: 'skip' },
+        name,
+      );
+    }
+  });
+
   test('a var() is a use of a token, whatever else the value holds', () => {
     for (const value of ['var(--space-4)', 'var(--x) 8px', '1px solid var(--c)']) {
       const verdict = judgeDeclaration(value, longhands(['padding-top', '']), normalize, tokens);
@@ -304,6 +321,22 @@ describe('what one declaration is', () => {
     assert.deepEqual(verdict.kind === 'raw' && verdict.matches.map((m) => m.value), ['16px']);
     const color = judgeDeclaration('#1C7ED6', longhands(['color', '#1C7ED6']), normalize, tokens);
     assert.deepEqual(color.kind === 'raw' && color.matches.map((m) => m.tokens), [['--blue-6']]);
+  });
+
+  test('the property of a match is the longhand that has the value, not the first one of the declaration', () => {
+    // `border: 1px solid #ccc`: the width has no token, the color has
+    const verdict = judgeDeclaration(
+      '1px solid #ccc',
+      longhands(['border-top-width', '1px'], ['border-top-color', '#CCC']),
+      normalize,
+      index({ color: { '#ccc': ['--gray-4'] } }),
+    );
+    assert.deepEqual(verdict, {
+      kind: 'raw',
+      matches: [
+        { type: 'color', property: 'border-top-color', value: '#ccc', tokens: ['--gray-4'] },
+      ],
+    });
   });
 
   test('a shorthand that sets one value on four sides is one value, with the first side that has it', () => {
@@ -660,7 +693,8 @@ describe('reading what the preview says', () => {
     assert.deepEqual(finding?.tokens, ['--ok', '--ok2', '--ok3']);
     assert.ok((finding?.properties.length ?? 9) <= MAX_PROPERTIES);
     assert.ok(finding?.properties.every((name) => lintTypeOf(name) !== undefined));
-    assert.ok((finding?.examples.length ?? 9) <= MAX_EXAMPLES);
+    // Only the first three are read: of those the first is right, the next two are not
+    assert.deepEqual(finding?.examples, [target(1)]);
     assert.ok((finding?.value.length ?? 999) <= 120);
   });
 

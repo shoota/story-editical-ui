@@ -146,7 +146,6 @@ function scan(
   const tally = createTally<Element>();
   const block = (group: Group, cssText: string, element: Element) => {
     for (const declaration of splitDeclarations(cssText)) {
-      if (declaration.name.startsWith('--')) continue;
       const longhands = expand(declaration.name, declaration.value);
       if (longhands.length === 0) continue;
       tally.add(
@@ -183,9 +182,7 @@ function scan(
   }
   if (styled.length > MAX_INLINE) truncated = true;
 
-  const { findings, findingCount, dropped } = tally.finish((element) =>
-    mount.root.contains(element) ? targetFor(element, mount) : undefined,
-  );
+  const { findings, findingCount, dropped } = tally.finish((element) => targetFor(element, mount));
   return {
     storyId,
     sheets: tally.coverage.sheets,

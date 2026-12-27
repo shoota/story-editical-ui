@@ -19,11 +19,9 @@ const isOwnSheet = (sheet: CSSStyleSheet, withEdits: boolean) => {
   return node.dataset.storyEditor !== undefined && !withEdits;
 };
 
-/** Whether the top sheet of a rule is the one the addon writes the overrides in */
+/** Whether a rule is in the sheet that the addon writes the overrides in */
 export function isEditsSheet(rule: CSSRule): boolean {
-  let sheet = rule.parentStyleSheet;
-  while (sheet?.parentStyleSheet) sheet = sheet.parentStyleSheet;
-  const node = sheet?.ownerNode;
+  const node = rule.parentStyleSheet?.ownerNode;
   return node instanceof HTMLElement && node.dataset.storyEditor !== undefined;
 }
 

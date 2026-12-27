@@ -243,12 +243,51 @@ async (page) => {
       expect('an answer that comes after the story was left and entered again is not shown', (await panel.getByLabel('Coverage').count()) === 0 && (await section.getByRole('button', { name: 'Check tokens' }).count()) === 1);
       await unforge();
 
+      // ---- 5c. What the page sends to the preview, and a page that cannot be read ----------------------------------------------
+      await page.evaluate(() => {
+        window.__tlDone = [];
+        const channel = window.__STORYBOOK_ADDONS_CHANNEL__;
+        channel.on('story-editor/tokenlint-done', (m) => window.__tlDone.push({ length: String(m?.requestId).length, ok: m?.ok, error: m?.error, hasReport: m?.report !== undefined }));
+        channel.emit('story-editor/tokenlint', null);
+        channel.emit('story-editor/tokenlint', 'x');
+        channel.emit('story-editor/tokenlint', { requestId: {}, storyId: 5 });
+        channel.emit('story-editor/tokenlint', { requestId: 'r'.repeat(1_000_000), storyId: {} });
+        channel.emit('story-editor/tokenlint', { requestId: 'nobody-else', storyId: 'no--such-story' });
+        channel.emit('story-editor/tokenlint-clear', 'garbage');
+      });
+      await page.waitForTimeout(800);
+      const asked = await page.evaluate(() => window.__tlDone);
+      out.data.asked = asked;
+      expect('a request with a million letters for an id is answered under an id cut to 80, and told the story is not on the page', asked.some((d) => d.length === 80 && d.ok === false && d.error === 'That story is not on the page'), asked);
+      expect('a request for a story that is not on the page is told so', asked.some((d) => d.length === 'nobody-else'.length && d.ok === false && d.error === 'That story is not on the page'), asked);
+      expect('and nothing else is answered (no request with an id that is not a string, no null)', asked.length === 2 && asked.every((d) => !d.hasReport), asked);
+      // The page itself fails while it is being read (the one `querySelectorAll('[style]')` of a check throws)
+      await frame.locator('body').evaluate(() => {
+        window.__qsa = Element.prototype.querySelectorAll;
+        Element.prototype.querySelectorAll = function (selector) {
+          if (selector === '[style]') throw new Error('boom');
+          return window.__qsa.call(this, selector);
+        };
+      });
+      seen = await look(1200);
+      await frame.locator('body').evaluate(() => { Element.prototype.querySelectorAll = window.__qsa; });
+      expect('a page that cannot be read is answered, and the panel says so', seen.error.length === 1 && seen.error[0] === 'The page could not be read', seen.error);
+      expect('and no result is shown, and no scratch element is left on the page', (await panel.getByLabel('Coverage').count()) === 0 && (await frame.locator('se-scratch').count()) === 0);
+      seen = await look(1500);
+      expect('a check after that works', (await panel.getByLabel('Coverage').count()) === 1 && seen.error.length === 0);
+
       // ---- 6. An answer that never comes ------------------------------------------------------------------------------------
       await forge('drop');
       const t0 = Date.now();
       await section.getByRole('button', { name: /^Check (tokens|again)$/ }).click();
       const busy = await section.getByRole('button', { name: /^Check (tokens|again)$/ }).isDisabled();
       expect('while the answer is awaited the button is off', busy);
+      // An answer under another id comes while the real one is awaited: it is not the answer
+      await frame.locator('body').evaluate((_, rep) => {
+        window.__origEmit('story-editor/tokenlint-done', { requestId: 'someone-else', ok: true, report: rep });
+      }, report([good]));
+      await page.waitForTimeout(800);
+      expect('an answer under another id is not taken for the one that is awaited', (await panel.getByLabel('Coverage').count()) === 0 && (await section.getByRole('button', { name: /^Check (tokens|again)$/ }).isDisabled()));
       await section.getByText('No answer from the preview').waitFor({ timeout: 25000 });
       const waited = Date.now() - t0;
       out.data.waited = waited;

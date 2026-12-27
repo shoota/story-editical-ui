@@ -56,6 +56,9 @@ describe('the selector of what a rule is about', () => {
     assert.equal(matchableSelector('.a\\:hover'), '.a\\:hover');
     assert.equal(matchableSelector('.a\\:hover:hover'), '.a\\:hover');
     assert.equal(matchableSelector('[title="a]b"]:active'), '[title="a]b"]');
+    // A string among the arguments of a pseudo-class is not read either
+    assert.equal(matchableSelector(':lang(":scope")'), ':lang(":scope")');
+    assert.equal(matchableSelector(":is([a=':hover'], .b):hover"), ":is([a=':hover'], .b)");
   });
 
   test('a selector that is too long is not read, and nothing throws on odd text', () => {
@@ -101,6 +104,10 @@ describe('a nested selector written out in full', () => {
     assert.equal(nestSelector('.a', '[href*="a&b"]'), ':is(.a) [href*="a&b"]');
     assert.equal(nestSelector('.a', "& [title='&']"), ":is(.a) [title='&']");
     assert.equal(nestSelector('.a', '.b\\&c'), ':is(.a) .b\\&c');
+    assert.equal(
+      nestSelector('.a', '[title="a,b"], &:hover'),
+      ':is(.a) [title="a,b"], :is(.a):hover',
+    );
   });
 
   test('a parent that is itself written with `&` nests again from the outside in', () => {

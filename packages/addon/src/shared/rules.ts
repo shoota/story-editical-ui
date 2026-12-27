@@ -63,15 +63,6 @@ export function matchableSelector(selector: string): string | undefined {
       if (i < n) out += selector[i++]!;
     } else if (char === '"' || char === "'") {
       copyString(char);
-    } else if (char === '[') {
-      out += char;
-      i++;
-      while (i < n && selector[i] !== ']') {
-        if (selector[i] === '"' || selector[i] === "'") copyString(selector[i]!);
-        else if (selector[i] === '\\' && i + 1 < n) out += selector[i++]! + selector[i++]!;
-        else out += selector[i++]!;
-      }
-      if (i < n) out += selector[i++]!;
     } else if (char === '(') {
       depth++;
       out += char;
@@ -137,7 +128,7 @@ function skipParentheses(text: string, from: number): number {
  * The selector of a nested rule written out in full: `&` stands for the parent, and a part with no
  * `&` is a descendant of it (`.a { .b {} }` is `.a .b`), each part of a list on its own. The
  * parent is wrapped in `:is()`, which has the specificity of its most specific argument, as
- * nesting does. Only a top-level `&` is replaced, not one in a string or an attribute selector.
+ * nesting does. Every `&` is replaced except one in a string or an escape (`[href*="a&b"]`, `.b\&c`).
  */
 export function nestSelector(parent: string, child: string): string {
   const wrapped = `:is(${parent})`;
@@ -159,10 +150,7 @@ function splitList(text: string): string[] {
     const char = text[i]!;
     if (char === '\\') i += 2;
     else if (char === '"' || char === "'") i = skipQuote(text, i);
-    else if (char === '[') {
-      const close = text.indexOf(']', i);
-      i = close === -1 ? text.length : close + 1;
-    } else {
+    else {
       if (char === '(') depth++;
       else if (char === ')') depth = Math.max(0, depth - 1);
       else if (char === ',' && depth === 0) {
@@ -189,11 +177,6 @@ function replaceAmpersand(part: string, replacement: string): string | undefined
       i += 2;
     } else if (char === '"' || char === "'") {
       const end = skipQuote(part, i);
-      out += part.slice(i, end);
-      i = end;
-    } else if (char === '[') {
-      const close = part.indexOf(']', i);
-      const end = close === -1 ? n : close + 1;
       out += part.slice(i, end);
       i = end;
     } else if (char === '&') {

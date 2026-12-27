@@ -50,6 +50,10 @@ async (page) => {
         });
         const scope = await panel.getByLabel('Scope').innerText();
         const num = (re) => Number(re.exec(scope)?.[1] ?? 0);
+        // The bar under each row is as wide as the percentage that the row says (0 for nothing to count)
+        const bars = await panel.getByLabel('Coverage').locator('li').evaluateAll((items) =>
+          items.map((item) => ({ said: /(\d+)%/.exec(item.textContent ?? '')?.[1] ?? '0', width: item.querySelector('div[aria-hidden] > div')?.style.width })),
+        );
         const findings = await panel.getByLabel('Values that equal a token').locator('li').evaluateAll((items) =>
           items.map((item) => {
             const meta = item.querySelector('p')?.textContent ?? '';
@@ -65,6 +69,7 @@ async (page) => {
         ).catch(() => []);
         return {
           coverage: { sheets: coverage[0], inline: coverage[1], edits: coverage[2] },
+          bars,
           rules: num(/^(\d+) style rules?/),
           tokens: num(/(\d+) tokens? compared/),
           left: num(/(\d+) left out/),
@@ -94,10 +99,11 @@ async (page) => {
       out.data.run = { ...run, findings: undefined };
       const delta = (a, b) => ({ tokens: a.tokens - b.tokens, raw: a.raw - b.raw });
       expect('the style sheets: 2 declarations use a token (.tl-b), 17 are written out', JSON.stringify(delta(run.coverage.sheets, base.coverage.sheets)) === '{"tokens":2,"raw":17}', delta(run.coverage.sheets, base.coverage.sheets));
-      expect('inline: 1 declaration uses a token, 3 are written out', JSON.stringify(run.coverage.inline) === '{"tokens":1,"raw":3}', run.coverage.inline);
+      expect('each bar is as wide as the percentage that its row says', run.bars.length === 3 && run.bars.every((bar) => bar.width === `${bar.said}%`) && run.bars[0].said !== '0', run.bars);
+      expect('inline: 1 declaration uses a token, 3 are written out (the fill that is a paint server is nothing)', JSON.stringify(run.coverage.inline) === '{"tokens":1,"raw":3}', run.coverage.inline);
       expect('no edits yet', run.coverage.edits.empty === true, run.coverage.edits);
       expect('17 more rules apply: the hover, the pseudo-element, the nested ones, the @media/@supports/@layer that are on and the sheet whose media is on', run.rules - base.rules === 17, { run: run.rules, base: base.rules });
-      expect('the @container rule could not be judged', run.notEvaluated === 1, run.notEvaluated);
+      expect('the @container rule and the rule with a namespace prefix (a query cannot ask for one) could not be judged', run.notEvaluated === 2, run.notEvaluated);
       expect('9 more tokens are compared', run.tokens - base.tokens === 9, { run: run.tokens, base: base.tokens });
       expect('2 more are left out (a color-mix with currentcolor, a calc with em)', run.left - base.left === 2, { run: run.left, base: base.left });
       expect('the check was not cut short', !run.stopped);

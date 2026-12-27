@@ -12,8 +12,8 @@
 // counted either way: 0, `auto`, keywords, percentages and anything relative to the element's own
 // font (`em`), `calc()`, and the properties of size and position.
 
-import { isObject, readTarget, type Target, text } from './read.ts';
-import { clip, isTokenName } from './tokens.ts';
+import { count, isObject, readTarget, type Target, text } from './read.ts';
+import { isTokenName } from './tokens.ts';
 
 export const LINT_TYPES = ['color', 'length', 'shadow', 'font', 'duration'] as const;
 export type LintType = (typeof LINT_TYPES)[number];
@@ -473,18 +473,18 @@ export const isSwatchColor = (value: string) => value.length <= 100 && SWATCH.te
 
 const readCoverage = (input: unknown): Coverage | undefined => {
   if (!isObject(input)) return undefined;
-  const { tokens, raw } = input;
-  if (!isCount(tokens) || !isCount(raw)) return undefined;
-  return { tokens, raw };
+  const tokens = count(input.tokens);
+  const raw = count(input.raw);
+  return tokens === undefined || raw === undefined ? undefined : { tokens, raw };
 };
-
-const isCount = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 1_000_000;
 
 function readFinding(input: unknown): TokenLintFinding | undefined {
   if (!isObject(input)) return undefined;
-  const { type, count, edits } = input;
-  if (!isLintType(type) || !isCount(count) || !isCount(edits) || edits > count) return undefined;
+  const { type } = input;
+  const declarations = count(input.count);
+  const edits = count(input.edits);
+  if (!isLintType(type) || declarations === undefined || edits === undefined) return undefined;
+  if (edits > declarations) return undefined;
   const value = text(input.value, 120);
   if (!value) return undefined;
   const tokens = (Array.isArray(input.tokens) ? input.tokens : [])
@@ -498,7 +498,7 @@ function readFinding(input: unknown): TokenLintFinding | undefined {
     .slice(0, MAX_EXAMPLES)
     .map(readTarget)
     .filter((target): target is Target => target !== undefined);
-  return { type, value: clip(value, 120), tokens, properties, count, edits, examples };
+  return { type, value, tokens, properties, count: declarations, edits, examples };
 }
 
 /** Rebuilds a report field by field. A report that is not the right shape is undefined */
@@ -508,14 +508,18 @@ export function parseTokenLintReport(input: unknown): TokenLintReport | undefine
   const sheets = readCoverage(input.sheets);
   const inline = readCoverage(input.inline);
   const edits = readCoverage(input.edits);
-  const { findingCount, rules, notEvaluated, tokens, tokensSkipped } = input;
+  const findingCount = count(input.findingCount);
+  const rules = count(input.rules);
+  const notEvaluated = count(input.notEvaluated);
+  const tokens = count(input.tokens);
+  const tokensSkipped = count(input.tokensSkipped);
   if (!storyId || !sheets || !inline || !edits) return undefined;
   if (
-    !isCount(findingCount) ||
-    !isCount(rules) ||
-    !isCount(notEvaluated) ||
-    !isCount(tokens) ||
-    !isCount(tokensSkipped)
+    findingCount === undefined ||
+    rules === undefined ||
+    notEvaluated === undefined ||
+    tokens === undefined ||
+    tokensSkipped === undefined
   ) {
     return undefined;
   }
