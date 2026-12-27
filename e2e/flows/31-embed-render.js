@@ -206,6 +206,7 @@ async (page) => {
       expect('a story that needs the context of its own decorator says so', has(/Needs the context its own decorator gives \(decorators set on the story or its meta are not applied here\)/) === 1, out.failures);
       expect('a story that needs the context of its meta\'s decorator says so', has(/Needs the context the meta decorator gives \(decorators set on the story or its meta are not applied here\)/) === 1, out.failures);
       expect('a story that uses Storybook\'s own hook says what it is', has(/Storybook preview hooks can only be called inside decorators and story functions/) === 1, out.failures);
+      expect('a long message is cut, with a mark', out.failures.some((t) => t.includes('\u2026') && t.length < 330), out.failures.map((t) => t.length));
       expect('and the rest of the page still renders', (await snapshot()).counts.length === 3 && (await snapshot()).components.length === 2, await snapshot());
 
       // (8) A story with no render of its own: the default render shows its component
@@ -280,6 +281,15 @@ async (page) => {
       await wait('.emb-own');
       out.swappedBack = await frame.locator('.emb-own').innerText();
       expect('and back: the first story starts again, it does not get its old state', out.swappedBack === 'own 0', out.swappedBack);
+      // An effect that depends on `args`: it settles, the args are one object while nothing changes
+      await write([embedNode('screens-embedtemp--effect-args')]);
+      await wait('.emb-effect');
+      await page.waitForTimeout(1500);
+      const renders = () => frame.locator('body').evaluate(() => window.__embRenders);
+      out.effect = { shown: await frame.locator('.emb-effect').innerText(), first: await renders() };
+      await page.waitForTimeout(700);
+      out.effect.second = await renders();
+      expect('an effect that depends on the story\'s args settles (they are one object)', out.effect.shown === 'derived 6' && out.effect.first === out.effect.second && out.effect.first <= 6, out.effect);
       await write([embedNode('screens-embedtemp--picky')]);
       await wait('[data-se-placeholder]');
       out.picky = (await snapshot()).placeholders;

@@ -103,7 +103,8 @@ function embedOf(
       const own = context(story, { forceInitialArgs: true }) as { args?: unknown };
       const initial = own.args && typeof own.args === 'object' ? own.args : {};
       let known = merged.get(args);
-      if (!known || known.initial !== initial) {
+      // `getStoryContext` makes a new object each time, so what is compared is what is in it
+      if (!known || !sameValues(known.initial, initial)) {
         known = { initial, args: { ...initial, ...args } };
         merged.set(args, known);
       }
@@ -111,6 +112,14 @@ function embedOf(
     },
   };
 }
+
+const sameValues = (a: object, b: object) => {
+  const left = Object.entries(a);
+  return (
+    left.length === Object.keys(b).length &&
+    left.every(([key, value]) => Object.is(value, (b as Record<string, unknown>)[key]))
+  );
+};
 
 const entries = new Map<string, StoryEntry>();
 const pending = new Map<string, Promise<StoryEntry>>();

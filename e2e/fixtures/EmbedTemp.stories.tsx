@@ -11,13 +11,14 @@
 //   MetaWrapped  render: reads a context that the meta's decorator provides
 //   UsesArgs     render: uses Storybook's own `useArgs` hook
 //   OwnHook      render: calls useState itself, with no component in between
+//   EffectArgs   render: an effect that depends on `args` and sets state (counts its renders)
 //   Picky        render: throws until its `ok` arg is true
 //   Plain        no render: the default render shows the component (so embedding gives the same as
 //                using it as a component)
 //   Page         a design page (it cannot be embedded)
 //   Host         a design page: a component node (Plain), an embed node of Compose with props, and an
 //                embed node of Compose whose title follows the page's `heading` arg
-import { createContext, type ReactNode, useContext, useState } from 'react';
+import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
 import { useArgs } from 'storybook/preview-api';
 
 const Ctx = createContext<string | undefined>(undefined);
@@ -123,6 +124,21 @@ export const OwnHook = {
         own {count}
       </button>
     );
+  },
+};
+
+// An effect that lists `args` as a dependency and sets state: it settles only when `args` is the
+// same object from one render to the next, as Storybook keeps it. Counts its renders on `window`
+export const EffectArgs = {
+  args: { start: 3 },
+  render: (args: { start: number }) => {
+    const w = window as unknown as { __embRenders?: number };
+    w.__embRenders = (w.__embRenders ?? 0) + 1;
+    const [derived, setDerived] = useState({ n: 0 });
+    useEffect(() => {
+      setDerived({ n: args.start * 2 });
+    }, [args]);
+    return <p className="emb-effect">derived {derived.n}</p>;
   },
 };
 
