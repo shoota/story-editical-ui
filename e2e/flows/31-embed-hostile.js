@@ -111,15 +111,15 @@ async (page) => {
       // (5b) What the preview checks of a story's own parts: a Storybook, or a framework, that gave a
       // story with no render function, or a store that cannot give a context. The stories were not
       // loaded by the editor yet (the page was opened again above), so its first look is at the
-      // patched ones, and what is patched is put back at once
+      // patched ones, and what is patched is put back after the answers
       await frame.locator('body').evaluate(async () => {
         const store = window.__STORYBOOK_PREVIEW__.storyStoreValue;
         const story = await store.loadStory({ storyId: 'screens-embedtemp--uses-args' });
-        story.undecoratedStoryFn = undefined;
         // A `component` that React cannot render (a string, as web components give, or any object)
         const other = await store.loadStory({ storyId: 'screens-embedtemp--needs-context' });
+        window.__real = { store, story, other, fn: story.undecoratedStoryFn, component: other.component, context: store.getStoryContext };
+        story.undecoratedStoryFn = undefined;
         other.component = { not: 'a component' };
-        window.__realContext = store.getStoryContext;
         store.getStoryContext = undefined;
       });
       out.guards = await page.evaluate(async () => {
@@ -134,7 +134,10 @@ async (page) => {
         return Object.fromEntries([...answers].filter(([id]) => /^no-/.test(id)).map(([id, a]) => [id, { ok: a.ok, error: a.error }]));
       });
       await frame.locator('body').evaluate(() => {
-        window.__STORYBOOK_PREVIEW__.storyStoreValue.getStoryContext = window.__realContext;
+        const real = window.__real;
+        real.store.getStoryContext = real.context;
+        real.story.undecoratedStoryFn = real.fn;
+        real.other.component = real.component;
       });
       expect('a story with no render function says so', out.guards['no-render']?.ok === false && /no render function/.test(out.guards['no-render'].error), out.guards);
       expect('a store that cannot give a context says so', out.guards['no-store']?.ok === false && /store cannot give the context/.test(out.guards['no-store'].error), out.guards);
