@@ -5,7 +5,13 @@ import { sanitize, storyNameFromExport, toId } from 'storybook/internal/csf';
 import { type CsfFile, printCsf, readCsf, unwrapExpression } from 'storybook/internal/csf-tools';
 import { type ArgValue, isCleanArgs, sanitizeArgs } from '../shared/args.ts';
 import { MAX_CLASS_CHANGES, normalizeClasses } from '../shared/classes.ts';
-import { boundArgs, type DesignDoc, sanitizeDesign } from '../shared/design.ts';
+import {
+  addedEmbeds,
+  boundArgs,
+  type DesignDoc,
+  embedRefusal,
+  sanitizeDesign,
+} from '../shared/design.ts';
 import {
   isOverrideSelector,
   MAX_OVERRIDES,
@@ -158,6 +164,21 @@ export function sanitizeDesignInput(input: unknown): DesignDoc | null | undefine
 }
 
 /**
+ * With `embedStory` off a document may keep the embedded stories the story's file already has,
+ * and may not gain or change one (a save of a page that has an embed must still work). What the
+ * file has is read from the file, not from the request
+ */
+function checkEmbeds(csf: CsfFile, exportName: string, document: DesignDoc | null | undefined) {
+  if (!document) return;
+  const story = findObject(csf, exportName);
+  const path = ['parameters', PARAM_KEY, 'design'];
+  const saved =
+    story.inspect(path).kind === 'value' ? sanitizeDesign(story.getValue(path)) : undefined;
+  const added = addedEmbeds(saved?.ok ? saved.doc : undefined, document);
+  if (added.length > 0) throw new StoryEditorError(embedRefusal(added));
+}
+
+/**
  * Writes `parameters.storyEditor`: the overrides and, on a design page, the document. With
  * `design` undefined the document the story already has is kept as it is, so saving edits to a
  * page never loses its structure; a document that cannot be read from the file is not replaced.
@@ -297,6 +318,7 @@ export async function duplicateStory(
   { storyId, newName, overrides, design, args }: DuplicateRequest,
   allowDesign = true,
   allowArgs = true,
+  allowEmbed = true,
 ): Promise<DuplicateResult> {
   if (design !== undefined && design !== null && !allowDesign) {
     throw new StoryEditorError('Design pages are turned off (addon option "features")');
@@ -305,12 +327,14 @@ export async function duplicateStory(
     throw new StoryEditorError('Args are turned off (addon option "features")');
   }
   const { csf, story } = await readStory(file, storyId);
+  const document = sanitizeDesignInput(design);
+  if (!allowEmbed) checkEmbeds(csf, story.exportName!, document);
   duplicateInCsf(
     csf,
     story.exportName!,
     newName,
     overrides && sanitizeOverrides(overrides),
-    sanitizeDesignInput(design),
+    document,
     args,
   );
   await save(file, csf);
@@ -364,6 +388,7 @@ export async function saveOverrides(
   { storyId, overrides, design, args }: SaveRequest,
   allowDesign = true,
   allowArgs = true,
+  allowEmbed = true,
 ) {
   if (design !== undefined && !allowDesign) {
     throw new StoryEditorError('Design pages are turned off (addon option "features")');
@@ -373,6 +398,7 @@ export async function saveOverrides(
   }
   const document = sanitizeDesignInput(design);
   const { csf, story } = await readStory(file, storyId);
+  if (!allowEmbed) checkEmbeds(csf, story.exportName!, document);
   const written = writeOverrides(csf, story.exportName!, sanitizeOverrides(overrides), document);
   writeArgs(csf, story.exportName!, args, written);
   await save(file, csf);

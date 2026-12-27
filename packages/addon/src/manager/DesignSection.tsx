@@ -113,6 +113,9 @@ function Page({
 }) {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status>();
+  // Feature `embedStory`: a story from the palette goes in as it renders, not as its component
+  const embedOn = useStore((s) => s.featuresKnown && s.features.embedStory);
+  const [embed, setEmbed] = useState(false);
 
   // New nodes go into the selected node when it can hold them, otherwise at the end of the page
   const selected = selection?.node ? findNode(design, selection.node) : undefined;
@@ -164,7 +167,17 @@ function Page({
           </Button>
         ))}
       </Row>
-      <Palette disabled={busy} onPick={(id) => insert(() => describeStory(id))} />
+      {embedOn && (
+        <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12 }}>
+          <input
+            type="checkbox"
+            checked={embed}
+            onChange={(event) => setEmbed(event.target.checked)}
+          />
+          Embed the story as it renders (its own render, not just its component)
+        </label>
+      )}
+      <Palette disabled={busy} onPick={(id) => insert(() => describeStory(id, embedOn && embed))} />
       {status && <Note tone={status.tone}>{status.text}</Note>}
     </>
   );
@@ -273,7 +286,10 @@ function Layers({
                 }}
               >
                 {nodeLabel(node)}
-                <span style={{ opacity: 0.55 }}> {node.kind === 'component' ? '' : node.kind}</span>
+                <span style={{ opacity: 0.55 }}>
+                  {' '}
+                  {node.kind === 'component' ? (node.embed ? 'embed' : '') : node.kind}
+                </span>
               </button>
               <Button
                 size="small"

@@ -14,29 +14,34 @@ import {
   EVENTS,
 } from '../../shared/protocol.ts';
 import { type PropSpec, propSpecsOf } from '../../shared/props.ts';
-import { loadStoryEntry } from './stories.ts';
+import { loadStoryEntry, NO_COMPONENT } from './stories.ts';
 
 /**
  * What goes into a document when a story of the design system is inserted: a component node with
  * the story's args as props. Only the preview can load a story, so this is where the content of an
  * insert comes from; the receiver checks it again before it uses it.
+ *
+ * With `embed` the node is the story as it renders (feature `embedStory`): it has no props, so it
+ * follows the story's own args until a prop is set, and no children.
  */
 export async function describeStory(
   story: string,
+  embed = false,
 ): Promise<{ node: DesignNode; dropped: string[] } | { error: string }> {
   if (!isStoryId(story)) return { error: 'Not a story id' };
   const entry = await loadStoryEntry(story);
   if (entry.status !== 'ready') {
     return { error: entry.status === 'error' ? entry.message : 'The story is still loading' };
   }
+  const name = (entry.title.split('/').pop() ?? entry.title).slice(0, MAX_NODE_NAME);
+  if (embed) {
+    if (entry.embedError) return { error: entry.embedError };
+    return { node: { id: 'n1', kind: 'component', story, embed: true, name }, dropped: [] };
+  }
+  if (entry.component === undefined) return { error: NO_COMPONENT };
   const { props, dropped } = plainProps(entry.initialArgs);
   // A text `children` becomes a text node, so it can be selected and removed like any other
-  const node: ComponentNode = {
-    id: 'n1',
-    kind: 'component',
-    story,
-    name: (entry.title.split('/').pop() ?? entry.title).slice(0, MAX_NODE_NAME),
-  };
+  const node: ComponentNode = { id: 'n1', kind: 'component', story, name };
   if (typeof props.children === 'string') {
     node.children = [{ id: 'n2', kind: 'text', text: props.children }];
     delete props.children;
@@ -74,7 +79,7 @@ export function setupDesignDescribe(channel: Channel) {
   channel.on(EVENTS.DESIGN_DESCRIBE, async (request: DesignDescribeRequest) => {
     const requestId = typeof request?.requestId === 'string' ? request.requestId.slice(0, 80) : '';
     if (!requestId) return;
-    const result = await describeStory(request.story).catch((error) => ({
+    const result = await describeStory(request.story, request.embed === true).catch((error) => ({
       error: error instanceof Error ? error.message.slice(0, 200) : 'Failed',
     }));
     channel.emit(
