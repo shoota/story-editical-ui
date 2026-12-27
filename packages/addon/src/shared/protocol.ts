@@ -32,6 +32,14 @@ export const EVENTS = {
   CONTRAST_CLEAR: `${ADDON_ID}/contrast-clear`,
   /** The page changed after a contrast check, so what it said may no longer be true (`{ storyId }`) */
   CONTRAST_STALE: `${ADDON_ID}/contrast-stale`,
+  /** Asks the preview which values of a story are written as tokens and which are written out (`TokenLintRequest`; feature `tokenLint`) */
+  TOKENLINT: `${ADDON_ID}/tokenlint`,
+  /** The answer to `TOKENLINT`: the report (`TokenLintDone`) */
+  TOKENLINT_DONE: `${ADDON_ID}/tokenlint-done`,
+  /** The manager has dropped the last token lint: the preview stops watching the page for it */
+  TOKENLINT_CLEAR: `${ADDON_ID}/tokenlint-clear`,
+  /** The page changed after a token lint, so what it said may no longer be true (`{ storyId }`) */
+  TOKENLINT_STALE: `${ADDON_ID}/tokenlint-stale`,
   /** Asks the preview for the landmarks, headings, Tab order and accessible names of a story (`A11yRequest`; feature `a11yOutline`) */
   A11Y: `${ADDON_ID}/a11y`,
   /** The answer to `A11Y`: the report (`A11yDone`) */
@@ -463,6 +471,19 @@ export interface ContrastRequest {
   level: string;
   /** The color tokens that may be suggested (`--name`), at most `MAX_CANDIDATES` */
   tokens: string[];
+}
+
+export interface TokenLintRequest {
+  requestId: string;
+  storyId: string;
+}
+
+export interface TokenLintDone {
+  requestId: string;
+  ok: boolean;
+  /** A `TokenLintReport`, which the manager reads again */
+  report?: unknown;
+  error?: string;
 }
 
 export interface A11yRequest {

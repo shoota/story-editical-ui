@@ -29,6 +29,7 @@ import {
   parseContrastReport,
 } from '../shared/contrast.ts';
 import { type CvdMode } from '../shared/cvd.ts';
+import { parseTokenLintReport, type TokenLintReport } from '../shared/tokenlint.ts';
 import { defaultFeatures, type Features, resolveFeatures } from '../shared/features.ts';
 import { type ClassCatalog, cleanElementClasses, parseClassCatalog } from '../shared/classes.ts';
 import { normalizeStates, type PseudoState } from '../shared/pseudo.ts';
@@ -88,6 +89,8 @@ import {
   type CommitEdit,
   type ContrastDone,
   type ContrastRequest,
+  type TokenLintDone,
+  type TokenLintRequest,
   type DesignDescribed,
   type DesignMove,
   type DesignPropsDescribed,
@@ -180,6 +183,8 @@ interface State {
   featuresKnown: boolean;
   /** The last contrast check (feature `contrast`) */
   contrast?: ContrastState;
+  /** The last token lint (feature `tokenLint`) */
+  tokenLint?: TokenLintState;
   /** The last accessibility check (feature `a11yOutline`) */
   a11y?: A11yState;
   /** The color-vision simulation that is on the canvas now (feature `cvdSimulation`), if any */
@@ -195,6 +200,11 @@ export type ContrastState =
   | { storyId: string; level: Level; status: 'running' }
   | { storyId: string; level: Level; status: 'done' | 'stale'; report: ContrastReport }
   | { storyId: string; level: Level; status: 'error'; error: string };
+
+export type TokenLintState =
+  | { storyId: string; status: 'running' }
+  | { storyId: string; status: 'done' | 'stale'; report: TokenLintReport }
+  | { storyId: string; status: 'error'; error: string };
 
 export type A11yState =
   | { storyId: string; status: 'running' }
@@ -1077,6 +1087,41 @@ export function requestContrast(
   });
 }
 
+/** Which values of a story are written as tokens and which are written out, from the preview. The answer is checked here: the preview is page code */
+export function requestTokenLint(storyId: string, timeoutMs = 15_000) {
+  const channel = addons.getChannel();
+  const requestId = createId();
+  return new Promise<TokenLintReport>((resolve, reject) => {
+    const done = () => {
+      clearTimeout(timer);
+      channel.off(EVENTS.TOKENLINT_DONE, onAnswer);
+    };
+    const onAnswer = (message: TokenLintDone) => {
+      if (message?.requestId !== requestId) return;
+      done();
+      if (message.ok) {
+        const report = parseTokenLintReport(message.report);
+        if (report && report.storyId === storyId) resolve(report);
+        else reject(new Error('The answer could not be read'));
+      } else {
+        reject(
+          new Error(
+            typeof message.error === 'string'
+              ? message.error.slice(0, 200)
+              : 'The answer could not be read',
+          ),
+        );
+      }
+    };
+    const timer = setTimeout(() => {
+      done();
+      reject(new Error('No answer from the preview'));
+    }, timeoutMs);
+    channel.on(EVENTS.TOKENLINT_DONE, onAnswer);
+    channel.emit(EVENTS.TOKENLINT, { requestId, storyId } satisfies TokenLintRequest);
+  });
+}
+
 /** The landmarks, headings, Tab order and names of a story, from the preview. The answer is checked here: the preview is page code */
 export function requestA11y(storyId: string, timeoutMs = 15_000) {
   const channel = addons.getChannel();
@@ -1224,6 +1269,31 @@ export function clearContrast() {
   if (!state.contrast) return;
   addons.getChannel().emit(EVENTS.CONTRAST_CLEAR);
   setState({ contrast: undefined });
+}
+
+let tokenLintRun = 0;
+
+/** Reads a story's tokens against its written-out values and keeps the answer in the store. Does nothing while the feature is off */
+export async function runTokenLint(storyId: string) {
+  if (!state.featuresKnown || !state.features.tokenLint) return;
+  const run = ++tokenLintRun;
+  setState({ tokenLint: { storyId, status: 'running' } });
+  try {
+    const report = await requestTokenLint(storyId);
+    if (run === tokenLintRun) setState({ tokenLint: { storyId, status: 'done', report } });
+  } catch (error) {
+    if (run !== tokenLintRun) return;
+    const text = error instanceof Error ? error.message : 'Failed';
+    setState({ tokenLint: { storyId, status: 'error', error: text } });
+  }
+}
+
+/** Forgets the last token lint and tells the preview to stop watching the page for it */
+export function clearTokenLint() {
+  tokenLintRun++;
+  if (!state.tokenLint) return;
+  addons.getChannel().emit(EVENTS.TOKENLINT_CLEAR);
+  setState({ tokenLint: undefined });
 }
 
 let a11yRun = 0;
@@ -1400,11 +1470,13 @@ export function connect(channel: Channel, storybookApi: StorybookApi) {
     // A check that is still waiting for its answer will not get one from the page that was
     contrastRun++;
     a11yRun++;
+    tokenLintRun++;
     // The preview starts without distances, so the switch does too
     setState({
       editMode: false,
       selection: undefined,
       contrast: undefined,
+      tokenLint: undefined,
       a11y: undefined,
       redlines: false,
     });
@@ -1417,6 +1489,12 @@ export function connect(channel: Channel, storybookApi: StorybookApi) {
     const current = state.contrast;
     if (current?.status === 'done' && message?.storyId === current.storyId) {
       setState({ contrast: { ...current, status: 'stale' } });
+    }
+  });
+  channel.on(EVENTS.TOKENLINT_STALE, (message: { storyId?: unknown } | null) => {
+    const current = state.tokenLint;
+    if (current?.status === 'done' && message?.storyId === current.storyId) {
+      setState({ tokenLint: { ...current, status: 'stale' } });
     }
   });
   channel.on(EVENTS.A11Y_STALE, (message: { storyId?: unknown } | null) => {

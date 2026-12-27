@@ -52,6 +52,11 @@ export const FEATURE_DEFS = {
     summary:
       'See the canvas as a person with protanopia, deuteranopia, tritanopia or achromatopsia would, with a filter on the preview that leaves the story itself untouched',
   },
+  tokenLint: {
+    core: false,
+    summary:
+      'Count which values of a screen are written as design tokens and which are written out, and list the written-out ones that are the very value of a token',
+  },
   redlines: {
     core: false,
     summary:

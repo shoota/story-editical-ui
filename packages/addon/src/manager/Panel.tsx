@@ -38,6 +38,7 @@ import { openCompare } from './Compare.tsx';
 import { DesignSection } from './DesignSection.tsx';
 import { A11ySection } from './A11ySection.tsx';
 import { ContrastSection } from './ContrastSection.tsx';
+import { TokenLintSection } from './TokenLintSection.tsx';
 import { ExportSection } from './ExportSection.tsx';
 import { FileChangesSection } from './FileChangesSection.tsx';
 import { TokenPicker, useTokenResolver } from './TokenPicker.tsx';
@@ -122,6 +123,7 @@ function Editor({ story }: { story: Story }) {
   const argsOn = useStore((s) => s.features.args);
   const contrastOn = useStore((s) => s.featuresKnown && s.features.contrast);
   const a11yOn = useStore((s) => s.featuresKnown && s.features.a11yOutline);
+  const tokenLintOn = useStore((s) => s.featuresKnown && s.features.tokenLint);
   // A draft that came back with a take-back is kept while the manager still sees the file as it
   // was written: it would match it, and be dropped as saved. The guard goes once the manager has
   // read the old file, or after a while
@@ -186,6 +188,7 @@ function Editor({ story }: { story: Story }) {
           serverAvailable={server !== null}
         />
         {contrastOn && <ContrastSection story={story} />}
+        {tokenLintOn && <TokenLintSection story={story} />}
         {a11yOn && <A11ySection story={story} />}
         <ChangesSection story={story} draft={draft} overrides={overrides} />
         <FileChangesSection />

@@ -18,6 +18,8 @@ import {
   ROOT_ATTR,
   type ThemesDone,
   type ThemesRequest,
+  type TokenLintDone,
+  type TokenLintRequest,
   type ViewportsDone,
   type ViewportsRequest,
 } from '../shared/protocol.ts';
@@ -43,6 +45,7 @@ import { normalizeStates, type PseudoState } from '../shared/pseudo.ts';
 import { createPseudoForcer } from './pseudo.ts';
 import { type A11yScan, loadNames, scanA11y } from './a11y.ts';
 import { scanContrast, watchStale } from './contrast.ts';
+import { scanTokenLint } from './tokenlint.ts';
 import { collectThemes } from './themes.ts';
 import { collectBreakpoints } from './viewports.ts';
 import { buildTree } from './tree.ts';
@@ -92,6 +95,8 @@ export function setupEditor(channel: Channel) {
   const forcer = createPseudoForcer();
   /** The texts that failed the last contrast check (feature `contrast`), outlined on the canvas until the page changes */
   let contrast: { storyId: string; elements: Element[]; stop: () => void } | undefined;
+  /** The last token lint (feature `tokenLint`): watched, so that the manager is told when the page has changed since */
+  let tokenLint: { storyId: string; stop: () => void } | undefined;
   /** The last accessibility check (feature `a11yOutline`): what each lens draws, and the one on the canvas, until the page changes */
   let a11y:
     { storyId: string; lens: A11yLens; notes: A11yScan['notes']; stop: () => void } | undefined;
@@ -194,6 +199,15 @@ export function setupEditor(channel: Channel) {
     contrast = undefined;
     overlay.marks([]);
     if (stale) channel.emit(EVENTS.CONTRAST_STALE, { storyId });
+  };
+
+  /** Stops watching the page for the last token lint. With `stale`, the manager is told that its result no longer holds */
+  const clearTokenLint = (stale: boolean) => {
+    if (!tokenLint) return;
+    const { storyId } = tokenLint;
+    tokenLint.stop();
+    tokenLint = undefined;
+    if (stale) channel.emit(EVENTS.TOKENLINT_STALE, { storyId });
   };
 
   /** Counts the times the manager has taken the labels back: a check that began before one is dropped */
@@ -555,6 +569,26 @@ export function setupEditor(channel: Channel) {
       answer({ requestId, ok: false, error: 'The page could not be read' });
     }
   });
+  channel.on(EVENTS.TOKENLINT_CLEAR, () => clearTokenLint(false));
+  channel.on(EVENTS.TOKENLINT, (request: TokenLintRequest | null) => {
+    const requestId = typeof request?.requestId === 'string' ? request.requestId.slice(0, 80) : '';
+    if (!request || !requestId) return;
+    clearTokenLint(false);
+    const mount = typeof request.storyId === 'string' ? mountFor(request.storyId) : undefined;
+    let done: TokenLintDone;
+    try {
+      if (!mount) done = { requestId, ok: false, error: 'That story is not on the page' };
+      else {
+        const report = scanTokenLint(mount.storyId, mount, overlay.container);
+        tokenLint = { storyId: mount.storyId, stop: watchStale(() => clearTokenLint(true)) };
+        done = { requestId, ok: true, report };
+      }
+    } catch {
+      // The manager waits for an answer: a page that cannot be read is an answer too
+      done = { requestId, ok: false, error: 'The page could not be read' };
+    }
+    channel.emit(EVENTS.TOKENLINT_DONE, done);
+  });
   channel.on(EVENTS.CONTRAST_CLEAR, () => clearContrast(false));
   channel.on(EVENTS.CONTRAST, (request: ContrastRequest | null) => {
     const requestId = typeof request?.requestId === 'string' ? request.requestId.slice(0, 80) : '';
@@ -681,6 +715,7 @@ export function setupEditor(channel: Channel) {
     // A new render is a new page: what a check said about the last one does not carry over
     clearContrast(true);
     clearA11y(true);
+    clearTokenLint(true);
     // The theme or the root a token is read from can differ for a new story
     for (const reread of Object.values(catalogs)) reread(false);
     inline?.close(false);

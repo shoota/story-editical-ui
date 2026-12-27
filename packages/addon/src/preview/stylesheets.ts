@@ -7,14 +7,23 @@ import { UI_ATTR } from './overlay.ts';
 /** The rules the addon has put into the page's own sheets (copies that force a state): not the page's, so no catalog reads them */
 export const ownRules = new WeakSet<CSSRule>();
 
-/** The style elements the addon itself writes (overrides and the live preview of a drag) */
-const isOwnSheet = (sheet: CSSStyleSheet) => {
+/**
+ * The style elements the addon itself writes: the overrides (what the user changed and saved or
+ * has as a draft) and the live preview of a drag. A scan that asks what the user has written in
+ * this tool can ask for the overrides; the live preview is never the page's
+ */
+const isOwnSheet = (sheet: CSSStyleSheet, withEdits: boolean) => {
   const node = sheet.ownerNode;
-  return (
-    node instanceof HTMLElement &&
-    (node.dataset.storyEditor !== undefined || node.dataset.storyEditorLive !== undefined)
-  );
+  if (!(node instanceof HTMLElement)) return false;
+  if (node.dataset.storyEditorLive !== undefined) return true;
+  return node.dataset.storyEditor !== undefined && !withEdits;
 };
+
+/** Whether a rule is in the sheet that the addon writes the overrides in */
+export function isEditsSheet(rule: CSSRule): boolean {
+  const node = rule.parentStyleSheet?.ownerNode;
+  return node instanceof HTMLElement && node.dataset.storyEditor !== undefined;
+}
 
 /**
  * `@media (prefers-color-scheme: dark)` for a grouping rule, built from the parts the browser
@@ -33,7 +42,12 @@ export interface RuleVisitor {
   /** A style rule, also one written inside another (`parent` is then the selector it is nested in) */
   style?(rule: CSSStyleRule, context: string[], parent: string): void;
   /** Declarations written straight inside a nested at-rule (`CSSNestedDeclarations`) */
-  declarations?(style: CSSStyleDeclaration, selector: string, context: string[]): void;
+  declarations?(
+    style: CSSStyleDeclaration,
+    selector: string,
+    context: string[],
+    rule: CSSRule,
+  ): void;
   property?(rule: CSSPropertyRule): void;
 }
 
@@ -45,7 +59,10 @@ const MAX_DEPTH = 12;
  * will not let us read (cross-origin without CORS) are counted and skipped, and so are disabled
  * sheets and the addon's own.
  */
-export function walkStyleSheets(visitor: RuleVisitor): { unreadable: number } {
+export function walkStyleSheets(
+  visitor: RuleVisitor,
+  options: { edits?: boolean } = {},
+): { unreadable: number } {
   const seen = new Set<CSSStyleSheet>();
   let unreadable = 0;
 
@@ -65,13 +82,13 @@ export function walkStyleSheets(visitor: RuleVisitor): { unreadable: number } {
         walk((rule as CSSGroupingRule).cssRules, [...context, headOf(rule)], parent, depth + 1);
       } else if ('style' in rule) {
         // `:root { @media (…) { --bg: … } }` reports the declarations as this kind of rule
-        visitor.declarations?.((rule as CSSStyleRule).style, parent, context);
+        visitor.declarations?.((rule as CSSStyleRule).style, parent, context, rule);
       }
     }
   };
 
   const visit = (sheet: CSSStyleSheet, context: string[], depth: number) => {
-    if (seen.has(sheet) || sheet.disabled || isOwnSheet(sheet)) return;
+    if (seen.has(sheet) || sheet.disabled || isOwnSheet(sheet, options.edits === true)) return;
     seen.add(sheet);
     let rules: CSSRuleList;
     try {
