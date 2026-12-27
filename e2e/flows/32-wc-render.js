@@ -254,7 +254,41 @@ async (page) => {
       });
       expect('a second card goes into the first, with its args (a list as a property)', out.afterNested.inside && out.afterNested.items === '[1,2,3]' && out.afterNested.heading === 'With items', out.afterNested);
 
-      // (8) Duplicate, wrap, move and delete work on the element and keep what it is
+      // (8) A layer dragged onto a custom element goes inside it, as onto an element; then the
+      // page is put back with an undo
+      await layer(/^p element/).first().dragTo(layer(/^Card element/).first());
+      await page.waitForTimeout(1200);
+      draft = (await drafts())?.[HOST];
+      out.dragged = {
+        inCard: find(draft.design.nodes, 'n2').children.map((c) => c.id).includes('n8'),
+        inDom: await frame.locator('#storybook-root').evaluate((root) => root.querySelectorAll('se-card[data-se-node="n2"] > p[data-se-node="n8"]').length),
+      };
+      expect('dragging a layer onto a custom element puts it inside', out.dragged.inCard && out.dragged.inDom === 1, out.dragged);
+      await panel.getByRole('button', { name: 'Undo' }).first().click();
+      await page.waitForTimeout(800);
+      expect('an undo puts it back', (await frame.locator('#storybook-root se-card[data-se-node="n2"] > p').count()) === 0);
+
+      // A drag on the canvas: over the middle of a custom element, in the padding of its shadow root
+      // (no slotted child there), the line says "inside" and the node goes into it
+      await editMode(true);
+      const from = await frame.locator('#storybook-root p[data-se-node="n8"]').boundingBox();
+      const cardBox = await frame.locator('#storybook-root se-card[data-se-node="n2"]').boundingBox();
+      const over = { x: cardBox.x + 8, y: cardBox.y + cardBox.height * 0.4 };
+      await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(from.x + from.width / 2 + 12, from.y + from.height / 2 - 12, { steps: 3 });
+      await page.mouse.move(over.x, over.y, { steps: 8 });
+      const line = await frame.locator('html > [data-se-drop]').evaluate((e) => ({ w: e.getBoundingClientRect().width, h: e.getBoundingClientRect().height })).catch(() => null);
+      await page.mouse.up();
+      await page.waitForTimeout(1200);
+      draft = (await drafts())?.[HOST];
+      out.canvasDrop = { line, inCard: find(draft.design.nodes, 'n2').children.map((c) => c.id).includes('n8'), holds: await frame.locator('#storybook-root se-card[data-se-node="n2"]').getAttribute('data-se-holds') };
+      expect('the element of a custom element is marked as one that holds nodes', out.canvasDrop.holds === '', out.canvasDrop);
+      expect('a drag on the canvas over the middle of a custom element puts the node inside it', out.canvasDrop.line !== null && out.canvasDrop.inCard, out.canvasDrop);
+      await panel.getByRole('button', { name: 'Undo' }).first().click();
+      await page.waitForTimeout(800);
+
+      // Duplicate, wrap, move and delete work on the element and keep what it is
       await selectLayer('Card');
       await panel.getByRole('button', { name: 'Move Card down' }).click();
       await page.waitForTimeout(700);
@@ -311,6 +345,23 @@ async (page) => {
       }));
       expect('the late element had its property set (the page waited for the definition)', out.late.late === '[1,2]', out.late);
       expect('the one that is never defined is in the page with its attribute, and nothing is blocked', out.late.never === '3' && out.late.stamps.join() === 'n1:se-late,n2:se-never,n3:p' && out.late.placeholders === 0, out.late);
+
+      // (11) An element that is defined after the page stopped waiting is made again once it is
+      // Not through `open`: its waits are longer than the time the element has before it is defined
+      await page.goto(`${base}screens-wcpage--slow`, { timeout: 60000 });
+      await frame.locator('#storybook-root se-slow').first().waitFor({ state: 'attached', timeout: 60000 });
+      out.slowFirst = await frame.locator('#storybook-root').evaluate((root) => {
+        const slow = root.querySelector('se-slow');
+        slow.__first = true;
+        return { got: slow.getAttribute('data-got'), items: slow.getAttribute('items') };
+      });
+      expect('until it is defined the element has only its attribute', out.slowFirst.got === null && out.slowFirst.items === '7,8', out.slowFirst);
+      await frame.locator('#storybook-root se-slow[data-got]').waitFor({ state: 'attached', timeout: 15000 });
+      out.slowLater = await frame.locator('#storybook-root').evaluate((root) => {
+        const all = [...root.querySelectorAll('se-slow')];
+        return { n: all.length, got: all[0]?.getAttribute('data-got') ?? null, first: all[0]?.__first ?? false, stamps: [...root.querySelectorAll('[data-se-node]')].map((e) => `${e.getAttribute('data-se-node')}:${e.localName}`) };
+      });
+      expect('once defined it is a new element that has its property, in the same node', out.slowLater.n === 1 && out.slowLater.got === '[7,8]' && out.slowLater.first === false && out.slowLater.stamps.join() === 'n1:se-slow,n2:p', out.slowLater);
 
       out.errors = errors.filter((e) => !/404/.test(e));
       expect('no console error', out.errors.length === 0, out.errors);

@@ -55,7 +55,8 @@ const isPrimitive = (value: unknown): value is Primitive =>
 /**
  * The prop names the inspector may write: what a node's props can carry for the value its field
  * gives, and never the children (they are layers). A name that starts with "on" can only be a switch,
- * a number or a list: a text under it is refused by the document, so it would never be written
+ * a number or an object: a text or a list under it is refused by the document, so it would never be
+ * written
  */
 const isSpecName = (name: unknown, kind: PropKind, options?: Primitive[]): name is string => {
   if (!isArgName(name) || name === 'children') return false;
@@ -65,7 +66,7 @@ const isSpecName = (name: unknown, kind: PropKind, options?: Primitive[]): name 
       : kind === 'number'
         ? 0
         : kind === 'json'
-          ? []
+          ? {}
           : kind === 'select' && options?.every((option) => typeof option !== 'string')
             ? 0
             : '';

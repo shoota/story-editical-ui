@@ -9,6 +9,8 @@
 //              be seen
 //   se-badge   an inline element with a default slot, and a `tone` attribute it reflects to a class
 //   se-late    defined 700 ms after its module is loaded (a property set before that is lost)
+//   se-slow    defined 6 s after its module is loaded: later than a page waits (2 s), so it is
+//              shown first with attributes only and made again once it is defined
 //   (se-never  is never defined)
 
 // A module (not a script), so that the copies in two examples do not share a scope
@@ -76,6 +78,9 @@ class SeLate extends HTMLElement {
   }
 }
 
+class SeSlow extends SeLate {}
+
 define('se-card', SeCard);
 define('se-badge', SeBadge);
 setTimeout(() => define('se-late', SeLate), 700);
+setTimeout(() => define('se-slow', SeSlow), 6000);

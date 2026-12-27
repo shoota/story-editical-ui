@@ -126,6 +126,8 @@ export const emptyDesign = (): DesignDoc => ({ version: DESIGN_VERSION, nodes: [
 export const NODE_ATTR = 'data-se-node';
 /** Set next to `NODE_ATTR` on an element whose stamp was put there from outside (a component's) */
 export const NODE_STAMP_ATTR = 'data-se-stamped';
+/** Written by the page on the element of a custom element node, which holds other nodes (a drag may drop inside it) */
+export const HOLDS_ATTR = 'data-se-holds';
 
 export const isNodeId = (id: unknown): id is string =>
   typeof id === 'string' && /^n\d{1,6}$/.test(id);
@@ -201,12 +203,16 @@ const FORBIDDEN_KEY_ANY_CASE = /^(?:dangerouslySetInnerHTML|innerHTML|outerHTML|
 /** The editor's own marks: a prop that forges one would make two elements answer to one node */
 const EDITOR_MARK = /^data-se-/i;
 /**
- * An event handler under any spelling. A prop named `onClick` can only be a handler. A string under
- * a name that starts with "on" is refused wherever it is: React turns `onclick="…"` on a custom
- * element into an inline handler attribute, and a browser runs whatever it holds
+ * An event handler under any spelling. A prop named `onClick` can only be a handler. Under any
+ * other spelling that starts with "on" (`onclick`, `Onclick`, `ONCLICK`) a text or a list is
+ * refused wherever it is: React writes a prop it does not know as an attribute under the name it
+ * was given (the text a list makes of its items), a browser lower-cases the name of an attribute
+ * it is given, and a list under `Onclick` became `onclick="…"` on a custom element (measured: it
+ * ran on a click, and with `Onfocus` and `autofocus` it ran with no click). A switch, a number,
+ * `null` or an object makes no code (an object is `[object Object]`), so those are values
  */
 const isHandlerName = (key: string, value: unknown) =>
-  /^on[A-Z]/.test(key) || (typeof value === 'string' && /^on/i.test(key));
+  /^on[A-Z]/.test(key) || (/^on/i.test(key) && (typeof value === 'string' || Array.isArray(value)));
 
 const isForbiddenKey = (key: string, value: unknown) =>
   FORBIDDEN_KEY.test(key) ||
@@ -318,7 +324,8 @@ export const MAX_BINDINGS = 20;
 
 /**
  * A prop name that props may carry, for the kind of value it is given (`only` and `online` may be
- * switches, but a text under a name that starts with "on" is refused: see `isHandlerName`)
+ * switches or numbers, but a text or a list under a name that starts with "on" is refused: see
+ * `isHandlerName`)
  */
 export const isPropName = (prop: string, value: unknown) =>
   prop.length <= 60 && !FORBIDDEN_PROP.test(prop) && !isForbiddenKey(prop, value);

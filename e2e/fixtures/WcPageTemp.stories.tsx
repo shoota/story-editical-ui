@@ -1,5 +1,5 @@
 // Design pages for the webComponents flows, built on the stories next to it (WcCardTemp,
-// WcBadgeTemp, WcLateTemp, WcNeverTemp, WcPlainTagTemp, WcReservedTemp). Used by
+// WcBadgeTemp, WcLateTemp, WcSlowTemp, WcNeverTemp, WcPlainTagTemp, WcReservedTemp). Used by
 // e2e/flows/32-wc-*.js, which copy these files into examples/radix-themes/src/screens/ (or
 // examples/react-vite/src/screens/) for the run and delete them again.
 //
@@ -10,6 +10,7 @@
 //             component, a component's story marked as a custom element, a plain tag's story, one of
 //             the reserved names
 //   Late      a custom element that is defined 700 ms after its story loads, and one that never is
+//   Slow      a custom element that is defined 6 s after its module loads, later than a page waits
 export default { title: 'Screens/WcPage' };
 
 const card = 'screens-wccard--default';
@@ -135,6 +136,32 @@ export const Late = {
             kind: 'element',
             tag: 'p',
             children: [{ id: 'n4', kind: 'text', text: 'after' }],
+          },
+        ],
+      },
+    },
+  },
+};
+
+export const Slow = {
+  parameters: {
+    storyEditor: {
+      design: {
+        version: 1,
+        nodes: [
+          {
+            id: 'n1',
+            kind: 'component',
+            story: 'screens-wcslow--default',
+            element: true,
+            name: 'Slow',
+            props: { items: [7, 8] },
+          },
+          {
+            id: 'n2',
+            kind: 'element',
+            tag: 'p',
+            children: [{ id: 'n3', kind: 'text', text: 'after' }],
           },
         ],
       },

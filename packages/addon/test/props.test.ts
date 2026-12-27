@@ -299,8 +299,8 @@ describe('parsePropSpecs', () => {
         { name: 'online', kind: 'number' },
         { name: 'onions', kind: 'json' },
         { name: 'onset', kind: 'select', options: [1, 2] },
-        // A lowercase handler name that holds a number or a list is a value, not code: the
-        // document accepts it (a text under it is refused), and so does the inspector
+        // A lowercase handler name that holds a number or an object is a value, not code: the
+        // document accepts it (a text or a list under it is refused), and so does the inspector
         { name: 'onclick', kind: 'json' },
         { name: 'onerror', kind: 'number' },
         { name: 'onload', kind: 'text' },
@@ -317,6 +317,9 @@ describe('parsePropSpecs', () => {
     const design = doc({});
     assert.ok('doc' in writeProp(design, 'n1', 'only', true, {}));
     assert.ok('error' in writeProp(design, 'n1', 'onboarding', 'x', {}));
+    // A list is the text its items make (`Onclick: ['x']` became `onclick="x"`), so it is refused too
+    assert.ok('error' in writeProp(design, 'n1', 'onions', ['x'], {}));
+    assert.ok('doc' in writeProp(design, 'n1', 'onions', { a: 1 }, {}));
   });
 
   test('anything that is not a list is no specs, and a long list is cut', () => {

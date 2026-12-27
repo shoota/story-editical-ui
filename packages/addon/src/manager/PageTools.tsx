@@ -106,7 +106,7 @@ export function PageTools({
           Unwrap
         </Button>
       </Row>
-      {inElement && node.kind !== 'text' && (
+      {inElement && node.kind !== 'text' && !(node.kind === 'component' && node.embed) && (
         <SlotField storyId={storyId} node={node} parentLabel={nodeLabel(parentNode)} run={run} />
       )}
       {isContainer(node) && <AutoLayout storyId={storyId} selection={selection} />}

@@ -262,6 +262,45 @@ describe('what a custom element is given, since props go onto the element', () =
     refused(doc([{ ...card, props: { onclick: 'alert(1)' } }]));
     refused(doc([{ ...card, props: { href: 'javascript:alert(1)' } }]));
   });
+
+  test('a handler is refused under any spelling, holding a text or a list', () => {
+    // React writes a prop it does not know as an attribute under the name it was given and the
+    // browser lower-cases it: `Onclick: ['x']` was `onclick="x"` on a custom element, and ran
+    for (const name of [
+      'onclick',
+      'Onclick',
+      'ONCLICK',
+      'oNclick',
+      'onfocus',
+      'Onfocus',
+      'onload',
+    ]) {
+      for (const value of ['alert(1)', ['alert(1)'], [['alert(1)']], [], ['a', 'b']]) {
+        refused(doc([{ ...card, props: { [name]: value } }]));
+        refused(doc([{ ...card, props: { items: [{ [name]: value }] } }]));
+      }
+    }
+    // A camel-case handler is refused whatever it holds
+    for (const value of [true, 1, null, 'x', ['x']]) {
+      refused(doc([{ ...card, props: { onClick: value } }]));
+    }
+  });
+
+  test('a name that starts with "on" is a prop when it holds a switch, a number, null or an object', () => {
+    const props = {
+      only: true,
+      online: 3,
+      once: false,
+      onboarding: null,
+      ongoing: 0,
+      Onclick: 5,
+      ONFOCUS: { a: ['x'] },
+    };
+    const checked = accepted(doc([{ ...card, props }]));
+    assert.deepEqual((checked.nodes[0] as ComponentNode).props, props);
+    // and a name that only has "on" inside is any prop
+    accepted(doc([{ ...card, props: { icon: ['a'], button: { a: 1 }, canon: 'x' } }]));
+  });
 });
 
 describe('the slot attribute', () => {
@@ -556,8 +595,11 @@ describe('export of a custom element', () => {
       imports: { 'example-card--primary': { element: tag } },
     });
     assert.equal(notes.length, 1);
-    assert.ok(notes[0]!.length <= 200, String(notes[0]!.length));
-    assert.match(notes[0]!, /JSX\.IntrinsicElements/);
+    // The longest tag a note names still has the whole of its advice (a note is cut at 200 characters)
+    assert.match(
+      notes[0]!,
+      new RegExp(`^${tag}.*JSX\\.IntrinsicElements in a TypeScript project$`),
+    );
   });
 });
 
@@ -785,7 +827,7 @@ export const Default = {
     assert.equal(await readFile(file, 'utf8'), before);
   });
 
-  test('a document the request leaves out is not checked, and a null one has none', async () => {
+  test('a document the request leaves out keeps the file as it is, and a null one removes the page', async () => {
     const file = await setup(withElement);
     await saveOverrides(
       file,
@@ -796,5 +838,15 @@ export const Default = {
       false,
     );
     assert.match(await readFile(file, 'utf8'), /element: true/);
+    const removed = await setup(withElement);
+    await saveOverrides(
+      removed,
+      { ...request(removed, undefined), design: null },
+      true,
+      true,
+      true,
+      false,
+    );
+    assert.doesNotMatch(await readFile(removed, 'utf8'), /element: true/);
   });
 });

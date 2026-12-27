@@ -23,6 +23,11 @@ export type StoryEntry =
       title: string;
       name: string;
       initialArgs: Record<string, unknown>;
+      /**
+       * Counted up when a custom element is defined after the page stopped waiting for it, so that
+       * the page makes the element again (a property is only set on an element made with its class)
+       */
+      generation?: number;
       /** Storybook's description of the component's args. Anything: it is reduced where it is used */
       argTypes: unknown;
       /**
@@ -94,17 +99,32 @@ export const DEFINE_WAIT_MS = 2000;
  * it is, not refused: a library that defines elements when they first appear would otherwise
  * never show one
  */
-function whenDefined(tag: string): Promise<void> {
+function whenDefined(tag: string): Promise<boolean> {
   const registry: CustomElementRegistry | undefined = window.customElements;
-  if (!registry || registry.get(tag)) return Promise.resolve();
+  if (!registry || registry.get(tag)) return Promise.resolve(true);
   return new Promise((resolve) => {
-    const timer = setTimeout(resolve, DEFINE_WAIT_MS);
+    const timer = setTimeout(() => resolve(false), DEFINE_WAIT_MS);
     const done = () => {
       clearTimeout(timer);
-      resolve();
+      resolve(true);
     };
     registry.whenDefined(tag).then(done, done);
   });
+}
+
+/**
+ * An element that was not defined when the page stopped waiting is made again once it is: the
+ * entry is published with a new `generation`, which changes the key of the element
+ */
+function remakeWhenDefined(id: string, tag: string) {
+  window.customElements.whenDefined(tag).then(
+    () => {
+      const known = entries.get(id);
+      if (known?.status === 'ready')
+        publish(id, { ...known, generation: (known.generation ?? 0) + 1 });
+    },
+    () => {},
+  );
 }
 
 /**
@@ -217,7 +237,9 @@ export function loadStoryEntry(id: string): Promise<StoryEntry> {
           ? (story.initialArgs as Record<string, unknown>)
           : {};
       const component = componentOf(story.component);
-      if (typeof component === 'string') await whenDefined(component);
+      if (typeof component === 'string' && !(await whenDefined(component))) {
+        remakeWhenDefined(id, component);
+      }
       return {
         status: 'ready',
         component,

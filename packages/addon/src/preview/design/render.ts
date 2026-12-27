@@ -7,12 +7,14 @@ import {
   useLayoutEffect,
   useMemo,
   useSyncExternalStore,
+  version as reactVersion,
 } from 'react';
 import {
   type ComponentNode,
   type DesignDoc,
   type DesignNode,
   type ElementNode,
+  HOLDS_ATTR,
   isVoidTag,
   NODE_ATTR,
   propsOf,
@@ -21,6 +23,7 @@ import {
 } from '../../shared/design.ts';
 import { type Args, MAX_READ_ARGS, sanitizeArgs } from '../../shared/args.ts';
 import { DRAFT_KEY, parseDrafts } from '../../shared/overrides.ts';
+import { refusedHostProp, reactWritesProperties } from './host-props.ts';
 import { SeNode, stampNodes } from './stamp.ts';
 import {
   loadStoryEntry,
@@ -110,6 +113,17 @@ function EmbeddedStory(props: {
   return props.render(stable);
 }
 
+/** Why a custom element cannot be made with these props, if it cannot */
+function elementReason(story: string, props: Record<string, unknown>): string | undefined {
+  if (!reactWritesProperties(reactVersion)) {
+    return `${story}: Custom elements need React 19 (this page has React ${reactVersion}, which writes every prop as a text attribute)`;
+  }
+  const name = refusedHostProp(Object.keys(props));
+  return name === undefined
+    ? undefined
+    : `${story}: The prop "${name.slice(0, 40)}" is a name that every element uses itself (a method, an event handler, or a property that is not for setting): give it another name`;
+}
+
 function renderComponent(node: ComponentNode, args: Args): ReactNode {
   const entry = storyEntry(node.story);
   // Not loaded yet: ask. The page renders again when it arrives
@@ -130,7 +144,9 @@ function renderComponent(node: ComponentNode, args: Args): ReactNode {
               ? `${node.story}: ${NOT_ELEMENT}`
               : !node.embed && !node.element && typeof entry.component === 'string'
                 ? `${node.story}: ${IS_ELEMENT}`
-                : undefined;
+                : !node.embed && node.element
+                  ? elementReason(node.story, props)
+                  : undefined;
   // The story's own render when the node embeds the story, its component otherwise
   const shown =
     entry?.status === 'ready' && !reason
@@ -140,7 +156,16 @@ function renderComponent(node: ComponentNode, args: Args): ReactNode {
             render: entry.renderStory!,
             args: { ...props },
           })
-        : createElement(entry.component as never, { ...props }, ...kids)
+        : createElement(
+            entry.component as never,
+            // The key changes when an element is defined after the page stopped waiting for it, so
+            // that it is made again with its class (a property is only set on an element that has
+            // one). The mark says that a drag on the canvas may drop inside it
+            typeof entry.component === 'string'
+              ? { ...props, key: `g${entry.generation ?? 0}`, [HOLDS_ATTR]: '' }
+              : { ...props },
+            ...kids,
+          )
       : undefined;
   return createElement(
     Boundary,

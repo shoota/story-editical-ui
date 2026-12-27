@@ -43,6 +43,8 @@ async (page) => {
             alert: [...root.querySelectorAll('[role="alert"]:not([data-se-placeholder])')].map((e) => e.textContent),
             images: root.querySelectorAll('img').length,
             paragraphs: root.querySelectorAll('p').length,
+            // An inline handler is an attribute whose name starts with "on", in any case
+            handlerAttrs: [...root.querySelectorAll('*')].flatMap((e) => e.getAttributeNames().filter((n) => /^on/i.test(n)).map((n) => `${e.localName}[${n}]`)),
             deepest: cards.reduce((n, c) => Math.max(n, (function depth(e) { let d = 0; for (let p = e.parentElement; p; p = p.parentElement) if (p.localName === 'se-card') d++; return d; })(c)), 0),
           };
         });
@@ -63,6 +65,11 @@ async (page) => {
         ['a prop deep in a value', el('n1', { props: { items: [{ a: { outerHTML: hostile } }] } })],
         ['a prop dangerouslySetInnerHTML', el('n1', { props: { dangerouslySetInnerHTML: { __html: hostile } } })],
         ['a prop that is a handler (text)', el('n1', { props: { onclick: 'window.__pwn=1' } })],
+        ['a handler in another case holding a list', el('n1', { props: { heading: 'a', Onclick: ['window.__pwn=1'] } })],
+        ['a handler in capitals holding a list', el('n1', { props: { heading: 'a', ONCLICK: ['window.__pwn=1', 'x'] } })],
+        ['a focus handler with autofocus', el('n1', { props: { heading: 'a', tabIndex: 0, autofocus: true, Onfocus: ['window.__pwn=1'] } })],
+        ['a handler in a mixed case holding a list in a list', el('n1', { props: { oNclick: [['window.__pwn=1']] } })],
+        ['a handler in another case deep in a value', el('n1', { props: { items: [{ Onclick: ['window.__pwn=1'] }] } })],
         ['a prop style', el('n1', { props: { style: 'background:red' } })],
         ['a slot with a quote', el('n1', { children: [span({ slot: 'a" onmouseover="window.__pwn=1' })] })],
         ['a slot that is empty', el('n1', { children: [span({ slot: '' })] })],
@@ -77,11 +84,16 @@ async (page) => {
           shown,
         );
         expect(`${name}: nothing ran`, (await pwned()) === null);
+        // What would have run on a click, a focus or a hover is not on the page either
+        await frame.locator('#storybook-root se-card').first().click({ force: true, timeout: 3000 });
+        await frame.locator('#storybook-root se-card').first().focus();
+        await page.waitForTimeout(200);
+        expect(`${name}: no inline handler is on the page, and nothing ran after a click and a focus`, shown.handlerAttrs.length === 0 && (await pwned()) === null, shown.handlerAttrs);
       }
 
       // (2) A valid document that asks for things an element does not do, or that is not there
       const odd = await show([
-        el('n1', { props: { heading: 'ordinary', id: 'mine', className: 'a b', title: 't', tabIndex: 3, textContent: 'replaced?', part: 'p' } }),
+        el('n1', { props: { heading: 'ordinary', id: 'mine', className: 'a b', title: 't', tabIndex: 3, part: 'p' } }),
         el('n2', { props: { shadowRoot: 'x' } }),
         el('n3', {}, 'radix-button--solid'),
         el('n4', { props: { items: [4] } }, 'screens-nothing--here'),
@@ -93,7 +105,6 @@ async (page) => {
         ['heading=ordinary', 'id=mine', 'class=a b', 'title=t', 'tabindex=3', 'part=p'].every((a) => odd.attrs?.includes(a)),
         odd.attrs,
       );
-      expect('a textContent prop does not replace what the element holds', odd.text === '', odd.text);
       expect(
         'a prop the element has only a getter for is a failure that stays in its node: a placeholder, and the rest is there',
         odd.placeholders.some((t) => /shadowRoot/.test(t)) && odd.paragraphs === 1,
@@ -106,6 +117,29 @@ async (page) => {
       );
       expect('one card was made from the four, the one that was given only ordinary props', odd.cards === 1, odd.cards);
       expect('nothing ran', (await pwned()) === null);
+
+      // (2b) A prop named like a member of every element: React would set it as a property on the
+      // element, replacing a method that the editor calls (`hasAttribute` took the whole story down)
+      const after = { id: 'n9', kind: 'element', tag: 'p', children: [{ id: 'n10', kind: 'text', text: 'after' }] };
+      out.hostProps = {};
+      for (const name of ['hasAttribute', 'getAttribute', 'setAttribute', 'closest', 'remove', 'attributes', 'outerText', 'innerText', 'textContent', 'nodeValue', 'dataset', 'toString', 'classList', 'onclick', 'Onclick', 'ONFOCUS']) {
+        const mark = errors.length;
+        const shown = await show([el('n1', { props: { heading: 'a', [name]: 1 } }), after]);
+        out.hostProps[name] = { cards: shown.cards, paragraphs: shown.paragraphs, placeholders: shown.placeholders.map((t) => t.slice(0, 140)) };
+        expect(
+          `a prop ${name} is a placeholder that names it, and the paragraph after it renders`,
+          shown.cards === 0 && shown.paragraphs === 1 && shown.placeholders.length === 1 && shown.placeholders[0].includes(`"${name}"`),
+          out.hostProps[name],
+        );
+        expect(`a prop ${name}: no error was thrown`, errors.length === mark, errors.slice(mark, mark + 2));
+      }
+      const settable = await show([el('n1', { props: { heading: 'b', id: 'i', className: 'c', title: 't', hidden: true, tabIndex: 2, slot: 's', part: 'p', role: 'note', 'aria-label': 'l', lang: 'en', dir: 'ltr' } })]);
+      out.settable = settable;
+      expect(
+        'the names that every element is meant to be given are still set',
+        settable.cards === 1 && settable.placeholders.length === 0 && ['heading=b', 'id=i', 'class=c', 'title=t', 'hidden=', 'tabindex=2', 'slot=s', 'part=p', 'role=note', 'aria-label=l', 'lang=en', 'dir=ltr'].every((a) => settable.attrs.includes(a)),
+        settable.attrs,
+      );
 
       // (3) Many elements, and elements in elements to the depth the document allows
       const many = Array.from({ length: 300 }, (_, i) => el(`n${i + 1}`, { props: { tone: `t${i}` }, children: [] }, BADGE));
