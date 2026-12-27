@@ -159,6 +159,19 @@ export function matchableNested(selectors: readonly string[]): string | undefine
   return matchableSelector(selector);
 }
 
+/**
+ * Whether a selector names a state that comes and goes (`:hover`, `:focus-visible`…) anywhere, also
+ * inside `:is()` or `:not()`, where `matchableSelector` leaves it. A rule with one may apply
+ * when the state is there and not now. A name in an escape (`.a\:hover`) counts too: the answer
+ * errs towards "may apply"
+ */
+export function mentionsState(selector: string): boolean {
+  for (const match of selector.matchAll(/:([A-Za-z-]+)/g)) {
+    if (DYNAMIC.has(match[1]!.toLowerCase())) return true;
+  }
+  return false;
+}
+
 /** The parts of a selector list, split at the commas that are not inside parentheses, strings or brackets */
 function splitList(text: string): string[] {
   const parts: string[] = [];

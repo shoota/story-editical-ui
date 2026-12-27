@@ -29,6 +29,7 @@ import {
   parseContrastReport,
 } from '../shared/contrast.ts';
 import { type CvdMode } from '../shared/cvd.ts';
+import { type CssCoverageReport, parseCssCoverageReport } from '../shared/csscoverage.ts';
 import { parseTokenLintReport, type TokenLintReport } from '../shared/tokenlint.ts';
 import { defaultFeatures, type Features, resolveFeatures } from '../shared/features.ts';
 import { type ClassCatalog, cleanElementClasses, parseClassCatalog } from '../shared/classes.ts';
@@ -89,6 +90,8 @@ import {
   type CommitEdit,
   type ContrastDone,
   type ContrastRequest,
+  type CssCoverageDone,
+  type CssCoverageRequest,
   type TokenLintDone,
   type TokenLintRequest,
   type DesignDescribed,
@@ -185,6 +188,8 @@ interface State {
   contrast?: ContrastState;
   /** The last token lint (feature `tokenLint`) */
   tokenLint?: TokenLintState;
+  /** The last coverage report (feature `cssCoverage`) */
+  cssCoverage?: CssCoverageState;
   /** The last accessibility check (feature `a11yOutline`) */
   a11y?: A11yState;
   /** The color-vision simulation that is on the canvas now (feature `cvdSimulation`), if any */
@@ -204,6 +209,11 @@ export type ContrastState =
 export type TokenLintState =
   | { storyId: string; status: 'running' }
   | { storyId: string; status: 'done' | 'stale'; report: TokenLintReport }
+  | { storyId: string; status: 'error'; error: string };
+
+export type CssCoverageState =
+  | { storyId: string; status: 'running' }
+  | { storyId: string; status: 'done' | 'stale'; report: CssCoverageReport }
   | { storyId: string; status: 'error'; error: string };
 
 export type A11yState =
@@ -1122,6 +1132,41 @@ export function requestTokenLint(storyId: string, timeoutMs = 15_000) {
   });
 }
 
+/** Which classes and tokens a story uses, from the preview. The answer is checked here: the preview is page code */
+export function requestCssCoverage(storyId: string, timeoutMs = 15_000) {
+  const channel = addons.getChannel();
+  const requestId = createId();
+  return new Promise<CssCoverageReport>((resolve, reject) => {
+    const done = () => {
+      clearTimeout(timer);
+      channel.off(EVENTS.CSSCOVERAGE_DONE, onAnswer);
+    };
+    const onAnswer = (message: CssCoverageDone) => {
+      if (message?.requestId !== requestId) return;
+      done();
+      if (message.ok) {
+        const report = parseCssCoverageReport(message.report);
+        if (report && report.storyId === storyId) resolve(report);
+        else reject(new Error('The answer could not be read'));
+      } else {
+        reject(
+          new Error(
+            typeof message.error === 'string'
+              ? message.error.slice(0, 200)
+              : 'The answer could not be read',
+          ),
+        );
+      }
+    };
+    const timer = setTimeout(() => {
+      done();
+      reject(new Error('No answer from the preview'));
+    }, timeoutMs);
+    channel.on(EVENTS.CSSCOVERAGE_DONE, onAnswer);
+    channel.emit(EVENTS.CSSCOVERAGE, { requestId, storyId } satisfies CssCoverageRequest);
+  });
+}
+
 /** The landmarks, headings, Tab order and names of a story, from the preview. The answer is checked here: the preview is page code */
 export function requestA11y(storyId: string, timeoutMs = 15_000) {
   const channel = addons.getChannel();
@@ -1294,6 +1339,31 @@ export function clearTokenLint() {
   if (!state.tokenLint) return;
   addons.getChannel().emit(EVENTS.TOKENLINT_CLEAR);
   setState({ tokenLint: undefined });
+}
+
+let cssCoverageRun = 0;
+
+/** Reads which classes and tokens a story uses and keeps the answer in the store. Does nothing while the feature is off */
+export async function runCssCoverage(storyId: string) {
+  if (!state.featuresKnown || !state.features.cssCoverage) return;
+  const run = ++cssCoverageRun;
+  setState({ cssCoverage: { storyId, status: 'running' } });
+  try {
+    const report = await requestCssCoverage(storyId);
+    if (run === cssCoverageRun) setState({ cssCoverage: { storyId, status: 'done', report } });
+  } catch (error) {
+    if (run !== cssCoverageRun) return;
+    const text = error instanceof Error ? error.message : 'Failed';
+    setState({ cssCoverage: { storyId, status: 'error', error: text } });
+  }
+}
+
+/** Forgets the last coverage report and tells the preview to stop watching the page for it */
+export function clearCssCoverage() {
+  cssCoverageRun++;
+  if (!state.cssCoverage) return;
+  addons.getChannel().emit(EVENTS.CSSCOVERAGE_CLEAR);
+  setState({ cssCoverage: undefined });
 }
 
 let a11yRun = 0;
@@ -1471,12 +1541,14 @@ export function connect(channel: Channel, storybookApi: StorybookApi) {
     contrastRun++;
     a11yRun++;
     tokenLintRun++;
+    cssCoverageRun++;
     // The preview starts without distances, so the switch does too
     setState({
       editMode: false,
       selection: undefined,
       contrast: undefined,
       tokenLint: undefined,
+      cssCoverage: undefined,
       a11y: undefined,
       redlines: false,
     });
@@ -1495,6 +1567,12 @@ export function connect(channel: Channel, storybookApi: StorybookApi) {
     const current = state.tokenLint;
     if (current?.status === 'done' && message?.storyId === current.storyId) {
       setState({ tokenLint: { ...current, status: 'stale' } });
+    }
+  });
+  channel.on(EVENTS.CSSCOVERAGE_STALE, (message: { storyId?: unknown } | null) => {
+    const current = state.cssCoverage;
+    if (current?.status === 'done' && message?.storyId === current.storyId) {
+      setState({ cssCoverage: { ...current, status: 'stale' } });
     }
   });
   channel.on(EVENTS.A11Y_STALE, (message: { storyId?: unknown } | null) => {

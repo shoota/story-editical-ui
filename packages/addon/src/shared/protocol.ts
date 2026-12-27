@@ -40,6 +40,14 @@ export const EVENTS = {
   TOKENLINT_CLEAR: `${ADDON_ID}/tokenlint-clear`,
   /** The page changed after a token lint, so what it said may no longer be true (`{ storyId }`) */
   TOKENLINT_STALE: `${ADDON_ID}/tokenlint-stale`,
+  /** Asks the preview which classes and tokens of the page's stylesheets the screen uses (`CssCoverageRequest`; feature `cssCoverage`) */
+  CSSCOVERAGE: `${ADDON_ID}/csscoverage`,
+  /** The answer to `CSSCOVERAGE`: the report (`CssCoverageDone`) */
+  CSSCOVERAGE_DONE: `${ADDON_ID}/csscoverage-done`,
+  /** The manager has dropped the last coverage report: the preview stops watching the page for it */
+  CSSCOVERAGE_CLEAR: `${ADDON_ID}/csscoverage-clear`,
+  /** The page changed after a coverage report, so what it said may no longer be true (`{ storyId }`) */
+  CSSCOVERAGE_STALE: `${ADDON_ID}/csscoverage-stale`,
   /** Asks the preview for the landmarks, headings, Tab order and accessible names of a story (`A11yRequest`; feature `a11yOutline`) */
   A11Y: `${ADDON_ID}/a11y`,
   /** The answer to `A11Y`: the report (`A11yDone`) */
@@ -476,6 +484,19 @@ export interface ContrastRequest {
 export interface TokenLintRequest {
   requestId: string;
   storyId: string;
+}
+
+export interface CssCoverageRequest {
+  requestId: string;
+  storyId: string;
+}
+
+export interface CssCoverageDone {
+  requestId: string;
+  ok: boolean;
+  /** A `CssCoverageReport`, which the manager reads again */
+  report?: unknown;
+  error?: string;
 }
 
 export interface TokenLintDone {
