@@ -16,6 +16,9 @@
 //   ManyTokens  more custom properties than the catalog holds                                        "stopped at its limit"
 //
 // Port 6007; the fixture is copied into examples/radix-themes/src/screens/ for the run. Writes no file.
+// The `Unreadable` story links e2e/flows/28-tokenlint-cross.css from the server that serves the flows (port
+// 6020, `python3 -m http.server 6020` in e2e/flows), which sends no CORS header: without that server the
+// story has no sheet and the flow says so.
 async (page) => {
   const out = { failed: [], data: {} };
   try {
