@@ -204,6 +204,8 @@ interface State {
   redlines: boolean;
   /** What the preview says it is answering the page's media queries with (feature `mediaEmulation`); the preview starts with none, so nothing is known until it answers */
   media?: MediaReport;
+  /** What the manager last asked the preview for: the next ask builds on this, not on an answer that may not have come yet */
+  mediaWanted?: MediaEmulation;
   /** Design tokens (CSS custom properties) found in the preview's stylesheets */
   tokens?: TokenCatalog;
   classes?: ClassCatalog;
@@ -1502,7 +1504,9 @@ export function setRedlines(enabled: boolean) {
 /** Asks the preview to answer the media queries that ask about preferences as `emulation` says; an empty one ends it (feature `mediaEmulation`) */
 export function setMedia(emulation: MediaEmulation) {
   if (!state.featuresKnown || !state.features.mediaEmulation) return;
-  addons.getChannel().emit(EVENTS.SET_MEDIA, normalizeMedia(emulation));
+  const wanted = normalizeMedia(emulation);
+  setState({ mediaWanted: wanted });
+  addons.getChannel().emit(EVENTS.SET_MEDIA, wanted);
 }
 
 export const setEditMode = (enabled: boolean) =>
@@ -1567,6 +1571,7 @@ export function connect(channel: Channel, storybookApi: StorybookApi) {
       redlines: false,
       // The preview starts with the browser's own preferences
       media: undefined,
+      mediaWanted: undefined,
     });
     requestCatalogs();
     // A section that opened before the preview was ready asked for nothing that was heard

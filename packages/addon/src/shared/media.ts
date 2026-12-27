@@ -54,9 +54,6 @@ export const MAX_MEDIA_TEXT = 2000;
 export const isMediaValue = (key: MediaKey, value: unknown): boolean =>
   typeof value === 'string' && (MEDIA_VALUES[key] as readonly string[]).includes(value);
 
-export const isMediaKey = (value: unknown): value is MediaKey =>
-  typeof value === 'string' && (MEDIA_KEYS as readonly string[]).includes(value);
-
 /** What came over the channel as an emulation: the known keys with a known value, nothing else */
 export function normalizeMedia(input: unknown): MediaEmulation {
   try {
@@ -81,9 +78,12 @@ export const isEmptyMedia = (emulation: MediaEmulation) =>
 export const mediaKey = (emulation: MediaEmulation) =>
   MEDIA_KEYS.map((key) => emulation[key] ?? '').join('|');
 
+/** Lower case as a media query is: A to Z only (the browser does not fold `\u212A` into `k`) */
+const lowerAscii = (text: string) => text.replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
+
 /** Which features a media query names (a quick look, before the query is read; a long one is looked at too) */
 export function namedFeatures(text: string): MediaKey[] {
-  const lower = text.toLowerCase();
+  const lower = lowerAscii(text);
   return Object.keys(MEDIA_FEATURE_NAMES)
     .filter((name) => lower.includes(name))
     .map((name) => MEDIA_FEATURE_NAMES[name]!);
@@ -96,7 +96,7 @@ export function namedFeatures(text: string): MediaKey[] {
  */
 function answer(inner: string, emulation: MediaEmulation): boolean | undefined {
   const colon = inner.indexOf(':');
-  const name = (colon < 0 ? inner : inner.slice(0, colon)).trim().toLowerCase();
+  const name = lowerAscii((colon < 0 ? inner : inner.slice(0, colon)).trim());
   const key = MEDIA_FEATURE_NAMES[name];
   if (key === undefined) return undefined;
   const emulated = emulation[key];
@@ -105,10 +105,7 @@ function answer(inner: string, emulation: MediaEmulation): boolean | undefined {
     const wanted = TRUE_AS_BOOLEAN[key];
     return wanted === undefined ? true : emulated === wanted;
   }
-  const value = inner
-    .slice(colon + 1)
-    .trim()
-    .toLowerCase();
+  const value = lowerAscii(inner.slice(colon + 1).trim());
   // A value the feature does not have is invalid in the browser's own reading; it is left as written
   if (!isMediaValue(key, value)) return undefined;
   return emulated === value;

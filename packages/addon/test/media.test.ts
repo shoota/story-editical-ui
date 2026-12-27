@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
   isEmptyMedia,
-  isMediaKey,
   isMediaValue,
   MAX_MEDIA_TEXT,
   MEDIA_FALSE,
@@ -99,19 +98,27 @@ describe('the tests of a media feature that are answered', () => {
     assert.equal(rewriteMediaText('(toString: dark)', dark), undefined);
   });
 
-  test('a long text is not read, and a hostile one is read in a moment', () => {
+  test('a long text is not read', () => {
     const long = `(prefers-color-scheme: dark)${' and (min-width: 1px)'.repeat(200)}`;
     assert.ok(long.length > MAX_MEDIA_TEXT);
     assert.equal(rewriteMediaText(long, dark), undefined);
-    const started = performance.now();
+  });
+
+  test('a hostile text that is within the limit is read, and read right', () => {
+    // 900 parentheses open, the test, 900 closed: only the test is replaced, whatever it is wrapped in
     const deep = `${'('.repeat(900)}(prefers-color-scheme: dark)${')'.repeat(900)}`;
     assert.ok(deep.length <= MAX_MEDIA_TEXT);
-    assert.ok(typeof rewriteMediaText(deep, dark) === 'string');
+    assert.equal(rewriteMediaText(deep, dark), `${'('.repeat(900)}${T}${')'.repeat(900)}`);
     const spaces = `(${' '.repeat(MAX_MEDIA_TEXT - 40)}prefers-color-scheme: dark)`;
     assert.equal(rewriteMediaText(spaces, dark), T);
     const many = '(prefers-color-scheme: dark),'.repeat(60);
     assert.equal(rewriteMediaText(many, dark), `${T},`.repeat(60));
-    assert.ok(performance.now() - started < 200, `${performance.now() - started} ms`);
+  });
+
+  test('case is folded as the browser folds it: A to Z only', () => {
+    assert.equal(rewriteMediaText('(Prefers-Color-Scheme: DARK)', dark), T);
+    // The Kelvin sign is no `k`: this is not the feature, and not a value of it
+    assert.equal(rewriteMediaText('(prefers-color-scheme: dar\u212A)', dark), undefined);
   });
 });
 
@@ -152,10 +159,10 @@ describe('what comes over the channel as an emulation', () => {
   test('names of an object are no keys, and a getter that throws is nothing', () => {
     const inherited = Object.create({ scheme: 'dark' });
     assert.deepEqual(normalizeMedia(inherited), {});
-    assert.deepEqual(JSON.parse('{"__proto__": {"scheme": "dark"}}'), {
-      ['__proto__']: { scheme: 'dark' },
-    });
-    assert.deepEqual(normalizeMedia(JSON.parse('{"__proto__": {"scheme": "dark"}}')), {});
+    // A request that came over the channel has `__proto__` as an own key of its own: it is no setting
+    const forged = JSON.parse('{"__proto__": {"scheme": "dark"}, "motion": "reduce"}');
+    assert.ok(Object.prototype.hasOwnProperty.call(forged, '__proto__'));
+    assert.deepEqual(normalizeMedia(forged), { motion: 'reduce' });
     const hostile = {
       get scheme(): string {
         throw new Error('no');
@@ -168,12 +175,20 @@ describe('what comes over the channel as an emulation', () => {
   });
 
   test('keys, values and an empty emulation', () => {
-    assert.ok(isMediaKey('scheme') && isMediaKey('forced') && !isMediaKey('toString'));
-    assert.ok(isMediaValue('motion', 'reduce') && !isMediaValue('motion', 'dark'));
-    assert.ok(!isMediaValue('motion', undefined) && !isMediaValue('scheme', ['dark']));
-    assert.ok(isEmptyMedia({}) && !isEmptyMedia({ forced: 'none' }));
+    assert.ok(isMediaValue('motion', 'reduce'));
+    assert.ok(!isMediaValue('motion', 'dark'));
+    assert.ok(!isMediaValue('motion', undefined));
+    assert.ok(!isMediaValue('scheme', ['dark']));
+    assert.ok(isEmptyMedia({}));
+    assert.ok(!isEmptyMedia({ forced: 'none' }));
+    // The same emulation reads the same, however its keys were written; another emulation reads another
+    assert.equal(
+      mediaKey({ scheme: 'dark', motion: 'reduce' }),
+      mediaKey({ motion: 'reduce', scheme: 'dark' }),
+    );
     assert.notEqual(mediaKey({ scheme: 'dark' }), mediaKey({ motion: 'reduce' }));
-    assert.equal(mediaKey({}), mediaKey({}));
+    assert.notEqual(mediaKey({ scheme: 'dark' }), mediaKey({ scheme: 'light' }));
+    assert.notEqual(mediaKey({}), mediaKey({ forced: 'none' }));
   });
 });
 

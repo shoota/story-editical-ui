@@ -48,6 +48,7 @@ async (page) => {
           emulation,
         );
       const settle = () => page.waitForTimeout(500);
+      const DARK_TEXT = '(prefers-color-scheme: dark)';
       const color = (selector) => frame.locator(selector).evaluate((el) => getComputedStyle(el).color);
       /** Every media list of the page, as text, in the order of the sheets */
       const listTexts = () =>
@@ -143,6 +144,37 @@ async (page) => {
       const lateBack = await frame.locator('style#md-late-sheet').evaluate((el) => [...el.sheet.cssRules].filter((r) => r instanceof CSSMediaRule).map((r) => r.media.mediaText));
       expect('after Clear the late sheet has the query the page wrote', lateBack.length === 1 && lateBack[0] === '(prefers-color-scheme: dark)' && (await color('.md-late')) === 'rgb(27, 1, 0)', { lateBack, color: await color('.md-late') });
 
+      // While nothing is emulated the page's style sheets are not watched: a sheet that comes in is not walked (and not answered)
+      await page.evaluate(() => {
+        window.__heard = 0;
+        window.__STORYBOOK_ADDONS_CHANNEL__.on('story-editor/media-applied', () => window.__heard++);
+      });
+      const addSheet = (id) =>
+        frame.locator('body').evaluate((_, id) => {
+          const style = document.createElement('style');
+          style.id = id;
+          style.textContent = '@media (prefers-color-scheme: dark) { .md-none { color: rgb(1, 2, 3); } }';
+          document.head.append(style);
+        }, id);
+      const sheetText = (id) => frame.locator(`style#${id}`).evaluate((el) => [...el.sheet.cssRules].map((r) => r.media?.mediaText));
+      await addSheet('md-added-1');
+      await page.waitForTimeout(1200);
+      expect('nothing emulated: a sheet that comes in is not answered, and nobody is told', (await page.evaluate(() => window.__heard)) === 0 && JSON.stringify(await sheetText('md-added-1')) === JSON.stringify([DARK_TEXT]), { heard: await page.evaluate(() => window.__heard), text: await sheetText('md-added-1') });
+      await addon({ scheme: 'dark' });
+      await settle();
+      const heardAfterAsk = await page.evaluate(() => window.__heard);
+      expect('the sheet that was there is answered when something is asked for', JSON.stringify(await sheetText('md-added-1')) === JSON.stringify(['(min-width: 0px)']), await sheetText('md-added-1'));
+      await addSheet('md-added-2');
+      await page.waitForTimeout(1200);
+      expect('emulating: a sheet that comes in is answered, and the manager is told', JSON.stringify(await sheetText('md-added-2')) === JSON.stringify(['(min-width: 0px)']) && (await page.evaluate(() => window.__heard)) > heardAfterAsk, { text: await sheetText('md-added-2'), heard: await page.evaluate(() => window.__heard), before: heardAfterAsk });
+      await addon({});
+      await settle();
+      expect('cleared: both are as written', JSON.stringify(await sheetText('md-added-1')) === JSON.stringify([DARK_TEXT]) && JSON.stringify(await sheetText('md-added-2')) === JSON.stringify([DARK_TEXT]));
+      const heardCleared = await page.evaluate(() => window.__heard);
+      await addSheet('md-added-3');
+      await page.waitForTimeout(1200);
+      expect('and after Clear the page is not watched again', (await page.evaluate(() => window.__heard)) === heardCleared && JSON.stringify(await sheetText('md-added-3')) === JSON.stringify([DARK_TEXT]), { heard: await page.evaluate(() => window.__heard), cleared: heardCleared });
+
       // ---- 2. A text the page writes over ours is the page's ----
       await open('screens-mediatemp--default', '#md-stage');
       await addon({ scheme: 'dark' });
@@ -179,6 +211,48 @@ async (page) => {
       const pressed = async (name, button) => (await section.getByRole('group', { name }).getByRole('button', { name: button }).getAttribute('aria-pressed')) === 'true';
       expect('after a reload the preview is as the browser has it', (await color('.md-s1')) === 'rgb(1, 0, 0)' && JSON.stringify(await listTexts()) === JSON.stringify(texts0), await color('.md-s1'));
       expect('and the panel says so', (await pressed('Color scheme', /^Browser/)) && (await pressed('Motion', /^Browser/)));
+
+      // ---- 3b. A sheet that is switched off through its own property while the emulation changes ----
+      await open('screens-mediatemp--default', '#md-stage');
+      await addon({ scheme: 'dark' });
+      await settle();
+      expect('the <style media> of .md-sm is answered', (await color('.md-sm')) === 'rgb(16, 0, 0)', await color('.md-sm'));
+      await frame.locator('body').evaluate(() => {
+        const style = [...document.querySelectorAll('style')].find((s) => s.textContent.includes('.md-sm'));
+        window.__mdSheet = style.sheet;
+        style.sheet.disabled = true;
+      });
+      await addon({ scheme: 'light' });
+      await settle();
+      await frame.locator('body').evaluate(() => {
+        window.__mdSheet.disabled = false;
+      });
+      await page.waitForTimeout(300);
+      expect('a sheet that was off while the emulation changed is not left with the old answer when it comes back (light)', (await color('.md-sm')) === 'rgb(0, 0, 0)', await color('.md-sm'));
+      await addon({});
+      await settle();
+      expect('and cleared, it is as written', (await color('.md-sm')) === 'rgb(0, 0, 0)' && (await frame.locator('body').evaluate(() => window.__mdSheet.media.mediaText)) === DARK_TEXT, await frame.locator('body').evaluate(() => window.__mdSheet.media.mediaText));
+
+      // ---- 3c. Two choices in a row, before the answer to the first has come ----
+      await frame.locator('body').evaluate(() => {
+        const channel = window.__STORYBOOK_ADDONS_CHANNEL__;
+        window.__origEmit = channel.emit.bind(channel);
+        window.__slow = true;
+        channel.emit = (name, ...args) =>
+          name === 'story-editor/media-applied' && window.__slow ? setTimeout(() => window.__origEmit(name, ...args), 1500) : window.__origEmit(name, ...args);
+      });
+      const media = panel.locator('section').filter({ has: page.getByRole('heading', { name: 'Media', exact: true }) });
+      await media.getByRole('group', { name: 'Color scheme' }).getByRole('button', { name: 'Dark', exact: true }).click();
+      await media.getByRole('group', { name: 'Motion' }).getByRole('button', { name: 'Reduce', exact: true }).click();
+      await page.waitForTimeout(3500);
+      const opacity = (selector) => frame.locator(selector).evaluate((el) => getComputedStyle(el).opacity);
+      expect('both choices stand, though the answer to the first had not come when the second was made', (await color('.md-s1')) === 'rgb(2, 0, 0)' && (await opacity('.md-m1')) === '0.5', { s1: await color('.md-s1'), m1: await opacity('.md-m1') });
+      expect('and the panel shows both', (await media.getByRole('group', { name: 'Color scheme' }).getByRole('button', { name: 'Dark', exact: true }).getAttribute('aria-pressed')) === 'true' && (await media.getByRole('group', { name: 'Motion' }).getByRole('button', { name: 'Reduce', exact: true }).getAttribute('aria-pressed')) === 'true');
+      await frame.locator('body').evaluate(() => {
+        window.__slow = false;
+      });
+      await addon({});
+      await settle();
 
       // The preview starts again: the manager hears that it is ready and asks it what it has (control for the off flow)
       await page.evaluate(() => {
@@ -290,6 +364,12 @@ async (page) => {
       await page.waitForTimeout(2500);
       expect('four checks hold a result and none is out of date', (await notes()) === 0, await notes());
       expect('and nobody was told', JSON.stringify(await staleCounts()) === JSON.stringify({ contrast: 0, a11y: 0, tokenlint: 0, csscoverage: 0 }), await staleCounts());
+      // The same ask again (the browser's own preferences, which is what the page has) changes nothing on the page
+      await addon({});
+      await page.waitForTimeout(600);
+      await panel.locator('section').filter({ has: page.getByRole('heading', { name: 'Media', exact: true }) }).getByRole('group', { name: 'Motion' }).getByRole('button', { name: /^Browser/ }).click();
+      await page.waitForTimeout(800);
+      expect('an ask that changes nothing tells nobody, and no result is marked out of date', JSON.stringify(await staleCounts()) === JSON.stringify({ contrast: 0, a11y: 0, tokenlint: 0, csscoverage: 0 }) && (await notes()) === 0, { told: await staleCounts(), notes: await notes() });
       await addon({ scheme: 'dark' });
       await page.waitForTimeout(1000);
       const told = await staleCounts();

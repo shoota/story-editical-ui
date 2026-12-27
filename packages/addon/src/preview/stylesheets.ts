@@ -1,3 +1,4 @@
+import { type Original, originalTextOf } from '../shared/media-rewriter.ts';
 import { clip } from '../shared/tokens.ts';
 import { UI_ATTR } from './overlay.ts';
 
@@ -47,10 +48,10 @@ function headOf(rule: CSSRule) {
  * `mediaEmulation`). Whatever reports the text of a query to the user, or reads a breakpoint or a
  * theme from it, asks here, so that the constants the emulation writes are never seen
  */
-export const mediaOriginals = new WeakMap<MediaList, string>();
+export const mediaOriginals = new WeakMap<MediaList, Original>();
 
-/** The text of a media list as the page wrote it */
-export const mediaTextOf = (list: MediaList): string => mediaOriginals.get(list) ?? list.mediaText;
+/** The text of a media list as the page wrote it (a text the page has written over ours is its own) */
+export const mediaTextOf = (list: MediaList): string => originalTextOf(mediaOriginals, list);
 
 export interface RuleVisitor {
   /** A style sheet that is read (also one that cannot be: its own media list can), before its rules */
@@ -77,12 +78,12 @@ const MAX_DEPTH = 12;
  * Walks every rule of the page's stylesheets: the top level, `@media` / `@supports` / `@layer` /
  * `@container` blocks, nested rules and `@import`ed sheets, in document order. Sheets the browser
  * will not let us read (cross-origin without CORS) are counted and skipped, and so are disabled
- * sheets and the addon's own. Rules nested deeper than a page has any reason to write them are
+ * sheets (unless `disabled` asks for them) and the addon's own. Rules nested deeper than a page has any reason to write them are
  * counted (`tooDeep`) and skipped.
  */
 export function walkStyleSheets(
   visitor: RuleVisitor,
-  options: { edits?: boolean } = {},
+  options: { edits?: boolean; disabled?: boolean } = {},
 ): { unreadable: number; tooDeep: number } {
   const seen = new Set<CSSStyleSheet>();
   let unreadable = 0;
@@ -122,7 +123,10 @@ export function walkStyleSheets(
   };
 
   const visit = (sheet: CSSStyleSheet, context: string[], depth: number) => {
-    if (seen.has(sheet) || sheet.disabled || isOwnSheet(sheet, options.edits === true)) return;
+    if (seen.has(sheet) || isOwnSheet(sheet, options.edits === true)) return;
+    // A disabled sheet applies nothing, so what reads rules skips it; what writes into it (the media
+    // emulation) asks for it, so that it is not left behind when the page enables it again
+    if (sheet.disabled && options.disabled !== true) return;
     seen.add(sheet);
     visitor.sheet?.(sheet);
     let rules: CSSRuleList;

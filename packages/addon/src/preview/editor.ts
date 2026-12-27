@@ -1,4 +1,5 @@
 import type { Channel } from 'storybook/internal/channels';
+import { STORY_RENDERED } from 'storybook/internal/core-events';
 import { type A11yLens, isLens } from '../shared/a11y.ts';
 import { isLevel, MAX_CANDIDATES } from '../shared/contrast.ts';
 import { toCssRule } from '../shared/overrides.ts';
@@ -45,7 +46,7 @@ import { missingTokens, watchTokens } from './tokens.ts';
 import { setupMove } from './design/move.ts';
 import { normalizeStates, type PseudoState } from '../shared/pseudo.ts';
 import { createPseudoForcer } from './pseudo.ts';
-import { isEmptyMedia, type MediaEmulation, normalizeMedia } from '../shared/media.ts';
+import { isEmptyMedia, type MediaEmulation, mediaKey, normalizeMedia } from '../shared/media.ts';
 import { createMediaEmulator } from './media.ts';
 import { onStylesChanged } from './stylesheets.ts';
 import { type A11yScan, loadNames, scanA11y } from './a11y.ts';
@@ -102,6 +103,9 @@ export function setupEditor(channel: Channel) {
   /** The media preferences that the page's media queries answer (feature `mediaEmulation`); the page's own until the manager asks */
   const mediaEmulator = createMediaEmulator();
   let mediaWanted: MediaEmulation = {};
+  /** Whether the manager has asked at all (its section is open): until then the page's queries are not even counted */
+  let mediaAsked = false;
+  /** Looks at the page's style sheets for as long as something is emulated, so that a sheet that comes in is answered */
   let mediaWatch: (() => void) | undefined;
   /** The last report sent, so that a watch that finds nothing new says nothing */
   let mediaSent = '';
@@ -552,18 +556,35 @@ export function setupEditor(channel: Channel) {
     mediaSent = sent;
     return changed;
   };
-  /** A sheet or a story that came in after the last answer is answered too */
+  /** A sheet or a story that came in after the last answer is answered too (and counted, for the section) */
   const catchUpMedia = () => {
-    if (!answerMedia(false) || isEmptyMedia(mediaWanted)) return;
-    // The copies of a forced state hold the text of the queries as it was
-    forcer.invalidate();
-    syncPseudo();
+    try {
+      if (!answerMedia(false) || isEmptyMedia(mediaWanted)) return;
+      // The copies of a forced state hold the text of the queries as it was
+      forcer.invalidate();
+      syncPseudo();
+    } catch {
+      // A page whose style sheets cannot be walked is left as it was: nothing else waits on this
+    }
   };
   channel.on(EVENTS.SET_MEDIA, (request: unknown) => {
+    const before = mediaKey(mediaWanted);
     mediaWanted = normalizeMedia(request);
-    // From the first ask on: the section shows how many queries the page has, and they change with the story
-    mediaWatch ??= onStylesChanged(catchUpMedia);
-    answerMedia(true);
+    mediaAsked = true;
+    // Only while something is emulated is the page watched: nothing is written otherwise
+    if (isEmptyMedia(mediaWanted)) {
+      mediaWatch?.();
+      mediaWatch = undefined;
+    } else {
+      mediaWatch ??= onStylesChanged(catchUpMedia);
+    }
+    try {
+      answerMedia(true);
+    } catch {
+      return;
+    }
+    // The same ask again changes nothing on the page, so no check is told that it did
+    if (mediaKey(mediaWanted) === before) return;
     // What a check saw was for other preferences: colors, motion and what a rule applies to may differ
     forcer.invalidate();
     clearContrast(true);
@@ -571,6 +592,10 @@ export function setupEditor(channel: Channel) {
     clearTokenLint(true);
     clearCssCoverage(true);
     refresh();
+  });
+  // A story has its own style sheets, and they are in the page only once it has rendered
+  channel.on(STORY_RENDERED, () => {
+    if (mediaAsked) catchUpMedia();
   });
   channel.on(EVENTS.A11Y_CLEAR, () => {
     // A check that is waiting for the library to come in is cancelled too
@@ -784,8 +809,6 @@ export function setupEditor(channel: Channel) {
   // Leave edit mode when switching to a different story or to the docs view.
   // Re-rendering the same story (HMR, etc.) does not leave it
   onMounted((mount) => {
-    // A new story brings its own sheets
-    if (mediaWatch) catchUpMedia();
     // A new render is a new page: what a check said about the last one does not carry over
     clearContrast(true);
     clearA11y(true);

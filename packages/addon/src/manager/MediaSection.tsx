@@ -38,6 +38,7 @@ const plural = (count: number, one: string, many = `${one}s`) => (count === 1 ? 
  */
 export function MediaSection() {
   const report = useStore((s) => s.media);
+  const wanted = useStore((s) => s.mediaWanted);
 
   // The preview starts with the browser's own preferences and says what the page asks about
   const known = report !== undefined;
@@ -45,11 +46,14 @@ export function MediaSection() {
     if (!known) setMedia({});
   }, [known]);
 
+  // What is in force, as the preview says
   const emulation: MediaEmulation = report?.emulation ?? {};
   const choose = (key: MediaKey, value: string | undefined) => {
+    // A choice builds on what was asked for last, not on an answer that may still be on its way
+    const asked: MediaEmulation = wanted ?? emulation;
     const next: Record<string, string> = {};
     for (const other of MEDIA_KEYS) {
-      const kept = other === key ? value : emulation[other];
+      const kept = other === key ? value : asked[other];
       if (kept !== undefined) next[other] = kept;
     }
     setMedia(next as MediaEmulation);
@@ -111,11 +115,11 @@ export function MediaSection() {
               Clear
             </Button>
           </Row>
-          <Note aria-label="Emulated">
+          <Note role="status" aria-label="Emulated">
             Changed {report.changed} media {plural(report.changed, 'query', 'queries')}.
           </Note>
           {report.skipped > 0 && (
-            <Note tone="warning" aria-label="Skipped">
+            <Note tone="warning" role="status" aria-label="Skipped">
               {report.skipped} media {plural(report.skipped, 'query', 'queries')} could not be
               changed (too long, past the limit, or the browser would not take the new text) and{' '}
               {plural(report.skipped, 'stays', 'stay')} as the page wrote{' '}
@@ -123,14 +127,14 @@ export function MediaSection() {
             </Note>
           )}
           {report.unreadable > 0 && (
-            <Note tone="warning" aria-label="Unreadable">
+            <Note tone="warning" role="status" aria-label="Unreadable">
               {report.unreadable} style {plural(report.unreadable, 'sheet')} could not be read (from
               another origin, or not loaded), so the media queries inside{' '}
               {plural(report.unreadable, 'it', 'them')} are not changed.
             </Note>
           )}
           {report.tooDeep > 0 && (
-            <Note tone="warning" aria-label="Too deep">
+            <Note tone="warning" role="status" aria-label="Too deep">
               Rules nested deeper than the walk follows were not read.
             </Note>
           )}

@@ -8,7 +8,8 @@
 // the panel rebuilds what it can and keeps what it had for the rest, nothing runs, and nothing is
 // fetched. A well-formed report that nobody asked for changes the display and nothing else (story
 // code can say what the panel shows, as it can say anything on the channel, but it does not change
-// the page: what the preview applied is read back from the style sheets). Port 6007; the fixture is
+// the page, and the next click builds on what the manager itself asked for, not on what was shown:
+// what the preview applied is read back from the style sheets). Port 6007; the fixture is
 // copied into examples/radix-themes/src/screens/. Writes no file.
 async (page) => {
   const out = { failed: [], data: {} };
@@ -172,9 +173,11 @@ async (page) => {
       out.data.forgedDisplay = { forced: await pressed('Forced colors', 'Active'), note: await emulated() };
       const f1 = await frame.locator('.md-f2').evaluate((el) => getComputedStyle(el).color);
       expect('the page did not change with a displayed answer (the forced-colors rule of .md-f2 is not applied)', f1 === 'rgb(14, 0, 0)', f1);
-      // A click then sends what the panel shows, as the user chose it
+      // A click then sends what the user chose, on top of what the manager itself asked for: not the forced colors that the answer showed
       await click('Color scheme', 'Dark');
-      expect('and a click sends the choices that are shown, which the preview applies as they are', (await color('.md-s1')) === 'rgb(2, 0, 0)', await color('.md-s1'));
+      expect('a click applies the choice (dark)', (await color('.md-s1')) === 'rgb(2, 0, 0)', await color('.md-s1'));
+      expect('and not the forced colors that a forged answer showed', (await frame.locator('.md-f2').evaluate((el) => getComputedStyle(el).color)) === 'rgb(14, 0, 0)', await frame.locator('.md-f2').evaluate((el) => getComputedStyle(el).color));
+      expect('and the panel then shows what the preview answered (forced colors are not active)', (await pressed('Color scheme', 'Dark')) && !(await pressed('Forced colors', 'Active')), await text());
       await section.getByRole('button', { name: 'Clear' }).click();
       await page.waitForTimeout(600);
       expect('Clear puts the page back', (await color('.md-s1')) === 'rgb(1, 0, 0)', await color('.md-s1'));
