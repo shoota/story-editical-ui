@@ -62,6 +62,11 @@ export const FEATURE_DEFS = {
     summary:
       "List which classes and tokens of the page's stylesheets the screen uses and which it does not, by family, to see how much of a design system a screen draws on",
   },
+  mediaEmulation: {
+    core: false,
+    summary:
+      'Emulate the preferences a user can have (dark color scheme, reduced motion, forced colors) by answering the media queries that ask, to see a screen as that user does',
+  },
   redlines: {
     core: false,
     summary:

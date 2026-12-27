@@ -1,3 +1,4 @@
+import { type Original, originalTextOf } from '../shared/media-rewriter.ts';
 import { clip } from '../shared/tokens.ts';
 import { UI_ATTR } from './overlay.ts';
 
@@ -30,15 +31,32 @@ export function isEditsSheet(rule: CSSRule): boolean {
  * already has. (`cssText` would serialize the whole block, which is large for a framework's layer.)
  */
 function headOf(rule: CSSRule) {
-  const condition = (rule as { conditionText?: string }).conditionText;
-  const media = (rule as { media?: MediaList }).media?.mediaText;
+  // The text of a `@media` rule is not the emulation's: it is what the page wrote
+  const condition =
+    rule instanceof CSSMediaRule
+      ? mediaTextOf(rule.media)
+      : (rule as { conditionText?: string }).conditionText;
   const name = (rule as { name?: string }).name;
   const kind = rule.constructor.name.replace(/^CSS|Rule$/g, '').toLowerCase();
-  const detail = condition ?? media ?? name ?? '';
+  const detail = condition ?? name ?? '';
   return clip(`@${kind === 'layerblock' ? 'layer' : kind}${detail ? ` ${detail}` : ''}`, 100);
 }
 
+/**
+ * The text a media query had before the emulation of media preferences rewrote it (feature
+ * `mediaEmulation`). Whatever reports the text of a query to the user, or reads a breakpoint or a
+ * theme from it, asks here, so that the constants the emulation writes are never seen
+ */
+export const mediaOriginals = new WeakMap<MediaList, Original>();
+
+/** The text of a media list as the page wrote it (a text the page has written over ours is its own) */
+export const mediaTextOf = (list: MediaList): string => originalTextOf(mediaOriginals, list);
+
 export interface RuleVisitor {
+  /** A style sheet that is read (also one that cannot be: its own media list can), before its rules */
+  sheet?(sheet: CSSStyleSheet): void;
+  /** An `@import` rule, before the sheet it brings in */
+  importRule?(rule: CSSImportRule): void;
   /** A style rule, also one written inside another (`parent` is then the selector it is nested in) */
   style?(rule: CSSStyleRule, context: string[], parent: string): void;
   /** Declarations written straight inside a nested at-rule (`CSSNestedDeclarations`) */
@@ -59,12 +77,12 @@ const MAX_DEPTH = 12;
  * Walks every rule of the page's stylesheets: the top level, `@media` / `@supports` / `@layer` /
  * `@container` blocks, nested rules and `@import`ed sheets, in document order. Sheets the browser
  * will not let us read (cross-origin without CORS) are counted and skipped, and so are disabled
- * sheets and the addon's own. Rules nested deeper than a page has any reason to write them are
+ * sheets (unless `disabled` asks for them) and the addon's own. Rules nested deeper than a page has any reason to write them are
  * counted (`tooDeep`) and skipped.
  */
 export function walkStyleSheets(
   visitor: RuleVisitor,
-  options: { edits?: boolean } = {},
+  options: { edits?: boolean; disabled?: boolean } = {},
 ): { unreadable: number; tooDeep: number } {
   const seen = new Set<CSSStyleSheet>();
   let unreadable = 0;
@@ -85,6 +103,7 @@ export function walkStyleSheets(
       } else if (typeof CSSPropertyRule !== 'undefined' && rule instanceof CSSPropertyRule) {
         visitor.property?.(rule);
       } else if (rule instanceof CSSImportRule) {
+        visitor.importRule?.(rule);
         if (rule.styleSheet) visit(rule.styleSheet, context, depth + 1);
         // Not loaded (yet), or not loaded at all: what it holds is not known
         else unreadable++;
@@ -103,8 +122,12 @@ export function walkStyleSheets(
   };
 
   const visit = (sheet: CSSStyleSheet, context: string[], depth: number) => {
-    if (seen.has(sheet) || sheet.disabled || isOwnSheet(sheet, options.edits === true)) return;
+    if (seen.has(sheet) || isOwnSheet(sheet, options.edits === true)) return;
+    // A disabled sheet applies nothing, so what reads rules skips it; what writes into it (the media
+    // emulation) asks for it, so that it is not left behind when the page enables it again
+    if (sheet.disabled && options.disabled !== true) return;
     seen.add(sheet);
+    visitor.sheet?.(sheet);
     let rules: CSSRuleList;
     try {
       rules = sheet.cssRules;

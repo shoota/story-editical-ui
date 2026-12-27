@@ -30,6 +30,12 @@ import {
 } from '../shared/contrast.ts';
 import { type CvdMode } from '../shared/cvd.ts';
 import { type CssCoverageReport, parseCssCoverageReport } from '../shared/csscoverage.ts';
+import {
+  type MediaEmulation,
+  type MediaReport,
+  normalizeMedia,
+  parseMediaReport,
+} from '../shared/media.ts';
 import { parseTokenLintReport, type TokenLintReport } from '../shared/tokenlint.ts';
 import { defaultFeatures, type Features, resolveFeatures } from '../shared/features.ts';
 import { type ClassCatalog, cleanElementClasses, parseClassCatalog } from '../shared/classes.ts';
@@ -196,6 +202,10 @@ interface State {
   cvdMode: CvdMode | null;
   /** Whether the distances between the selected and the hovered element are on (feature `redlines`); the preview is told, and starts off */
   redlines: boolean;
+  /** What the preview says it is answering the page's media queries with (feature `mediaEmulation`); the preview starts with none, so nothing is known until it answers */
+  media?: MediaReport;
+  /** What the manager last asked the preview for: the next ask builds on this, not on an answer that may not have come yet */
+  mediaWanted?: MediaEmulation;
   /** Design tokens (CSS custom properties) found in the preview's stylesheets */
   tokens?: TokenCatalog;
   classes?: ClassCatalog;
@@ -1491,6 +1501,14 @@ export function setRedlines(enabled: boolean) {
   addons.getChannel().emit(EVENTS.SET_REDLINES, { enabled });
 }
 
+/** Asks the preview to answer the media queries that ask about preferences as `emulation` says; an empty one ends it (feature `mediaEmulation`) */
+export function setMedia(emulation: MediaEmulation) {
+  if (!state.featuresKnown || !state.features.mediaEmulation) return;
+  const wanted = normalizeMedia(emulation);
+  setState({ mediaWanted: wanted });
+  addons.getChannel().emit(EVENTS.SET_MEDIA, wanted);
+}
+
 export const setEditMode = (enabled: boolean) =>
   addons.getChannel().emit(EVENTS.SET_EDIT_MODE, { enabled });
 
@@ -1551,8 +1569,13 @@ export function connect(channel: Channel, storybookApi: StorybookApi) {
       cssCoverage: undefined,
       a11y: undefined,
       redlines: false,
+      // The preview starts with the browser's own preferences
+      media: undefined,
+      mediaWanted: undefined,
     });
     requestCatalogs();
+    // A section that opened before the preview was ready asked for nothing that was heard
+    if (state.featuresKnown && state.features.mediaEmulation) setMedia({});
   });
   // Any script in the preview can send this event, so the catalog is checked again before it is used
   channel.on(EVENTS.TOKENS, (tokens: unknown) => setState({ tokens: parseCatalog(tokens) }));
@@ -1568,6 +1591,11 @@ export function connect(channel: Channel, storybookApi: StorybookApi) {
     if (current?.status === 'done' && message?.storyId === current.storyId) {
       setState({ tokenLint: { ...current, status: 'stale' } });
     }
+  });
+  // Any script in the preview can send this event, so the report is rebuilt field by field
+  channel.on(EVENTS.MEDIA_APPLIED, (message: unknown) => {
+    const report = parseMediaReport(message);
+    if (report) setState({ media: report });
   });
   channel.on(EVENTS.CSSCOVERAGE_STALE, (message: { storyId?: unknown } | null) => {
     const current = state.cssCoverage;
