@@ -72,17 +72,28 @@
 //     rv-page       `@page { margin }`                                                                           USED
 //     rv-sup        the condition of `@supports (width: var(--rv-sup))`                                          USED
 //     rv-if         `style(--rv-if: true)` inside `if()`                                                         USED
+//     rv-long       read by a rule whose selector list is over 2,000 characters and matches no element: it cannot be asked, so it counts as in use  USED
+//     rv-case       read as `VAR(--rv-case)`: function names are not case-sensitive                              USED
 //     rv-unused     declared, read by nothing                                                                    unused
-//   So the catalog holds 8 tokens: 7 used and 1 unused.
+//   So the catalog holds 10 tokens: 9 used and 1 unused.
 //
-//   ReviewLost    a block the browser keeps no text of: 3 declarations that count (the shorthand with a longhand
-//                 in a rule that an element has, the same in an inline style, a function with an escape in its
-//                 name) and one that does not (the same shorthand in a rule that no element has). The report is
-//                 not complete, and says 3.
+//   ReviewLost    a block the browser keeps no text of: 4 declarations that count (the shorthand with a longhand
+//                 in a rule that an element has, the same in an inline style, the same in an `@page`, a function with an
+//                 escape in its name) and one that does not (the same shorthand in a rule that no element has). The
+//                 report is not complete, and says 4. Its 5 tokens (fn, gone, m, m2, pg) are listed as not used.
 //   ReviewShadow  two elements with an open shadow root and one with a closed one (which cannot be seen):
 //                 the report says 2 and is not complete.
-//   ReviewPending a <link> whose response is held back by the flow: while it is, the report says 1 style sheet could
-//                 not be read; when it has loaded, it is complete again and its class `rv-pend` is in the catalog.
+//   ReviewPending a <link> and an `@import` whose responses are held back by the flow: while they are, the report says
+//                 2 style sheets could not be read; when they have loaded, it is complete again, and `rv-pend` and
+//                 `rv-imp` (classes of the sheets that came late) are used, and so are the tokens they read.
+//                 Two more links are held back and not counted: an alternate style sheet and a disabled one (neither
+//                 is applied, so what they hold does not matter).
+//   ReviewInline  five elements with a `style` attribute that reads a token, and nothing else of weight: the
+//                 clock flow makes the clock run fast and only the budget of the `style` attributes can stop it.
+//   ReviewDeep    a rule inside 14 nested `@media`: deeper than the walk goes, so the report says the check stopped
+//                 at its limit.
+//   ManyEdges     3,000 tokens that each read 70 others: more pairs than the check keeps (200,000), so the report
+//                 says the check stopped at its limit.
 //
 // Used by e2e/flows/29-csscoverage-*.js: copy this file into examples/radix-themes/src/screens/
 // before a run and delete it afterwards.
@@ -271,6 +282,9 @@ export const Dense = { render: () => <Elements count={40_000} /> };
 
 // ---- What a review of the check found ----
 
+// A selector list over 2,000 characters, for classes that no element has
+const LONG = Array.from({ length: 190 }, (_, i) => `.rv-long-${i}`).join(', ');
+
 const READS = `
 :root {
   --rv-b: 1px;
@@ -281,6 +295,8 @@ const READS = `
   --rv-page: 1cm;
   --rv-sup: 4px;
   --rv-if: true;
+  --rv-long: 6px;
+  --rv-case: 7px;
   --rv-unused: 5px;
 }
 .rv-esc { padding: var(--rv-sp\\.5); }
@@ -289,6 +305,8 @@ const READS = `
 @page { margin: var(--rv-page); }
 @supports (width: var(--rv-sup)) { .rv-card { outline-color: red; } }
 .rv-if { width: if(style(--rv-if: true): 100%; else: 50%); }
+${LONG} { outline-offset: var(--rv-long); }
+.rv-case { outline-width: VAR(--rv-case); }
 `;
 
 export const ReviewReads = {
@@ -303,12 +321,14 @@ export const ReviewReads = {
         <rect width="20" height="20" fill="var(--rv-svgattr)" />
       </svg>
       <div className="rv-if">if</div>
+      <div className="rv-case">case</div>
     </div>
   ),
 };
 
 const LOST = `
-:root { --rv-m: 1px; --rv-m2: 2px; --rv-fn: 3px; --rv-gone: 4px; }
+:root { --rv-m: 1px; --rv-m2: 2px; --rv-fn: 3px; --rv-gone: 4px; --rv-pg: 6px; }
+@page { margin: var(--rv-pg); margin-top: 0; }
 .rv-lost { margin: var(--rv-m); margin-top: 0; }
 .rv-nowhere { margin: var(--rv-gone); margin-top: 0; }
 .rv-fn { color: v\\61r(--rv-fn); }
@@ -357,13 +377,70 @@ export const ReviewShadow = { render: () => <Hosts /> };
 export const ReviewPending = {
   render: () => (
     <div id="cc-stage">
-      <style>{':root { --rv-pending: 1px; }'}</style>
+      <style>
+        {
+          '@import url(/29-csscoverage-pending-import.css);\n:root { --rv-pending: 1px; --rv-imported: 2px; }'
+        }
+      </style>
       <link
         rel="stylesheet"
         crossOrigin="anonymous"
         href="http://127.0.0.1:6020/29-csscoverage-pending.css"
       />
       <div className="rv-pend">pending</div>
+      <div className="rv-imp">imported</div>
+      <link
+        rel="alternate stylesheet"
+        title="alt"
+        href="http://127.0.0.1:6020/29-csscoverage-alt.css"
+      />
+      <link rel="stylesheet" disabled href="http://127.0.0.1:6020/29-csscoverage-alt.css" />
+    </div>
+  ),
+};
+
+// More levels of nested at-rules than the walk follows (12)
+export const ReviewDeep = {
+  render: () => {
+    const depth = 14;
+    const css = `${'@media (min-width: 1px) {'.repeat(depth)} .rv-deep { color: var(--rv-deep); } ${'}'.repeat(depth)}`;
+    return (
+      <div id="cc-stage">
+        <style>{`:root { --rv-deep: 1px; } ${css}`}</style>
+        <div className="rv-deep">deep</div>
+      </div>
+    );
+  },
+};
+
+// More pairs of "this token reads that one" than the check keeps (200,000): 3,000 x 70 = 210,000
+export const ManyEdges = {
+  render: () => {
+    let css = ':root {';
+    for (let i = 0; i < 70; i++) css += `--rv-leaf-${i}: ${i}px;`;
+    for (let i = 0; i < 3000; i++) {
+      css += `--rv-alias-${i}: ${Array.from({ length: 70 }, (_, k) => `var(--rv-leaf-${k})`).join(' ')};`;
+    }
+    css += '}';
+    return (
+      <div id="cc-stage">
+        <style>{css}</style>
+        <div className="rv-edges">edges</div>
+      </div>
+    );
+  },
+};
+
+// Few elements, no rule worth the name: only the `style` attributes take time
+export const ReviewInline = {
+  render: () => (
+    <div id="cc-stage">
+      <style>{':root { --rv-in: 1px; }'}</style>
+      {[0, 1, 2, 3, 4].map((i) => (
+        <div key={i} style={{ outlineWidth: 'var(--rv-in)' }}>
+          inline
+        </div>
+      ))}
     </div>
   ),
 };

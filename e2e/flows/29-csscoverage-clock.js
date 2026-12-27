@@ -5,7 +5,8 @@
 // so the fifth look (after 1,280 elements) is the first over 1 s: 1,280 are read. It is looked at
 // before every rule, so the ninth rule is the first over 2 s: at most 8 rules are read, and a rule
 // that reads no token is one of them (the first sheets of the page may have none, so there may be
-// none that read a token). The check says that it stopped at its limit, and the panel says that it is not complete (a name it lists as not used may be used). With
+// none that read a token). The `style` attributes have 0.5 s: with the clock at 250 ms a call, the
+// third is the first over it. The check says that it stopped at its limit, and the panel says that it is not complete (a name it lists as not used may be used). With
 // the real clock again the same page is read whole and the note is gone. Port 6007; the fixture is
 // copied into examples/radix-themes/src/screens/. Writes no file.
 async (page) => {
@@ -46,9 +47,33 @@ async (page) => {
           let t = real();
           performance.now = () => (t += 250);
         });
+      // A clock that runs fast only for the calls that the scan makes to ask whether a budget is over, and only for
+      // one phase: the rules' (`look`) or everything else that asks (the `style` attributes' when the page has fewer
+      // than 256 elements). It tells the phase from the names in the stack, which the dev server keeps
+      const phaseClock = (phase) =>
+        frame.locator('body').evaluate((_, phase) => {
+          const real = performance.now.bind(performance);
+          window.__realNow = performance.now;
+          let offset = 0;
+          performance.now = () => {
+            const stack = new Error().stack ?? '';
+            const asked = /at stopped /.test(stack);
+            const inRules = /at look /.test(stack);
+            if (asked && (phase === 'rules' ? inRules : !inRules)) offset += 250;
+            return real() + offset;
+          };
+        }, phase);
       const realClock = () => frame.locator('body').evaluate(() => { performance.now = window.__realNow; });
 
-      for (const [story, anchor] of [['screens-csscoveragetemp--default', '#cc-box'], ['screens-csscoveragetemp--dense', '#cc-many']]) {
+      // Other has fewer than 256 elements and the rules' clock is the only one that runs fast, so only the rules' budget
+      // can stop it; ReviewInline has five `style` attributes and the clock runs fast for everything but the rules, so only
+      // the budget of the `style` attributes can. Each says that it stopped, which the other budget would not say for it
+      for (const [story, anchor] of [
+        ['screens-csscoveragetemp--default', '#cc-box'],
+        ['screens-csscoveragetemp--dense', '#cc-many'],
+        ['screens-csscoveragetemp--other', '#cc-stage'],
+        ['screens-csscoveragetemp--review-inline', '#cc-stage'],
+      ]) {
         await page.goto(`http://127.0.0.1:6007/?path=/story/${story}`, { timeout: 60000 });
         await page.evaluate(() => sessionStorage.clear());
         await page.reload();
@@ -68,14 +93,23 @@ async (page) => {
         const panelWhole = await check();
         expect(`${story}: with the real clock nothing is cut and the panel says nothing is missing`, whole.truncated === false && panelWhole.incomplete === '', { truncated: whole.truncated, note: panelWhole.incomplete });
 
-        await fastClock();
+        if (story.endsWith('--other')) await phaseClock('rules');
+        else if (story.endsWith('--review-inline')) await phaseClock('inline');
+        else await fastClock();
         const fast = await ask(story);
         const panelFast = await check();
         await realClock();
         out.data[story] = { whole: { elements: whole.elements, rules: whole.rules }, fast: { elements: fast.elements, rules: fast.rules, truncated: fast.truncated } };
         expect(`${story}: with a fast clock the check says that it stopped at its limit`, fast.truncated === true, fast.truncated);
         expect(`${story}: and the panel says that it is not complete and that a name may be used`, /the check stopped at its limit and part of the page was not read/.test(panelFast.incomplete) && /may be used/.test(panelFast.incomplete), panelFast.incomplete);
-        expect(`${story}: the rules stop at their budget (at most 8 are read, not all ${whole.rules})`, fast.rules <= 8, fast.rules);
+        if (!story.endsWith('--review-inline')) {
+          expect(`${story}: the rules stop at their budget (at most 8 are read, not all ${whole.rules})`, fast.rules <= 8, fast.rules);
+        } else {
+          expect(`${story}: the rules were not what stopped it (they are read whole)`, fast.rules === whole.rules, { fast: fast.rules, whole: whole.rules });
+        }
+        if (story.endsWith('--other') || story.endsWith('--review-inline')) {
+          expect(`${story}: fewer than 256 elements, so the elements' budget is not what stopped it`, fast.elements < 256, fast.elements);
+        }
         if (story.endsWith('--dense')) {
           expect(`${story}: the elements stop at their budget (1,280 are read, not 40,000)`, fast.elements === 1280, fast.elements);
           expect(`${story}: with the real clock all 40,000 are read`, whole.elements > 40000, whole.elements);

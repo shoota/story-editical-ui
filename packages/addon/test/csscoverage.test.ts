@@ -55,6 +55,11 @@ describe('the tokens that CSS reads', () => {
     assert.deepEqual(referencedTokens('x: var(--\\0)'), ['--\ufffd']);
     // An escape at the very end ends the name
     assert.deepEqual(referencedTokens('x: var(--a\\'), ['--a']);
+    // A code that is no character (zero, past the last one, a surrogate) is the replacement character
+    const replacement = String.fromCodePoint(0xfffd);
+    assert.deepEqual(referencedTokens('x: var(--a\\110000 b)'), [`--a${replacement}b`]);
+    assert.deepEqual(referencedTokens('x: var(--a\\d800 b)'), [`--a${replacement}b`]);
+    assert.deepEqual(referencedTokens('x: var(--a\\0 b)'), [`--a${replacement}b`]);
   });
 
   test('style() of an if() reads a token like var() does', () => {
@@ -224,13 +229,13 @@ describe('families and percentages', () => {
 
   test('names go in their family, the largest first, then by name; names in a family by name', () => {
     const groups = groupNames(
-      { used: ['--b-2', '--a-1'], unused: ['--b-1', '--c-1', '--b-3'] },
+      { used: ['--b-9', '--a-1', '--b-2'], unused: ['--b-3', '--c-1', '--b-1'] },
       tokenGroup,
     );
     assert.deepEqual(
       groups.map((g) => [g.name, g.used, g.unused]),
       [
-        ['b', ['--b-2'], ['--b-1', '--b-3']],
+        ['b', ['--b-2', '--b-9'], ['--b-1', '--b-3']],
         ['a', ['--a-1'], []],
         ['c', [], ['--c-1']],
       ],
@@ -314,7 +319,7 @@ describe('a report that came over the channel', () => {
       'lost',
       'skipped',
     ]) {
-      for (const bad of [-1, 1.5, '3', NaN, Infinity, null]) {
+      for (const bad of [-1, 1.5, '3', NaN, Infinity, null, 1e12]) {
         assert.equal(parseCssCoverageReport({ ...good(), [key]: bad }), undefined, `${key} ${bad}`);
       }
     }
@@ -340,7 +345,8 @@ describe('a report that came over the channel', () => {
         unused: ['btn', 'card', 'a'.repeat(81)],
       },
       tokens: {
-        used: ['--a', 'a', '--', '--a b', '--a'],
+        // An array of one name is the text of that name when it is tested, and is no name
+        used: ['--a', 'a', '--', '--a b', '--a', ['--arr']],
         unused: ['--a', '--b', '--c)', `--${'x'.repeat(81)}`],
       },
     });

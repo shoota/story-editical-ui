@@ -143,6 +143,23 @@ async (page) => {
       expect('and nothing else moved', same(later.classes.unused, ['absent-element', 'ghost']) && same(later.tokens.used, tokensUsed));
       await frame.locator('#cc-box').evaluate((el) => el.classList.remove('cc-never'));
 
+      // ---- The editor's own elements are not the page's: a class on one, a `style` attribute on one and an element in one count for nothing ----
+      await frame.locator('#cc-box').evaluate((el) => {
+        const ui = document.createElement('div');
+        ui.id = 'cc-fake-ui';
+        ui.setAttribute('data-se-ui', '');
+        ui.className = 'cc-never';
+        ui.style.color = 'var(--cc-unread)';
+        const inner = document.createElement('i');
+        inner.className = 'cc-ghost';
+        inner.style.outlineColor = 'var(--cc-fb-c)';
+        ui.append(inner);
+        el.after(ui);
+      });
+      const withUi = cc((await ask('screens-csscoveragetemp--default')).report);
+      expect('an element of the editor, its class and its style attribute, and what is inside it are not read', withUi.classes.unused.includes('never') && withUi.classes.unused.includes('ghost') && withUi.tokens.unused.includes('unread') && withUi.tokens.unused.includes('fb-c'), { classes: withUi.classes.unused, tokens: withUi.tokens.unused });
+      await frame.locator('#cc-fake-ui').evaluate((el) => el.remove());
+
       // ---- Other: the same style sheet, none of the elements ----
       await open('other');
       const other = await ask('screens-csscoveragetemp--other');

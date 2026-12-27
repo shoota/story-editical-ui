@@ -4,7 +4,9 @@
 //                  the condition of `@supports`, `style()` in `if()`: all read, the report is complete
 //   ReviewLost     declarations that the browser keeps no text of: counted, and the report is not complete
 //   ReviewShadow   open shadow roots are counted (a closed one cannot be seen), and the report is not complete
-//   ReviewPending  a <link> whose response is held back: counted while it is, complete when it has loaded
+//   ReviewPending  a <link> and an @import whose responses are held back: counted while they are, complete when they have loaded
+//   ReviewDeep     rules nested deeper than the walk follows: the report says the check stopped at its limit
+//   ManyEdges      more pairs of "this token reads that one" than the check keeps: the same
 //   ManyTokens     a family with more names than one list shows: "Show all N names" shows them all
 // Port 6007; the fixture is copied into examples/radix-themes/src/screens/ for the run. Writes no file.
 async (page) => {
@@ -65,7 +67,7 @@ async (page) => {
       const reads = await ask('screens-csscoveragetemp--review-reads');
       expect('ReviewReads: the preview answers', reads.ok === true && reads.report, reads.error);
       const r1 = reads.report;
-      expect('ReviewReads: the tokens that are used', same(rv(r1.tokens.used), ['b', 'if', 'page', 'scope', 'scope-far', 'sup', 'svgattr']), rv(r1.tokens.used));
+      expect('ReviewReads: the tokens that are used', same(rv(r1.tokens.used), ['b', 'case', 'if', 'long', 'page', 'scope', 'scope-far', 'sup', 'svgattr']), rv(r1.tokens.used));
       expect('ReviewReads: the one that nothing reads is not', same(rv(r1.tokens.unused), ['unused']), rv(r1.tokens.unused));
       expect('ReviewReads: the name with an escape is not in the catalog, and its target is used through it', !r1.tokens.used.concat(r1.tokens.unused).some((n) => n.startsWith('--rv-sp')) && r1.tokens.used.includes('--rv-b'));
       expect('ReviewReads: nothing was left unread', flags(r1).unreadable === 0 && r1.shadowRoots === 0 && r1.lost === 0 && !r1.truncated, flags(r1));
@@ -79,12 +81,12 @@ async (page) => {
       const lostAnswer = await ask('screens-csscoveragetemp--review-lost');
       const r2 = lostAnswer.report;
       expect('ReviewLost: the preview answers', lostAnswer.ok === true && r2, lostAnswer.error);
-      expect('ReviewLost: 3 declarations: the rule, the inline style and the escaped function (not the rule that no element has)', r2.lost === 3, r2.lost);
+      expect('ReviewLost: 4 declarations: the rule, the inline style, the @page and the escaped function (not the rule that no element has)', r2.lost === 4, r2.lost);
       expect('ReviewLost: the report is the only thing that changed: no sheet unread, nothing cut', r2.unreadable === 0 && r2.shadowRoots === 0 && !r2.truncated, flags(r2));
-      expect('ReviewLost: the names are listed as not used, as the report says it is not complete', same(rv(r2.tokens.unused), ['fn', 'gone', 'm', 'm2']), rv(r2.tokens.unused));
+      expect('ReviewLost: the names are listed as not used, as the report says it is not complete', same(rv(r2.tokens.unused), ['fn', 'gone', 'm', 'm2', 'pg']), rv(r2.tokens.unused));
       await check();
       const lostNote = await incompleteNote();
-      expect('ReviewLost: the panel says 3 declarations could not be read', /3 declarations could not be read for the tokens they use/.test(lostNote), lostNote);
+      expect('ReviewLost: the panel says 4 declarations could not be read', /4 declarations could not be read for the tokens they use/.test(lostNote), lostNote);
       expect('ReviewLost: and that a name may be used', /may be used/.test(lostNote), lostNote);
       const lostLead = await section.locator('[role=group][aria-label="Tokens"] > p').first().innerText();
       expect('ReviewLost: the percentages say that more may be in use', /more may be in use/.test(lostLead), lostLead);
@@ -100,36 +102,58 @@ async (page) => {
       const shadowNote = await incompleteNote();
       expect('ReviewShadow: the panel says 2 shadow roots were not entered', /2 shadow roots were not entered/.test(shadowNote), shadowNote);
 
-      // ---- ReviewPending: a <link> that has not loaded is a sheet that is not there ----
-      const held = [];
-      await page.route('http://127.0.0.1:6020/29-csscoverage-pending.css', (route) => held.push(route));
+      // ---- ReviewPending: a <link> and an @import that have not loaded are sheets that are not there (an alternate and a disabled link are not) ----
+      const linkUrl = 'http://127.0.0.1:6020/29-csscoverage-pending.css';
+      const importUrl = 'http://127.0.0.1:6007/29-csscoverage-pending-import.css';
+      const altUrl = 'http://127.0.0.1:6020/29-csscoverage-alt.css';
+      const held = { link: [], import: [] };
+      // The alternate and the disabled link are held back for good: they are not applied, so they are not "not there"
+      await page.route(altUrl, () => undefined);
+      await page.route(linkUrl, (route) => held.link.push(route));
+      await page.route(importUrl, (route) => held.import.push(route));
       await open('review-pending');
-      expect('ReviewPending: the request is held', held.length >= 1, held.length);
+      expect('ReviewPending: both requests are held', held.link.length >= 1 && held.import.length >= 1, { link: held.link.length, import: held.import.length });
       const pending = await ask('screens-csscoveragetemp--review-pending');
       const r4 = pending.report;
       expect('ReviewPending: the preview answers', pending.ok === true && r4, pending.error);
-      expect('ReviewPending: while it loads, 1 style sheet could not be read', r4.unreadable === 1, r4.unreadable);
+      expect('ReviewPending: while they load, 2 style sheets could not be read (the link and the import; not the alternate one and the disabled one, which are held back too)', r4.unreadable === 2, r4.unreadable);
       await check();
       const pendingNote = await incompleteNote();
-      expect('ReviewPending: the panel says so', /1 style sheet could not be read \(from another origin, or not loaded\)/.test(pendingNote), pendingNote);
-      // Let it go (the latest request only: the ones of the page before the reload are dead)
-      const last = held[held.length - 1];
-      await last
-        .fulfill({
-          status: 200,
-          contentType: 'text/css',
-          headers: { 'access-control-allow-origin': '*' },
-          body: '.rv-pend { color: var(--rv-pending); }',
-        })
-        .catch((error) => out.failed.push(`the held response could not be sent: ${String(error).slice(0, 120)}`));
+      expect('ReviewPending: the panel says so', /2 style sheets could not be read \(from another origin, or not loaded\)/.test(pendingNote), pendingNote);
+      // Let them go (the latest request of each only: the ones of the page before the reload are dead)
+      const send = async (kind, body, headers) =>
+        held[kind][held[kind].length - 1]
+          .fulfill({ status: 200, contentType: 'text/css', headers, body })
+          .catch((error) => out.failed.push(`the held ${kind} could not be sent: ${String(error).slice(0, 120)}`));
+      await send('link', '.rv-pend { color: var(--rv-pending); }', { 'access-control-allow-origin': '*' });
+      await send('import', '.rv-imp { color: var(--rv-imported); }', {});
       await page.waitForTimeout(1200);
       await check();
       const loaded = await ask('screens-csscoveragetemp--review-pending');
       const r5 = loaded.report;
-      expect('ReviewPending: when it has loaded the report is complete', r5.unreadable === 0 && r5.lost === 0 && r5.shadowRoots === 0 && !r5.truncated, flags(r5));
-      expect('ReviewPending: and the sheet that came late is read (its class and the token it reads are used)', r5.classes.used.includes('rv-pend') && r5.tokens.used.includes('--rv-pending'), { classes: r5.classes.used, tokens: r5.tokens.used });
+      expect('ReviewPending: when they have loaded the report is complete', r5.unreadable === 0 && r5.lost === 0 && r5.shadowRoots === 0 && !r5.truncated, flags(r5));
+      expect('ReviewPending: and the sheets that came late are read (their classes and the tokens they read are used)', ['rv-pend', 'rv-imp'].every((n) => r5.classes.used.includes(n)) && ['--rv-pending', '--rv-imported'].every((n) => r5.tokens.used.includes(n)), { classes: r5.classes.used, tokens: r5.tokens.used });
       expect('ReviewPending: the panel has no "not complete" note any more', (await incompleteNote()) === '', await incompleteNote());
-      await page.unroute('http://127.0.0.1:6020/29-csscoverage-pending.css');
+      await page.unroute(altUrl);
+      await page.unroute(linkUrl);
+      await page.unroute(importUrl);
+
+      // ---- ReviewDeep: rules nested deeper than the walk follows ----
+      await open('review-deep');
+      const deep = await ask('screens-csscoveragetemp--review-deep');
+      expect('ReviewDeep: the preview answers', deep.ok === true && deep.report, deep.error);
+      expect('ReviewDeep: the check says it stopped at its limit', deep.report.truncated === true, flags(deep.report));
+      await check();
+      expect('ReviewDeep: and so does the panel', /the check stopped at its limit and part of the page was not read/.test(await incompleteNote()), await incompleteNote());
+
+      // ---- ManyEdges: more pairs of tokens than the check keeps ----
+      await open('many-edges');
+      const edges = await ask('screens-csscoveragetemp--many-edges');
+      expect('ManyEdges: the preview answers', edges.ok === true && edges.report, edges.error);
+      expect('ManyEdges: the check says it stopped at its limit', edges.report.truncated === true, flags(edges.report));
+      expect('ManyEdges: it was read to the end otherwise (no sheet unread, no shadow root, nothing lost)', edges.report.unreadable === 0 && edges.report.shadowRoots === 0 && edges.report.lost === 0, flags(edges.report));
+      await check();
+      expect('ManyEdges: the panel says so', /the check stopped at its limit and part of the page was not read/.test(await incompleteNote()), await incompleteNote());
 
       // ---- A family with more names than one list shows ----
       await open('many-tokens');

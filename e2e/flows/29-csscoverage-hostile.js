@@ -47,6 +47,11 @@ async (page) => {
             channel.emit = (name, ...args) => {
               if (name === 'story-editor/csscoverage-done' && window.__forgeSource) {
                 if (window.__forgeSource === 'drop') return undefined;
+                // The real answer is kept back and can be sent later with `release`
+                if (window.__forgeSource === 'hold') {
+                  window.__held = args[0];
+                  return undefined;
+                }
                 const make = new Function('requestId', `return (${window.__forgeSource})`);
                 return window.__origEmit(name, make(args[0]?.requestId));
               }
@@ -217,6 +222,33 @@ async (page) => {
       await unforge();
       seen = await look(1500);
       expect('and the next check works', seen.scope === 1 && seen.error.length === 0, seen.error);
+
+      // ---- 9. A real answer that comes late, and an "out of date" while a check is out ----
+      await forge('hold');
+      await section.getByRole('button', { name: /^Check (coverage|again)$/ }).click();
+      await page.waitForTimeout(800);
+      expect('the check is waiting for its answer', (await section.getByText('Checking…').count()) === 1);
+      await frame.locator('body').evaluate(() => window.__STORYBOOK_ADDONS_CHANNEL__.emit('story-editor/csscoverage-stale', { storyId: 'screens-csscoveragetemp--default' }));
+      await page.waitForTimeout(500);
+      expect('an "out of date" while the check is out changes nothing (there is nothing yet to be out of date)', (await section.getByText('The page changed since this check').count()) === 0 && (await section.getByText('Checking…').count()) === 1);
+      // Leave the story and come back: the check that was out is forgotten
+      await page.locator('[data-item-id="screens-csscoveragetemp--other"]').first().click();
+      await page.waitForTimeout(1500);
+      await page.locator('[data-item-id="screens-csscoveragetemp--default"]').first().click();
+      await frame.locator('#cc-box').waitFor({ state: 'attached', timeout: 30000 });
+      await page.waitForTimeout(1000);
+      const release = () => frame.locator('body').evaluate(() => {
+        window.__forgeSource = undefined;
+        const held = window.__held;
+        window.__held = undefined;
+        if (held) window.__origEmit('story-editor/csscoverage-done', held);
+        return Boolean(held);
+      });
+      expect('the real answer was kept back and is sent now, to a page that has moved on', await release());
+      await page.waitForTimeout(1500);
+      expect('and it is not shown: the check it answers was left with the story', (await panel.getByLabel('Scope').count()) === 0 && (await section.getByRole('button', { name: 'Check coverage' }).isEnabled()), await section.innerText());
+      seen = await look(1500);
+      expect('and a new check works', seen.scope === 1 && seen.error.length === 0, seen.error);
 
       expect('no error in the console', errors.length === 0, errors.slice(0, 3));
     })();
