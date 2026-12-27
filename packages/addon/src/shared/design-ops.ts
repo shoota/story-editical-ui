@@ -283,14 +283,13 @@ export function setSlot(doc: DesignDoc, id: string, slot: string): Done {
       const attrs = { ...node.attrs };
       if (name === '') delete attrs.slot;
       else attrs.slot = name;
-      const { attrs: _, ...rest } = node;
-      return (Object.keys(attrs).length > 0 ? { ...rest, attrs } : rest) as DesignNode;
+      // An empty `attrs` is left for the document check to take out (see `finish`)
+      return { ...node, attrs };
     }
     const props = { ...node.props };
     if (name === '') delete props.slot;
     else props.slot = name;
-    const { props: _, ...rest } = node;
-    return (Object.keys(props).length > 0 ? { ...rest, props } : rest) as DesignNode;
+    return { ...node, props };
   });
 }
 

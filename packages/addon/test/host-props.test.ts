@@ -82,6 +82,13 @@ describe('the prop names a custom element may be given', () => {
     }
   });
 
+  test('a name that differs from a member only in case is an attribute, which is harmless', () => {
+    // React sets a property only for a name the element has, in the case it has it
+    for (const name of ['Remove', 'HASATTRIBUTE', 'Closest', 'ID', 'Dataset']) {
+      assert.equal(refusedHostProp([name], proto), undefined, name);
+    }
+  });
+
   test('the first name that is refused is the one named', () => {
     assert.equal(refusedHostProp(['heading', 'remove', 'closest'], proto), 'remove');
   });

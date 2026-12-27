@@ -387,6 +387,11 @@ describe('operations on a page with a custom element', () => {
     assert.deepEqual((findNode(withIcon.doc, 'n4') as ComponentNode).props, { slot: 'footer' });
     assert.match((slot('n5', 'icon') as { error: string }).error, /A text has no slot/);
     assert.match((slot('n3', 'a b') as { error: string }).error, /slot name/);
+    // A component's `slot` prop is not checked by the document (it is a prop like any other), so
+    // the operation is what refuses a name that is not one
+    for (const bad of ['a b', '<b>', 'a"b', '1a', 'x'.repeat(41)]) {
+      assert.match((slot('n4', bad) as { error: string }).error, /slot name/, bad);
+    }
     assert.match((slot('n9', 'icon') as { error: string }).error, /no longer exists/);
     // An empty name takes it off, and leaves no empty attrs or props behind
     const cleared = setSlot(withSpan.doc, 'n3', '  ') as { doc: DesignDoc };
