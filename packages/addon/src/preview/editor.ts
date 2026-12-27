@@ -18,6 +18,8 @@ import {
   ROOT_ATTR,
   type ThemesDone,
   type ThemesRequest,
+  type CssCoverageDone,
+  type CssCoverageRequest,
   type TokenLintDone,
   type TokenLintRequest,
   type ViewportsDone,
@@ -45,6 +47,7 @@ import { normalizeStates, type PseudoState } from '../shared/pseudo.ts';
 import { createPseudoForcer } from './pseudo.ts';
 import { type A11yScan, loadNames, scanA11y } from './a11y.ts';
 import { scanContrast, watchStale } from './contrast.ts';
+import { scanCssCoverage } from './csscoverage.ts';
 import { scanTokenLint } from './tokenlint.ts';
 import { collectThemes } from './themes.ts';
 import { collectBreakpoints } from './viewports.ts';
@@ -97,6 +100,8 @@ export function setupEditor(channel: Channel) {
   let contrast: { storyId: string; elements: Element[]; stop: () => void } | undefined;
   /** The last token lint (feature `tokenLint`): watched, so that the manager is told when the page has changed since */
   let tokenLint: { storyId: string; stop: () => void } | undefined;
+  /** The last coverage report (feature `cssCoverage`): watched in the same way */
+  let cssCoverage: { storyId: string; stop: () => void } | undefined;
   /** The last accessibility check (feature `a11yOutline`): what each lens draws, and the one on the canvas, until the page changes */
   let a11y:
     { storyId: string; lens: A11yLens; notes: A11yScan['notes']; stop: () => void } | undefined;
@@ -208,6 +213,15 @@ export function setupEditor(channel: Channel) {
     tokenLint.stop();
     tokenLint = undefined;
     if (stale) channel.emit(EVENTS.TOKENLINT_STALE, { storyId });
+  };
+
+  /** Stops watching the page for the last coverage report. With `stale`, the manager is told that its result no longer holds */
+  const clearCssCoverage = (stale: boolean) => {
+    if (!cssCoverage) return;
+    const { storyId } = cssCoverage;
+    cssCoverage.stop();
+    cssCoverage = undefined;
+    if (stale) channel.emit(EVENTS.CSSCOVERAGE_STALE, { storyId });
   };
 
   /** Counts the times the manager has taken the labels back: a check that began before one is dropped */
@@ -589,6 +603,26 @@ export function setupEditor(channel: Channel) {
     }
     channel.emit(EVENTS.TOKENLINT_DONE, done);
   });
+  channel.on(EVENTS.CSSCOVERAGE_CLEAR, () => clearCssCoverage(false));
+  channel.on(EVENTS.CSSCOVERAGE, (request: CssCoverageRequest | null) => {
+    const requestId = typeof request?.requestId === 'string' ? request.requestId.slice(0, 80) : '';
+    if (!request || !requestId) return;
+    clearCssCoverage(false);
+    const mount = typeof request.storyId === 'string' ? mountFor(request.storyId) : undefined;
+    let done: CssCoverageDone;
+    try {
+      if (!mount) done = { requestId, ok: false, error: 'That story is not on the page' };
+      else {
+        const report = scanCssCoverage(mount.storyId);
+        cssCoverage = { storyId: mount.storyId, stop: watchStale(() => clearCssCoverage(true)) };
+        done = { requestId, ok: true, report };
+      }
+    } catch {
+      // The manager waits for an answer: a page that cannot be read is an answer too
+      done = { requestId, ok: false, error: 'The page could not be read' };
+    }
+    channel.emit(EVENTS.CSSCOVERAGE_DONE, done);
+  });
   channel.on(EVENTS.CONTRAST_CLEAR, () => clearContrast(false));
   channel.on(EVENTS.CONTRAST, (request: ContrastRequest | null) => {
     const requestId = typeof request?.requestId === 'string' ? request.requestId.slice(0, 80) : '';
@@ -716,6 +750,7 @@ export function setupEditor(channel: Channel) {
     clearContrast(true);
     clearA11y(true);
     clearTokenLint(true);
+    clearCssCoverage(true);
     // The theme or the root a token is read from can differ for a new story
     for (const reread of Object.values(catalogs)) reread(false);
     inline?.close(false);

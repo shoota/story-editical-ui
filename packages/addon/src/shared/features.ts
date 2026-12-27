@@ -57,6 +57,11 @@ export const FEATURE_DEFS = {
     summary:
       'Count which values of a screen are written as design tokens and which are written out, and list the written-out ones that are the very value of a token',
   },
+  cssCoverage: {
+    core: false,
+    summary:
+      "List which classes and tokens of the page's stylesheets the screen uses and which it does not, by family, to see how much of a design system a screen draws on",
+  },
   redlines: {
     core: false,
     summary:

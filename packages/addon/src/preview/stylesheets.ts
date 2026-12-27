@@ -49,6 +49,8 @@ export interface RuleVisitor {
     rule: CSSRule,
   ): void;
   property?(rule: CSSPropertyRule): void;
+  /** An at-rule that holds rules (`@media`, `@container`, `@layer`, `@keyframes`…), before the rules in it */
+  group?(rule: CSSGroupingRule, context: string[]): void;
 }
 
 const MAX_DEPTH = 12;
@@ -57,17 +59,23 @@ const MAX_DEPTH = 12;
  * Walks every rule of the page's stylesheets: the top level, `@media` / `@supports` / `@layer` /
  * `@container` blocks, nested rules and `@import`ed sheets, in document order. Sheets the browser
  * will not let us read (cross-origin without CORS) are counted and skipped, and so are disabled
- * sheets and the addon's own.
+ * sheets and the addon's own. Rules nested deeper than a page has any reason to write them are
+ * counted (`tooDeep`) and skipped.
  */
 export function walkStyleSheets(
   visitor: RuleVisitor,
   options: { edits?: boolean } = {},
-): { unreadable: number } {
+): { unreadable: number; tooDeep: number } {
   const seen = new Set<CSSStyleSheet>();
   let unreadable = 0;
+  let tooDeep = 0;
 
   const walk = (rules: CSSRuleList, context: string[], parent: string, depth: number) => {
-    if (depth > MAX_DEPTH) return;
+    if (depth > MAX_DEPTH) {
+      // Not read: a scan that must know it has seen everything has to be told
+      if (rules.length > 0) tooDeep++;
+      return;
+    }
     for (const rule of Array.from(rules)) {
       if (ownRules.has(rule)) continue;
       if (rule instanceof CSSStyleRule) {
@@ -78,7 +86,14 @@ export function walkStyleSheets(
         visitor.property?.(rule);
       } else if (rule instanceof CSSImportRule) {
         if (rule.styleSheet) visit(rule.styleSheet, context, depth + 1);
+        // Not loaded (yet), or not loaded at all: what it holds is not known
+        else unreadable++;
       } else if ('cssRules' in rule) {
+        visitor.group?.(rule as CSSGroupingRule, context);
+        // `@page` holds margin rules and has declarations of its own
+        if ('style' in rule) {
+          visitor.declarations?.((rule as CSSStyleRule).style, parent, context, rule);
+        }
         walk((rule as CSSGroupingRule).cssRules, [...context, headOf(rule)], parent, depth + 1);
       } else if ('style' in rule) {
         // `:root { @media (…) { --bg: … } }` reports the declarations as this kind of rule
@@ -102,7 +117,7 @@ export function walkStyleSheets(
 
   for (const sheet of Array.from(document.styleSheets)) visit(sheet, [], 0);
   for (const sheet of document.adoptedStyleSheets) visit(sheet, [], 0);
-  return { unreadable };
+  return { unreadable, tooDeep };
 }
 
 const THROTTLE_MS = 250;

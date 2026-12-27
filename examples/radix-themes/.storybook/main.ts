@@ -16,6 +16,7 @@ const config: StorybookConfig = {
           cvdSimulation: true,
           redlines: true,
           tokenLint: true,
+          cssCoverage: true,
           viewports: true,
           themeMatrix: true,
           contentStress: true,

@@ -208,7 +208,7 @@ Milestones are ticked when they are merged. Each optional feature in §9 is one 
 | M8 `cvdSimulation` | done: a toolbar control sets protanopia, deuteranopia, tritanopia or achromatopsia and the canvas is shown through a color-matrix filter (the severity 1.0 matrices of Machado et al. 2009, applied to linear light, the color space written on the filter) that the manager puts on the preview's iframe element, so the story's document is not touched and a portal or a fixed element is covered; the pixels of flat swatches are held to worked-out colors, and the contrast section says that it reads the real colors; flows 26 (design.md §3.25); not on a composed Storybook's stories |
 | M8 `redlines` | done: a switch in the panel (edit mode, an element selected) draws the distance in CSS px between the selected element and the one under the pointer: the gap of a row, a column or a diagonal (with dashed guides), or the four insets when one is inside the other; boxes that cross draw nothing; the geometry is a pure module, drawn in the overlay outside the story's document, and held to the numbers of a fixture and to the browser's own boxes; flows 27 (design.md §3.26) |
 | M8 `tokenLint` | done: a Token lint section reads the rules that apply to the story, its `style` attributes and the override sheet and says per group how many declarations use a token and how many are written out, then lists the written-out values that are the computed value of a token, with the properties, counts and example elements; values are compared as the browser computes them (a scratch element in a shadow root, so no page observer sees its style changes), rules are matched with pseudo-elements and dynamic states taken off, at-rules are judged and the rest counted as not judged, each phase has a time budget and the report is rebuilt field by field in the manager; flows 28 (design.md §3.27) |
-| `cssCoverage` | not started |
+| M8 `cssCoverage` | done: a CSS coverage section reads which classes and which tokens of the page's style sheets the screen uses (the whole page: `<html>`, `<body>`, portals; not the editor's own elements) and lists the ones it does not by family, with a percentage per kind; a class is used when an element has it, a token when a rule that applies, a `style` attribute, an SVG presentation attribute, the override sheet, a container or `@supports` condition or `style()` in `if()` reads it, or the value of a used token does (aliases are followed, so an alias nothing reads does not make its target used); everything it cannot ask about (a selector the browser does not take, keyframes, `@page`, `@scope`) counts as in use, and what it cannot read (open shadow roots, a shorthand with `var()` next to a longhand, a sheet from another origin or not loaded, any limit) is counted and makes the report "not complete"; the report is rebuilt field by field in the manager; flows 29, and an independent review that found cases of a used name listed as not used with the report saying it was complete (shorthand with a longhand, shadow roots, escaped names, `@scope`, SVG attributes, `@page`, `@supports`, `if()`, a sheet not loaded yet), all fixed and covered by their own flow (design.md §3.28) |
 | `mediaEmulation` | not started |
 | `embedStory` | not started |
 | `webComponents` | not started |
@@ -226,7 +226,7 @@ addons: [
     options: {
       // Core features are on by default and can be switched off.
       // Optional features are off by default.
-      features: { tokens: true, pseudoStates: true, contrast: true, viewports: true, themeMatrix: true, contentStress: true, a11yOutline: true, cvdSimulation: true, redlines: true, tokenLint: true },
+      features: { tokens: true, pseudoStates: true, contrast: true, viewports: true, themeMatrix: true, contentStress: true, a11yOutline: true, cvdSimulation: true, redlines: true, tokenLint: true, cssCoverage: true },
     },
   },
 ];
@@ -247,7 +247,7 @@ Optional features that are specific to HTML being what Storybook renders. None o
 | `cvdSimulation` (done) | Color-vision-deficiency filters on the canvas: protanopia, deuteranopia, tritanopia and achromatopsia through a color-matrix filter on the preview's iframe element, in linear light, held to worked-out colors by flat swatches; the story's document is not touched, the other views show true colors |
 | `redlines` (done) | Distances in px between the selected element and the hovered one (a gap, or the four insets of a box inside another), drawn on the canvas; opt-in switch in the panel, geometry unit-tested and drawing held to a fixture's numbers and the browser's boxes |
 | `tokenLint` (done) | Written-out values in a screen that equal a token's value, and token coverage per screen; opt-in section in the panel, values compared as computed, rules read with their at-rule conditions, a time budget per phase |
-| `cssCoverage` | Which classes and tokens of the design system a screen uses and which it never does |
+| `cssCoverage` (done) | Which classes and tokens of the design system a screen uses and which it never does; opt-in section in the panel, a name is listed as not used only when everything that could use it was read, what cannot be read is counted and the report says it is not complete |
 | `mediaEmulation` | Emulate `prefers-reduced-motion`, `prefers-color-scheme` and `forced-colors` by rewriting the matching `@media` rules |
 | `embedStory` | Embed an existing story (with its own `render`) as a block in a design page |
 | `webComponents` | Custom elements as palette components (design systems built on Web Components) |
@@ -255,7 +255,7 @@ Optional features that are specific to HTML being what Storybook renders. None o
 | `htmlSnapshot` | Copy the canvas as static HTML with the computed styles that matter, or as a PNG |
 | `agent` | The AI agent that exists today (already opt-in) |
 
-Order of work for these is by usefulness to a design-system user: `pseudoStates` (done), `contrast` (done), `viewports` (done), `themeMatrix` (done), `contentStress` (done), `a11yOutline` (done), `cvdSimulation` (done), `redlines` (done), `tokenLint` (done), then the rest.
+Order of work for these is by usefulness to a design-system user: `pseudoStates` (done), `contrast` (done), `viewports` (done), `themeMatrix` (done), `contentStress` (done), `a11yOutline` (done), `cvdSimulation` (done), `redlines` (done), `tokenLint` (done), `cssCoverage` (done), then the rest.
 
 ## 10. Security
 
