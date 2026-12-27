@@ -491,6 +491,37 @@ async (page) => {
       await addon({});
       await settle();
 
+      // ---- 6. The features arrive after the preview was ready ----
+      // The dev server's answer about what is switched on is held back for 4 s, so the preview is ready first and the manager has
+      // nothing to ask with; the section that appears when the answer comes must ask for itself
+      await page.addInitScript(() => {
+        if (sessionStorage.getItem('md-hold-features') !== '1') return;
+        const held = (event) => typeof event.data === 'string' && event.data.includes('story-editor/response') && event.data.includes('features');
+        const add = WebSocket.prototype.addEventListener;
+        WebSocket.prototype.addEventListener = function (type, listener, options) {
+          if (type !== 'message' || typeof listener !== 'function') return add.call(this, type, listener, options);
+          return add.call(this, type, (event) => (held(event) ? setTimeout(() => listener.call(this, event), 4000) : listener.call(this, event)), options);
+        };
+        const descriptor = Object.getOwnPropertyDescriptor(WebSocket.prototype, 'onmessage');
+        Object.defineProperty(WebSocket.prototype, 'onmessage', {
+          ...descriptor,
+          set(listener) {
+            descriptor.set.call(this, typeof listener === 'function' ? (event) => (held(event) ? setTimeout(() => listener.call(this, event), 4000) : listener.call(this, event)) : listener);
+          },
+        });
+      });
+      await page.evaluate(() => sessionStorage.setItem('md-hold-features', '1'));
+      await page.goto('http://127.0.0.1:6007/?path=/story/screens-mediatemp--default&addonPanel=story-editor/panel', { timeout: 60000 });
+      await frame.locator('#md-stage').waitFor({ state: 'attached', timeout: 60000 });
+      await page.waitForTimeout(1500);
+      expect('control: 1.5 s after the page came up, the features are not known and there is no Media section', (await page.getByRole('heading', { name: 'Media', exact: true }).count()) === 0);
+      await page.waitForTimeout(7000);
+      expect('control: the section is there once the answer has come', (await page.getByRole('heading', { name: 'Media', exact: true }).count()) === 1);
+      await page.waitForTimeout(1500);
+      const heldCounts = await panel.getByText(/media quer(y|ies) in the page's style sheets asks?\b/).count();
+      expect('and, though the preview was ready long before, it says how many queries ask about each feature', heldCounts === 3, heldCounts);
+      await page.evaluate(() => sessionStorage.removeItem('md-hold-features'));
+
       expect('no error in the console', errors.length === 0, errors.slice(0, 3));
     })();
   } catch (error) {
