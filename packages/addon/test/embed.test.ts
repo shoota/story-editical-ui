@@ -24,6 +24,7 @@ import {
   unwrapNode,
   wrapNode,
 } from '../src/shared/design-ops.ts';
+import { sameValues } from '../src/preview/design/stories.ts';
 import { exportDesign } from '../src/shared/export.ts';
 import { defaultFeatures, resolveFeatures } from '../src/shared/features.ts';
 
@@ -272,6 +273,8 @@ describe('the embeds a page has', () => {
       nested({ b: null, a: { x: [{ p: 2, q: 1 }], y: 1 } }),
     );
     assert.notEqual(nested({ a: [1, 2] }), nested({ a: [2, 1] }));
+    // A list is not an object with the keys 0 and 1
+    assert.notEqual(nested({ a: [1, 2] }), nested({ a: { 0: 1, 1: 2 } }));
     assert.notEqual(nested({ a: { x: 1 } }), nested({ a: { x: 2 } }));
     // Two nodes differ by id even when all else is the same
     const c = findNode(accepted(doc([{ ...embed, id: 'n9' }])), 'n9') as ComponentNode;
@@ -463,9 +466,21 @@ export const Default = {
       storyId: 'screens-home--default',
       importPath: file,
       newName: 'Copy',
+      // The document of the request is written only with overrides (an empty list is enough)
+      overrides: [],
     };
     await duplicateStory(file, { ...base, design: embeds() as DesignDoc }, true, true, false);
     assert.equal((await readFile(file, 'utf8')).match(/embed: true/g)?.length, 2);
+
+    // With the flag left out, as for the other two, embeds are written (the caller switches it off)
+    const open = await setup(without);
+    await duplicateStory(open, {
+      ...base,
+      importPath: open,
+      newName: 'Open',
+      design: embeds() as DesignDoc,
+    });
+    assert.match(await readFile(open, 'utf8'), /embed: true/);
 
     const plain = await setup(without);
     const before = await readFile(plain, 'utf8');
@@ -490,5 +505,28 @@ export const Default = {
       /Embedding stories is turned off/,
     );
     assert.equal(await readFile(file, 'utf8'), before);
+  });
+});
+
+describe('the args an embedded story was last given', () => {
+  test('are the same when keys and values are', () => {
+    assert.equal(sameValues({}, {}), true);
+    assert.equal(sameValues({ a: 1, b: 'x' }, { b: 'x', a: 1 }), true);
+    assert.equal(sameValues({ a: Number.NaN }, { a: Number.NaN }), true);
+    const value = { deep: 1 };
+    assert.equal(sameValues({ a: value }, { a: value }), true);
+  });
+
+  test('are not when a key or a value differs, in either direction', () => {
+    assert.equal(sameValues({ a: 1, b: 2 }, { a: 1 }), false);
+    assert.equal(sameValues({ a: 1 }, { a: 1, b: 2 }), false);
+    assert.equal(sameValues({ a: 1 }, { a: 2 }), false);
+    assert.equal(sameValues({ a: 1 }, { b: 1 }), false);
+    // A key that holds undefined is not a missing key
+    assert.equal(sameValues({ a: undefined }, { b: undefined }), false);
+    assert.equal(sameValues({ a: undefined }, {}), false);
+    // An object is compared by identity, not by its content
+    assert.equal(sameValues({ a: { x: 1 } }, { a: { x: 1 } }), false);
+    assert.equal(sameValues({ a: 0 }, { a: -0 }), false);
   });
 });

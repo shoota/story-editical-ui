@@ -308,9 +308,61 @@ async (page) => {
       out.elsewhere = (await snapshot()).titles;
       expect('args the story was left with in the store do not reach the embed', out.elsewhere.join() === 'Embedded title', out.elsewhere);
 
+      // (12) The story's own args as Storybook computes them for it: a mapping applied, and a
+      // condition on a global (an arg that is let through only in the dark theme) that follows it
+      await write([embedNode('screens-embedtemp--conditional')]);
+      await wait('.emb-cond');
+      const cond = async () => frame.locator('.emb-cond').innerText();
+      const setAppearance = async (appearance) => {
+        await page.evaluate((value) => window.__STORYBOOK_ADDONS_CHANNEL__.emit('updateGlobals', { globals: { appearance: value } }), appearance);
+        await page.waitForTimeout(1500);
+      };
+      out.cond = [await cond()];
+      await setAppearance('dark');
+      out.cond.push(await cond());
+      await setAppearance('light');
+      out.cond.push(await cond());
+      expect('the story\'s args are mapped, and follow a global that lets one through (and back)', out.cond.join('|') === 'no label BIG|shown in dark BIG|no label BIG', out.cond);
+
+      // (13) The page is drawn again with the embed's props the same: the story's effects do not run again
+      const withText = (text) => [embedNode('screens-embedtemp--effect-args'), { id: 'n2', kind: 'element', tag: 'p', children: [{ id: 'n3', kind: 'text', text }] }];
+      await write(withText('one'));
+      await wait('.emb-effect');
+      await page.waitForTimeout(1200);
+      const effects = () => frame.locator('body').evaluate(() => window.__embEffects);
+      out.rerender = { before: await effects() };
+      await write(withText('two'));
+      await frame.locator('#storybook-root p:not(.emb-effect)').filter({ hasText: 'two' }).waitFor({ timeout: 15000 });
+      await page.waitForTimeout(1200);
+      out.rerender.after = await effects();
+      expect('the page changed around the embed, and the story\'s effect did not run again', out.rerender.before >= 1 && out.rerender.after === out.rerender.before, out.rerender);
+
+      // (14) A node id that is handed out again does not inherit a failure of the node before it
+      await write([embedNode('screens-embedtemp--throws')]);
+      await wait('[data-se-placeholder]');
+      await write([embedNode('screens-embedtemp--compose')]);
+      await wait('.emb-render');
+      out.reuseStory = (await snapshot()).placeholders;
+      expect('another story at the id of a story that failed renders', out.reuseStory.length === 0, out.reuseStory);
+      const asComponent = (story, props) => ({ id: 'n1', kind: 'component', story, props });
+      await write([asComponent('screens-embedtemp--compose', { label: 'explode' })]);
+      await wait('[data-se-placeholder]');
+      out.explode = (await snapshot()).placeholders;
+      expect('a component that fails says why, and carries no word about decorators', out.explode.length === 1 && /boom from the component/.test(out.explode[0]) && !/decorators/.test(out.explode[0]), out.explode);
+      await write([embedNode('screens-embedtemp--compose', { label: 'explode' })]);
+      await wait('.emb-render');
+      out.reuseKind = (await snapshot()).placeholders;
+      expect('the same story and props as an embed, at the id of the component that failed, renders', out.reuseKind.length === 0, out.reuseKind);
+
+      // (15) A message of several lines is shown on one line
+      await write([embedNode('screens-embedtemp--multi')]);
+      await wait('[data-se-placeholder]');
+      out.multi = (await snapshot()).placeholders;
+      expect('the message of a failure is one line', out.multi.length === 1 && /first line second line/.test(out.multi[0]), out.multi);
+
       // The stories that fail on purpose make React log; nothing else may
       const unexpected = errors.filter(
-        (e) => !/boom from the story|Needs the context|Storybook preview hooks|not ok yet|above error occurred|Invalid hook call/.test(e),
+        (e) => !/boom from the story|boom from the component|first line|Needs the context|Storybook preview hooks|not ok yet|above error occurred|Invalid hook call/.test(e),
       );
       expect('no error in the console but the ones the failing stories cause', unexpected.length === 0, unexpected);
       out.errors = errors.length;

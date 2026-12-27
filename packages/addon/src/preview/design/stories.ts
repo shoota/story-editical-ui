@@ -63,11 +63,15 @@ const isComponent = (value: unknown) =>
   typeof value === 'function' ||
   (typeof value === 'object' && value !== null && '$$typeof' in value);
 
-/** Whether the story is itself a design page. Anything in `parameters` is untrusted shape */
+/**
+ * Whether the story is itself a design page, by the test the page decorator uses (a document
+ * that is `null` is a page that shows why it is not valid). Anything in `parameters` is untrusted
+ * shape
+ */
 const isDesignPage = (parameters: unknown) => {
   const editor = (parameters as { storyEditor?: unknown } | null | undefined)?.storyEditor;
   const design = (editor as { design?: unknown } | null | undefined)?.design;
-  return design !== undefined && design !== null;
+  return design !== undefined;
 };
 
 /**
@@ -113,11 +117,15 @@ function embedOf(
   };
 }
 
-const sameValues = (a: object, b: object) => {
+/** Whether two records have the same keys and the same values (`Object.is`) */
+export const sameValues = (a: object, b: object) => {
   const left = Object.entries(a);
   return (
     left.length === Object.keys(b).length &&
-    left.every(([key, value]) => Object.is(value, (b as Record<string, unknown>)[key]))
+    left.every(
+      ([key, value]) =>
+        Object.hasOwn(b, key) && Object.is(value, (b as Record<string, unknown>)[key]),
+    )
   );
 };
 

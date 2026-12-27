@@ -13,6 +13,10 @@
 //   OwnHook      render: calls useState itself, with no component in between
 //   EffectArgs   render: an effect that depends on `args` and sets state (counts its renders)
 //   Picky        render: throws until its `ok` arg is true
+//   Multi        render: throws with a message of several lines
+//   Conditional  render: shows two args, one of which Storybook lets through only in the dark theme,
+//                the other one mapped (so "the story's own args" can be told from the node's)
+//   BrokenPage   `design: null`, which the page decorator treats as a page (it cannot be embedded)
 //   Plain        no render: the default render shows the component (so embedding gives the same as
 //                using it as a component)
 //   Page         a design page (it cannot be embedded)
@@ -25,6 +29,8 @@ const Ctx = createContext<string | undefined>(undefined);
 const MetaCtx = createContext<string | undefined>(undefined);
 
 function Box(props: { label?: string; children?: ReactNode }) {
+  // Used as a component with this label, the component itself fails (not the story's render)
+  if (props.label === 'explode') throw new Error('boom from the component');
   return (
     <div className="emb-component" data-label={props.label ?? ''}>
       component {props.label ?? ''}
@@ -132,10 +138,11 @@ export const OwnHook = {
 export const EffectArgs = {
   args: { start: 3 },
   render: (args: { start: number }) => {
-    const w = window as unknown as { __embRenders?: number };
+    const w = window as unknown as { __embRenders?: number; __embEffects?: number };
     w.__embRenders = (w.__embRenders ?? 0) + 1;
     const [derived, setDerived] = useState({ n: 0 });
     useEffect(() => {
+      w.__embEffects = (w.__embEffects ?? 0) + 1;
       setDerived({ n: args.start * 2 });
     }, [args]);
     return <p className="emb-effect">derived {derived.n}</p>;
@@ -150,7 +157,26 @@ export const Picky = {
   },
 };
 
+export const Multi = {
+  render: () => {
+    throw new Error('first line\n\n    second line');
+  },
+};
+
+export const Conditional = {
+  args: { label: 'shown in dark', size: 'big' },
+  argTypes: {
+    label: { if: { global: 'appearance', eq: 'dark' } },
+    size: { mapping: { big: 'BIG' } },
+  },
+  render: (args: { label?: string; size?: string }) => (
+    <p className="emb-cond">{`${args.label ?? 'no label'} ${args.size}`}</p>
+  ),
+};
+
 export const Plain = { args: { label: 'plain' } };
+
+export const BrokenPage = { parameters: { storyEditor: { design: null } } };
 
 export const Page = {
   parameters: { storyEditor: { design: { version: 1, nodes: [] } } },

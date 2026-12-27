@@ -95,16 +95,45 @@ async (page) => {
         ask('truthy-string', { story: stories.compose, embed: 'true' });
         ask('one', { story: stories.compose, embed: 1 });
         ask('page', { story: stories.page, embed: true });
+        ask('brokenpage', { story: stories.brokenPage, embed: true });
         ask('missing', { story: 'screens-nothing--here', embed: true });
         ask('path', { story: '../x', embed: true });
         ask('none', { story: stories.compose });
         await new Promise((r) => setTimeout(r, 2500));
         return Object.fromEntries([...answers].map(([id, a]) => [id, { ok: a.ok, error: a.error, embed: a.node?.embed ?? null, props: a.node?.props ?? null }]));
-      }, { compose: 'screens-embedtemp--compose', page: 'screens-embedtemp--page' });
+      }, { compose: 'screens-embedtemp--compose', page: 'screens-embedtemp--page', brokenPage: 'screens-embedtemp--broken-page' });
       const d = out.described;
       expect('describe for an embed gives a node with embed and no props', d.embed?.ok === true && d.embed.embed === true && d.embed.props === null, d.embed);
       expect('only true asks for an embed: a string or a number gives the component', ['truthy-string', 'one', 'none'].every((k) => d[k]?.ok === true && d[k].embed === null && d[k].props?.title === 'Embedded title'), d);
+      expect('a story with `design: null` is a page too, as the decorator takes it', d.brokenpage?.ok === false && /design page/.test(d.brokenpage.error), d.brokenpage);
       expect('a page, a missing story and a bad id are refused, with a message', d.page?.ok === false && /design page/.test(d.page.error) && d.missing?.ok === false && d.path?.ok === false && /Not a story id/.test(d.path.error), d);
+
+      // (5b) What the preview checks of a story's own parts: a Storybook, or a framework, that gave a
+      // story with no render function, or a store that cannot give a context. The stories were not
+      // loaded by the editor yet (the page was opened again above), so its first look is at the
+      // patched ones, and what is patched is put back at once
+      await frame.locator('body').evaluate(async () => {
+        const store = window.__STORYBOOK_PREVIEW__.storyStoreValue;
+        const story = await store.loadStory({ storyId: 'screens-embedtemp--uses-args' });
+        story.undecoratedStoryFn = undefined;
+        window.__realContext = store.getStoryContext;
+        store.getStoryContext = undefined;
+      });
+      out.guards = await page.evaluate(async () => {
+        const channel = window.__STORYBOOK_ADDONS_CHANNEL__;
+        const answers = new Map();
+        channel.on('story-editor/design-described', (a) => answers.set(a.requestId, a));
+        for (const [id, story] of [['no-render', 'screens-embedtemp--uses-args'], ['no-store', 'screens-embedtemp--meta-wrapped']]) {
+          channel.emit('story-editor/design-describe', { requestId: id, story, embed: true });
+        }
+        await new Promise((r) => setTimeout(r, 2000));
+        return Object.fromEntries([...answers].filter(([id]) => /^no-/.test(id)).map(([id, a]) => [id, { ok: a.ok, error: a.error }]));
+      });
+      await frame.locator('body').evaluate(() => {
+        window.__STORYBOOK_PREVIEW__.storyStoreValue.getStoryContext = window.__realContext;
+      });
+      expect('a story with no render function says so', out.guards['no-render']?.ok === false && /no render function/.test(out.guards['no-render'].error), out.guards);
+      expect('a store that cannot give a context says so', out.guards['no-store']?.ok === false && /store cannot give the context/.test(out.guards['no-store'].error), out.guards);
 
       // (6) A forged answer to the panel's own request: the manager checks what it gets again
       await page.goto(`${base}${HOST}`, { timeout: 60000 });
