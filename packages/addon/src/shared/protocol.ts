@@ -24,6 +24,10 @@ export const EVENTS = {
   SET_PSEUDO: `${ADDON_ID}/set-pseudo`,
   /** Turns the distances between the selected element and the hovered one on or off (`{ enabled }`; feature `redlines`) */
   SET_REDLINES: `${ADDON_ID}/set-redlines`,
+  /** Emulates media preferences (`{ scheme?, motion?, forced? }`, from `MEDIA_VALUES`; an empty one ends it; feature `mediaEmulation`). Answered with `MEDIA_APPLIED` */
+  SET_MEDIA: `${ADDON_ID}/set-media`,
+  /** The answer to `SET_MEDIA`: what is in force and what was changed (`MediaReport`) */
+  MEDIA_APPLIED: `${ADDON_ID}/media-applied`,
   /** Asks the preview for the contrast of the texts of a story (`ContrastRequest`; feature `contrast`) */
   CONTRAST: `${ADDON_ID}/contrast`,
   /** The answer to `CONTRAST`: the report (`ContrastDone`) */

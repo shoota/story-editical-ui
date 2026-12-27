@@ -45,6 +45,9 @@ import { missingTokens, watchTokens } from './tokens.ts';
 import { setupMove } from './design/move.ts';
 import { normalizeStates, type PseudoState } from '../shared/pseudo.ts';
 import { createPseudoForcer } from './pseudo.ts';
+import { isEmptyMedia, type MediaEmulation, normalizeMedia } from '../shared/media.ts';
+import { createMediaEmulator } from './media.ts';
+import { onStylesChanged } from './stylesheets.ts';
 import { type A11yScan, loadNames, scanA11y } from './a11y.ts';
 import { scanContrast, watchStale } from './contrast.ts';
 import { scanCssCoverage } from './csscoverage.ts';
@@ -96,6 +99,12 @@ export function setupEditor(channel: Channel) {
   /** The pseudo-class states forced on the selected element (feature `pseudoStates`); they last as long as it stays selected */
   let forcedStates: PseudoState[] = [];
   const forcer = createPseudoForcer();
+  /** The media preferences that the page's media queries answer (feature `mediaEmulation`); the page's own until the manager asks */
+  const mediaEmulator = createMediaEmulator();
+  let mediaWanted: MediaEmulation = {};
+  let mediaWatch: (() => void) | undefined;
+  /** The last report sent, so that a watch that finds nothing new says nothing */
+  let mediaSent = '';
   /** The texts that failed the last contrast check (feature `contrast`), outlined on the canvas until the page changes */
   let contrast: { storyId: string; elements: Element[]; stop: () => void } | undefined;
   /** The last token lint (feature `tokenLint`): watched, so that the manager is told when the page has changed since */
@@ -534,6 +543,35 @@ export function setupEditor(channel: Channel) {
     clearA11y(true);
     refresh();
   });
+  /** Answers the page's media queries and tells the manager, unless it has been told the same; true when something changed */
+  const answerMedia = (force: boolean) => {
+    const report = mediaEmulator.apply(mediaWanted);
+    const sent = JSON.stringify(report);
+    const changed = force || sent !== mediaSent;
+    if (changed) channel.emit(EVENTS.MEDIA_APPLIED, report);
+    mediaSent = sent;
+    return changed;
+  };
+  /** A sheet or a story that came in after the last answer is answered too */
+  const catchUpMedia = () => {
+    if (!answerMedia(false) || isEmptyMedia(mediaWanted)) return;
+    // The copies of a forced state hold the text of the queries as it was
+    forcer.invalidate();
+    syncPseudo();
+  };
+  channel.on(EVENTS.SET_MEDIA, (request: unknown) => {
+    mediaWanted = normalizeMedia(request);
+    // From the first ask on: the section shows how many queries the page has, and they change with the story
+    mediaWatch ??= onStylesChanged(catchUpMedia);
+    answerMedia(true);
+    // What a check saw was for other preferences: colors, motion and what a rule applies to may differ
+    forcer.invalidate();
+    clearContrast(true);
+    clearA11y(true);
+    clearTokenLint(true);
+    clearCssCoverage(true);
+    refresh();
+  });
   channel.on(EVENTS.A11Y_CLEAR, () => {
     // A check that is waiting for the library to come in is cancelled too
     a11yEpoch++;
@@ -746,6 +784,8 @@ export function setupEditor(channel: Channel) {
   // Leave edit mode when switching to a different story or to the docs view.
   // Re-rendering the same story (HMR, etc.) does not leave it
   onMounted((mount) => {
+    // A new story brings its own sheets
+    if (mediaWatch) catchUpMedia();
     // A new render is a new page: what a check said about the last one does not carry over
     clearContrast(true);
     clearA11y(true);

@@ -157,7 +157,12 @@ export function createPseudoForcer() {
     syncMarks();
   };
 
-  return { force };
+  /** The copies are of rules as they are written now: a change in what a rule's text says (the media emulation) makes them old */
+  const invalidate = () => {
+    stale = true;
+  };
+
+  return { force, invalidate };
 }
 
 export type PseudoForcer = ReturnType<typeof createPseudoForcer>;

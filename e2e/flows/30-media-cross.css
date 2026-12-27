@@ -1,0 +1,3 @@
+/* A style sheet from another origin (the server that serves the flows sends no CORS header): applied, but its rules cannot be read */
+.md-cross { color: rgb(20, 0, 0); }
+@media (prefers-reduced-motion: reduce) { .md-cross2 { color: rgb(21, 0, 0); } }

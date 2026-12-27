@@ -30,15 +30,33 @@ export function isEditsSheet(rule: CSSRule): boolean {
  * already has. (`cssText` would serialize the whole block, which is large for a framework's layer.)
  */
 function headOf(rule: CSSRule) {
-  const condition = (rule as { conditionText?: string }).conditionText;
-  const media = (rule as { media?: MediaList }).media?.mediaText;
+  const media = (rule as { media?: MediaList }).media;
+  // The text of a `@media` rule is not the emulation's: it is what the page wrote
+  const condition =
+    rule instanceof CSSMediaRule
+      ? mediaTextOf(rule.media)
+      : (rule as { conditionText?: string }).conditionText;
   const name = (rule as { name?: string }).name;
   const kind = rule.constructor.name.replace(/^CSS|Rule$/g, '').toLowerCase();
-  const detail = condition ?? media ?? name ?? '';
+  const detail = condition ?? (media ? mediaTextOf(media) : undefined) ?? name ?? '';
   return clip(`@${kind === 'layerblock' ? 'layer' : kind}${detail ? ` ${detail}` : ''}`, 100);
 }
 
+/**
+ * The text a media query had before the emulation of media preferences rewrote it (feature
+ * `mediaEmulation`). Whatever reports the text of a query to the user, or reads a breakpoint or a
+ * theme from it, asks here, so that the constants the emulation writes are never seen
+ */
+export const mediaOriginals = new WeakMap<MediaList, string>();
+
+/** The text of a media list as the page wrote it */
+export const mediaTextOf = (list: MediaList): string => mediaOriginals.get(list) ?? list.mediaText;
+
 export interface RuleVisitor {
+  /** A style sheet that is read (also one that cannot be: its own media list can), before its rules */
+  sheet?(sheet: CSSStyleSheet): void;
+  /** An `@import` rule, before the sheet it brings in */
+  importRule?(rule: CSSImportRule): void;
   /** A style rule, also one written inside another (`parent` is then the selector it is nested in) */
   style?(rule: CSSStyleRule, context: string[], parent: string): void;
   /** Declarations written straight inside a nested at-rule (`CSSNestedDeclarations`) */
@@ -85,6 +103,7 @@ export function walkStyleSheets(
       } else if (typeof CSSPropertyRule !== 'undefined' && rule instanceof CSSPropertyRule) {
         visitor.property?.(rule);
       } else if (rule instanceof CSSImportRule) {
+        visitor.importRule?.(rule);
         if (rule.styleSheet) visit(rule.styleSheet, context, depth + 1);
         // Not loaded (yet), or not loaded at all: what it holds is not known
         else unreadable++;
@@ -105,6 +124,7 @@ export function walkStyleSheets(
   const visit = (sheet: CSSStyleSheet, context: string[], depth: number) => {
     if (seen.has(sheet) || sheet.disabled || isOwnSheet(sheet, options.edits === true)) return;
     seen.add(sheet);
+    visitor.sheet?.(sheet);
     let rules: CSSRuleList;
     try {
       rules = sheet.cssRules;

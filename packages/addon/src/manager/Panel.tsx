@@ -39,6 +39,7 @@ import { DesignSection } from './DesignSection.tsx';
 import { A11ySection } from './A11ySection.tsx';
 import { ContrastSection } from './ContrastSection.tsx';
 import { CssCoverageSection } from './CssCoverageSection.tsx';
+import { MediaSection } from './MediaSection.tsx';
 import { TokenLintSection } from './TokenLintSection.tsx';
 import { ExportSection } from './ExportSection.tsx';
 import { FileChangesSection } from './FileChangesSection.tsx';
@@ -126,6 +127,7 @@ function Editor({ story }: { story: Story }) {
   const a11yOn = useStore((s) => s.featuresKnown && s.features.a11yOutline);
   const tokenLintOn = useStore((s) => s.featuresKnown && s.features.tokenLint);
   const cssCoverageOn = useStore((s) => s.featuresKnown && s.features.cssCoverage);
+  const mediaOn = useStore((s) => s.featuresKnown && s.features.mediaEmulation);
   // A draft that came back with a take-back is kept while the manager still sees the file as it
   // was written: it would match it, and be dropped as saved. The guard goes once the manager has
   // read the old file, or after a while
@@ -192,6 +194,7 @@ function Editor({ story }: { story: Story }) {
         {contrastOn && <ContrastSection story={story} />}
         {tokenLintOn && <TokenLintSection story={story} />}
         {cssCoverageOn && <CssCoverageSection story={story} />}
+        {mediaOn && <MediaSection />}
         {a11yOn && <A11ySection story={story} />}
         <ChangesSection story={story} draft={draft} overrides={overrides} />
         <FileChangesSection />
