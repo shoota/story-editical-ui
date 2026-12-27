@@ -68,12 +68,13 @@ async (page) => {
       // The preview's answer, forged and sent: the manager has no request out, so it ignores it
       await frame.locator('body').evaluate(() => {
         const channel = window.__STORYBOOK_ADDONS_CHANNEL__;
-        const report = { storyId: 'example-profilecard--default', classes: { used: ['a'], unused: ['b'] }, tokens: { used: ['--a'], unused: ['--b'] }, elements: 1, rules: 1, assumed: 0, unreadable: 0, skipped: 0, classesTruncated: false, tokensTruncated: false, truncated: false };
+        const report = { storyId: 'example-profilecard--default', classes: { used: ['a'], unused: ['b'] }, tokens: { used: ['--a'], unused: ['--b'] }, elements: 1, rules: 1, assumed: 0, unreadable: 0, shadowRoots: 0, lost: 0, skipped: 0, classesTruncated: false, tokensTruncated: false, truncated: false };
         channel.emit('story-editor/csscoverage-done', { requestId: 'x', ok: true, report });
         channel.emit('story-editor/csscoverage-stale', { storyId: 'example-profilecard--default' });
       });
       await page.waitForTimeout(600);
-      expect('a forged answer and a forged "out of date" show nothing', (await section()) === 0 && (await panel.getByText('The page changed since this check').count()) === 0 && (await panel.getByLabel('Scope').count()) === 0);
+      // Read, not asserted as a defence: with the feature off there is no section to show them in, so this only says that nothing appears; the check on what was sent (below) is the one that can tell
+      expect('after a forged answer and a forged "out of date" nothing appears', (await section()) === 0 && (await panel.getByText('The page changed since this check').count()) === 0 && (await panel.getByLabel('Scope').count()) === 0);
 
       const sent = await page.evaluate(() => window.__sent);
       expect('the manager has sent the preview nothing about CSS coverage', !sent.some((name) => /csscoverage/.test(name)), sent.filter((name) => /csscoverage/.test(name)));

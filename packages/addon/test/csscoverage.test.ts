@@ -6,6 +6,7 @@ import {
   coveragePercent,
   type CssCoverageReport,
   groupNames,
+  hasUnreadableText,
   isComplete,
   MAX_CLASS_NAMES,
   MAX_TOKEN_NAMES,
@@ -37,8 +38,30 @@ describe('the tokens that CSS reads', () => {
     assert.deepEqual(referencedTokens('x: var(--)'), []);
     assert.deepEqual(referencedTokens('--a: 1px'), []);
     assert.deepEqual(referencedTokens('x: env(--a)'), []);
-    assert.deepEqual(referencedTokens(`x: var(--${'a'.repeat(81)})`), []);
-    assert.deepEqual(referencedTokens(`x: var(--${'a'.repeat(80)})`), [`--${'a'.repeat(80)}`]);
+    // What is read does not depend on a catalog: a long name is read, up to a limit
+    assert.deepEqual(referencedTokens(`x: var(--${'a'.repeat(81)})`), [`--${'a'.repeat(81)}`]);
+    assert.deepEqual(referencedTokens(`x: var(--${'a'.repeat(200)})`), [`--${'a'.repeat(200)}`]);
+    assert.deepEqual(referencedTokens(`x: var(--${'a'.repeat(201)})`), []);
+  });
+
+  test('a name with escapes or outside ASCII is read as the browser has it', () => {
+    assert.deepEqual(referencedTokens('x: var(--sp\\.5)'), ['--sp.5']);
+    assert.deepEqual(referencedTokens('x: var(--space\\/2, 1px)'), ['--space/2']);
+    // A hex escape, with the one space that ends it left out of the name
+    assert.deepEqual(referencedTokens('x: var(--\\61 b)'), ['--ab']);
+    assert.deepEqual(referencedTokens('x: var(--\\000061b)'), ['--ab']);
+    assert.deepEqual(referencedTokens('x: var(--a\\62c)'), [`--a${String.fromCodePoint(0x62c)}`]);
+    assert.deepEqual(referencedTokens('x: var(--\u00e9t\u00e9)'), ['--\u00e9t\u00e9']);
+    assert.deepEqual(referencedTokens('x: var(--\\0)'), ['--\ufffd']);
+    // An escape at the very end ends the name
+    assert.deepEqual(referencedTokens('x: var(--a\\'), ['--a']);
+  });
+
+  test('style() of an if() reads a token like var() does', () => {
+    assert.deepEqual(referencedTokens('width: if(style(--wide: true): 100%; else: 50%)'), [
+      '--wide',
+    ]);
+    assert.deepEqual(referencedTokens('x: STYLE( --a )'), ['--a']);
   });
 
   test('a reading in a string is counted: more is used, never less', () => {
@@ -56,6 +79,12 @@ describe('the tokens that CSS reads', () => {
     const again = performance.now();
     assert.equal(referencedTokens(many).length, 30_000);
     assert.ok(performance.now() - again < 300, `${performance.now() - again} ms`);
+    // Many that open a comment, and one close at the very end: each must not look for it again
+    const late = performance.now();
+    assert.deepEqual(referencedTokens(`${hostile}*/`), []);
+    assert.ok(performance.now() - late < 200, `${performance.now() - late} ms`);
+    // A name after a comment that does close is still read when an earlier one never does
+    assert.deepEqual(referencedTokens('x: var(/* a */ --a) y: var(/* b'), ['--a']);
   });
 
   test('the names of a container query', () => {
@@ -65,6 +94,43 @@ describe('the tokens that CSS reads', () => {
       '--b',
     ]);
     assert.deepEqual(conditionTokens('(min-width: 20em)'), []);
+    assert.deepEqual(conditionTokens('style(--sp\\.5: 1) and style(--b: var(--c))'), [
+      '--sp.5',
+      '--b',
+      '--c',
+    ]);
+  });
+
+  test('text that cannot be read for what it reads is known', () => {
+    // A shorthand with var() once one of its longhands is set: the browser keeps only the longhands, with no value
+    assert.equal(
+      hasUnreadableText('margin-right: ; margin-bottom: ; margin-left: ; margin-top: 0px;'),
+      true,
+    );
+    assert.equal(hasUnreadableText('color: red; margin-right: ;'), true);
+    assert.equal(hasUnreadableText('margin-right:;'), true);
+    // A function name with an escape is kept as written
+    assert.equal(hasUnreadableText('color: v\\61r(--a);'), true);
+    assert.equal(hasUnreadableText('color: \\76 ar(--a);'), true);
+    // A name too long to be read
+    assert.equal(hasUnreadableText(`color: var(--${'a'.repeat(200)});`), true);
+    assert.equal(hasUnreadableText(`color: var(--${'a'.repeat(199)});`), false);
+    assert.equal(hasUnreadableText('color: v\\61 r(--a);'), true);
+    // An escape in a string or a comment is no function name: icon fonts write them all the time
+    assert.equal(hasUnreadableText('content: "\\f101"; font-family: "a\\"(b"'), false);
+    assert.equal(hasUnreadableText("content: '\\201C(';"), false);
+    assert.equal(hasUnreadableText('/* v\\61r( */ color: var(--a);'), false);
+    // A text that never ends, and a long one, is a moment's work
+    const started = performance.now();
+    assert.equal(hasUnreadableText('\\'.repeat(100_000)), false);
+    assert.equal(hasUnreadableText('"\\'.repeat(50_000)), false);
+    assert.equal(hasUnreadableText(';'.repeat(100_000)), false);
+    assert.ok(performance.now() - started < 300, `${performance.now() - started} ms`);
+    // Not these
+    assert.equal(hasUnreadableText('--x: ; color: var(--a);'), false);
+    assert.equal(hasUnreadableText('margin: var(--m); color: red;'), false);
+    assert.equal(hasUnreadableText('content: "a:b";'), false);
+    assert.equal(hasUnreadableText(''), false);
   });
 });
 
@@ -203,6 +269,8 @@ describe('a report that came over the channel', () => {
     rules: 3,
     assumed: 1,
     unreadable: 0,
+    shadowRoots: 0,
+    lost: 0,
     skipped: 2,
     classesTruncated: false,
     tokensTruncated: false,
@@ -229,13 +297,23 @@ describe('a report that came over the channel', () => {
       'rules',
       'assumed',
       'unreadable',
+      'shadowRoots',
+      'lost',
       'skipped',
     ]) {
       const input = good();
       delete input[key];
       assert.equal(parseCssCoverageReport(input), undefined, key);
     }
-    for (const key of ['elements', 'rules', 'assumed', 'unreadable', 'skipped']) {
+    for (const key of [
+      'elements',
+      'rules',
+      'assumed',
+      'unreadable',
+      'shadowRoots',
+      'lost',
+      'skipped',
+    ]) {
       for (const bad of [-1, 1.5, '3', NaN, Infinity, null]) {
         assert.equal(parseCssCoverageReport({ ...good(), [key]: bad }), undefined, `${key} ${bad}`);
       }
@@ -292,6 +370,8 @@ describe('a report that came over the channel', () => {
     assert.equal(isComplete(report), true);
     for (const change of [
       { unreadable: 1 },
+      { shadowRoots: 1 },
+      { lost: 1 },
       { classesTruncated: true },
       { tokensTruncated: true },
       { truncated: true },

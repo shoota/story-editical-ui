@@ -61,6 +61,29 @@
 // `Unreadable` has a style sheet from another origin; `ManyTokens` more custom properties than the
 // catalog holds; `ManyElements` more elements than a check reads; `Dense` fewer than it does (40,000).
 //
+// Four more stories are for the forms that a review of the check found (e2e/flows/29-csscoverage-review.js).
+// Each has a sheet of its own with `--rv-*` tokens and `rv-*` classes:
+//
+//   ReviewReads   what must be read although it is not a rule that an element matches. The report is complete.
+//     rv-b          read by the value of `--rv-sp\.5` (a name with an escape, not in the catalog), which `.rv-esc { padding }` reads   USED
+//     rv-scope      `@scope (.rv-card) { :scope > .rv-title { color } }`, with such elements                    USED
+//     rv-scope-far  the same under `@scope (.rv-nothing)`, which no element is: counted as in use (the selector cannot be asked alone)  USED
+//     rv-svgattr    `<rect fill="var(--rv-svgattr)">`: an attribute of SVG that the browser reads as a style      USED
+//     rv-page       `@page { margin }`                                                                           USED
+//     rv-sup        the condition of `@supports (width: var(--rv-sup))`                                          USED
+//     rv-if         `style(--rv-if: true)` inside `if()`                                                         USED
+//     rv-unused     declared, read by nothing                                                                    unused
+//   So the catalog holds 8 tokens: 7 used and 1 unused.
+//
+//   ReviewLost    a block the browser keeps no text of: 3 declarations that count (the shorthand with a longhand
+//                 in a rule that an element has, the same in an inline style, a function with an escape in its
+//                 name) and one that does not (the same shorthand in a rule that no element has). The report is
+//                 not complete, and says 3.
+//   ReviewShadow  two elements with an open shadow root and one with a closed one (which cannot be seen):
+//                 the report says 2 and is not complete.
+//   ReviewPending a <link> whose response is held back by the flow: while it is, the report says 1 style sheet could
+//                 not be read; when it has loaded, it is complete again and its class `rv-pend` is in the catalog.
+//
 // Used by e2e/flows/29-csscoverage-*.js: copy this file into examples/radix-themes/src/screens/
 // before a run and delete it afterwards.
 
@@ -245,3 +268,102 @@ function Elements({ count }: { count: number }) {
 // More elements than one check reads (100,000), and fewer
 export const ManyElements = { render: () => <Elements count={100_500} /> };
 export const Dense = { render: () => <Elements count={40_000} /> };
+
+// ---- What a review of the check found ----
+
+const READS = `
+:root {
+  --rv-b: 1px;
+  --rv-sp\\.5: var(--rv-b);
+  --rv-scope: 2px;
+  --rv-scope-far: 3px;
+  --rv-svgattr: red;
+  --rv-page: 1cm;
+  --rv-sup: 4px;
+  --rv-if: true;
+  --rv-unused: 5px;
+}
+.rv-esc { padding: var(--rv-sp\\.5); }
+@scope (.rv-card) { :scope > .rv-title { color: var(--rv-scope); } }
+@scope (.rv-nothing) { :scope > .rv-x { color: var(--rv-scope-far); } }
+@page { margin: var(--rv-page); }
+@supports (width: var(--rv-sup)) { .rv-card { outline-color: red; } }
+.rv-if { width: if(style(--rv-if: true): 100%; else: 50%); }
+`;
+
+export const ReviewReads = {
+  render: () => (
+    <div id="cc-stage">
+      <style>{READS}</style>
+      <div className="rv-esc">escaped</div>
+      <div className="rv-card">
+        <span className="rv-title">title</span>
+      </div>
+      <svg width="20" height="20">
+        <rect width="20" height="20" fill="var(--rv-svgattr)" />
+      </svg>
+      <div className="rv-if">if</div>
+    </div>
+  ),
+};
+
+const LOST = `
+:root { --rv-m: 1px; --rv-m2: 2px; --rv-fn: 3px; --rv-gone: 4px; }
+.rv-lost { margin: var(--rv-m); margin-top: 0; }
+.rv-nowhere { margin: var(--rv-gone); margin-top: 0; }
+.rv-fn { color: v\\61r(--rv-fn); }
+`;
+
+export const ReviewLost = {
+  render: () => (
+    <div id="cc-stage">
+      <style>{LOST}</style>
+      <div className="rv-lost">lost</div>
+      <div className="rv-fn">escaped function</div>
+      <div id="rv-inline" style={{ margin: 'var(--rv-m2)', marginTop: 0 }}>
+        inline
+      </div>
+    </div>
+  ),
+};
+
+function Hosts() {
+  useEffect(() => {
+    const stage = document.getElementById('cc-stage');
+    const made: HTMLElement[] = [];
+    for (const mode of ['open', 'open', 'closed'] as const) {
+      const host = document.createElement('div');
+      host.className = 'rv-host';
+      const root = host.attachShadow({ mode });
+      root.innerHTML = '<style>.rv-in { color: var(--rv-shadow); }</style><i class="rv-in">in</i>';
+      stage?.append(host);
+      made.push(host);
+    }
+    return () => made.forEach((host) => host.remove());
+  }, []);
+  return (
+    <div id="cc-stage">
+      <style>
+        {':root { --rv-shadow: 1px; --rv-light: 2px; } .rv-light { color: var(--rv-light); }'}
+      </style>
+      <div className="rv-light">light</div>
+    </div>
+  );
+}
+
+export const ReviewShadow = { render: () => <Hosts /> };
+
+// The flow holds this response back (page.route), then lets it go
+export const ReviewPending = {
+  render: () => (
+    <div id="cc-stage">
+      <style>{':root { --rv-pending: 1px; }'}</style>
+      <link
+        rel="stylesheet"
+        crossOrigin="anonymous"
+        href="http://127.0.0.1:6020/29-csscoverage-pending.css"
+      />
+      <div className="rv-pend">pending</div>
+    </div>
+  ),
+};

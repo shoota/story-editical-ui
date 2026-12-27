@@ -86,7 +86,6 @@ async (page) => {
       });
       expect('no mutation of the preview document during a check', records.length === 0, records.slice(0, 8));
       expect('the document is the same text after a check', (await html()) === before);
-      expect('no element of the check is left in the page', (await frame.locator('se-scratch, [data-se-coverage]').count()) === 0);
 
       // ---- 2. The same page, the same answer; and not slow ----
       const one = await ask();

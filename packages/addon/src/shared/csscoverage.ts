@@ -32,8 +32,12 @@ export interface CssCoverageReport {
   rules: number;
   /** Rules counted as in use because they could not be matched to the page (a selector the browser did not take, keyframes) */
   assumed: number;
-  /** Style sheets the browser would not let the page read */
+  /** Style sheets that could not be read: from another origin, an `@import` or a `<link>` that is not there */
   unreadable: number;
+  /** Elements with an open shadow root: the rules and elements inside it are not read */
+  shadowRoots: number;
+  /** Declarations whose text the browser did not keep (see `hasUnreadableText`), so what they read is not known */
+  lost: number;
   /** Class names in selectors that cannot be listed (a quote, a space, not ASCII) */
   skipped: number;
   /** The class catalog stopped at its limit */
@@ -50,6 +54,8 @@ export interface CssCoverageReport {
  */
 export const isComplete = (report: CssCoverageReport) =>
   report.unreadable === 0 &&
+  report.shadowRoots === 0 &&
+  report.lost === 0 &&
   !report.classesTruncated &&
   !report.tokensTruncated &&
   !report.truncated;
@@ -59,43 +65,135 @@ export const coveragePercent = (used: number, total: number) =>
   total > 0 ? Math.floor((used * 100) / total) : 0;
 
 const NAME_CHARS = /[A-Za-z0-9_-]/;
+const HEX = /[0-9a-fA-F]/;
+/** A name longer than this is not read as one */
+const MAX_READ_NAME = 200;
 
 /**
- * The custom properties that `var()` reads in some CSS, in the order they are written and once
- * per reading (a fallback's own `var()` is a reading too). Function names are not case-sensitive
- * and a comment may sit between the parenthesis and the name; a comment that is never closed runs
- * to the end. A `var()` in a string is counted: the answer errs towards "used". Linear in the text
+ * The name that starts at `start`, as the browser has it: letters, digits, `_`, `-`, anything
+ * outside ASCII, and an escape for the rest (`--sp\.5` is `--sp.5`, `--\61 b` is `--ab`). It ends
+ * at the first character that cannot be in a name
+ */
+function readName(input: string, start: number): { name: string; end: number } {
+  let name = '';
+  let i = start;
+  while (i < input.length && name.length <= MAX_READ_NAME) {
+    const char = input[i]!;
+    if (NAME_CHARS.test(char) || char.charCodeAt(0) >= 0x80) {
+      name += char;
+      i++;
+    } else if (char === '\\' && i + 1 < input.length && input[i + 1] !== '\n') {
+      i++;
+      if (HEX.test(input[i]!)) {
+        let hex = '';
+        while (i < input.length && hex.length < 6 && HEX.test(input[i]!)) hex += input[i++];
+        // One white space after a hex escape ends it and is not part of the name
+        if (i < input.length && /\s/.test(input[i]!)) i++;
+        const code = parseInt(hex, 16);
+        const invalid = code === 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff);
+        name += invalid ? '\ufffd' : String.fromCodePoint(code);
+      } else {
+        name += input[i++];
+      }
+    } else break;
+  }
+  return { name, end: i };
+}
+
+/**
+ * The custom properties that CSS reads, in the order they are written and once per reading: with
+ * `var()` (a fallback's own `var()` is a reading too) and with `style()`, which asks about a
+ * custom property inside `if()`. Function names are not case-sensitive, a comment may sit between
+ * the parenthesis and the name, and a name may have escapes; a comment that is never closed runs
+ * to the end. A `var()` in a string is counted: the answer errs towards "used". The names are
+ * not looked up in a catalog here, so an alias that no catalog lists still leads on to what it
+ * reads. Linear in the text
  */
 export function referencedTokens(input: string): string[] {
   const found: string[] = [];
-  const open = /var\(/gi;
-  // Once no comment can be closed, none further on can be either
-  let noClose = false;
+  const open = /(?:var|style)\(/gi;
+  // Where the next `*/` is, asked once for all the comments that it closes: -2 is not asked yet
+  // and -1 is that there is none, which holds for every comment after it too
+  let closeAt = -2;
   for (let match = open.exec(input); match; match = open.exec(input)) {
     let at = match.index + match[0].length;
     for (;;) {
       while (at < input.length && /\s/.test(input[at]!)) at++;
-      if (input.startsWith('/*', at) && !noClose) {
-        const close = input.indexOf('*/', at + 2);
-        if (close < 0) {
-          noClose = true;
-          break;
-        }
-        at = close + 2;
-      } else break;
+      if (!input.startsWith('/*', at)) break;
+      if (closeAt !== -1 && closeAt < at + 2) closeAt = input.indexOf('*/', at + 2);
+      if (closeAt === -1) break;
+      at = closeAt + 2;
     }
     if (!input.startsWith('--', at)) continue;
-    let end = at + 2;
-    while (end < input.length && NAME_CHARS.test(input[end]!)) end++;
-    const name = input.slice(at, end);
-    if (isTokenName(name)) found.push(name);
+    const { name } = readName(input, at + 2);
+    if (name.length > 0 && name.length <= MAX_READ_NAME) found.push(`--${name}`);
   }
   return found;
 }
 
-/** The custom properties that a container query's condition names (`style(--theme: dark)`) */
+/** The custom properties that a condition names (`style(--theme: dark)` of a container query) */
 export function conditionTokens(condition: string): string[] {
-  return (condition.match(/--[A-Za-z0-9_-]{1,80}/g) ?? []).filter(isTokenName);
+  const found: string[] = [];
+  for (let at = condition.indexOf('--'); at >= 0; at = condition.indexOf('--', at + 2)) {
+    const { name, end } = readName(condition, at + 2);
+    if (name.length > 0 && name.length <= MAX_READ_NAME) found.push(`--${name}`);
+    at = Math.max(at, end - 2);
+  }
+  return found;
+}
+
+/**
+ * Whether a block of declarations has text that cannot be read for what it reads. `margin: var(--m)`
+ * is kept as one text, but once one of its longhands is set in the same block (`margin-top: 0`)
+ * the block is written back as `margin-right: ; margin-bottom: ; margin-left: ; margin-top: 0px;`
+ * and what `--m` was is gone. A function whose name is written with an escape (`v\61r(--m)`) is
+ * kept as written and is not found as `var(`. A name too long to be read is the third. A custom
+ * property with no value (`--x: ;`) is none of them
+ */
+export const hasUnreadableText = (cssText: string) =>
+  /(?:^|;)\s*(?!--)[A-Za-z-]+\s*:\s*(?:;|$)/.test(cssText) ||
+  hasEscapedFunction(cssText) ||
+  // A name longer than `readName` reads
+  new RegExp(`--[A-Za-z0-9_-]{${MAX_READ_NAME}}`).test(cssText);
+
+/** Moves past one escape; `at` is the backslash */
+function skipEscape(text: string, at: number): number {
+  let i = at + 1;
+  if (i < text.length && HEX.test(text[i]!)) {
+    for (let digits = 0; i < text.length && digits < 6 && HEX.test(text[i]!); digits++) i++;
+    if (i < text.length && /\s/.test(text[i]!)) i++;
+  } else if (i < text.length && text[i] !== '\n') i++;
+  return i;
+}
+
+/**
+ * Whether a function is written with an escape in its name (`v\61r(`), outside strings and
+ * comments. Linear in the text
+ */
+function hasEscapedFunction(text: string): boolean {
+  let i = 0;
+  while (i < text.length) {
+    const char = text[i]!;
+    if (char === '"' || char === "'") {
+      i++;
+      while (i < text.length && text[i] !== char)
+        i = text[i] === '\\' ? skipEscape(text, i) : i + 1;
+      i++;
+    } else if (char === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2);
+      if (end < 0) return false;
+      i = end + 2;
+    } else if (char === '\\') {
+      i = skipEscape(text, i);
+      while (i < text.length) {
+        if (text[i] === '\\') i = skipEscape(text, i);
+        else if (NAME_CHARS.test(text[i]!) || text.charCodeAt(i) >= 0x80) i++;
+        else break;
+      }
+      if (text[i] === '(') return true;
+    } else i++;
+  }
+  return false;
 }
 
 export interface BlockReferences {
@@ -230,6 +328,8 @@ export function parseCssCoverageReport(input: unknown): CssCoverageReport | unde
   const rules = count(input.rules, 10_000_000);
   const assumed = count(input.assumed, 10_000_000);
   const unreadable = count(input.unreadable);
+  const shadowRoots = count(input.shadowRoots, 10_000_000);
+  const lost = count(input.lost, 10_000_000);
   const skipped = count(input.skipped, 10_000_000);
   if (!storyId || !classes || !tokens) return undefined;
   if (
@@ -237,6 +337,8 @@ export function parseCssCoverageReport(input: unknown): CssCoverageReport | unde
     rules === undefined ||
     assumed === undefined ||
     unreadable === undefined ||
+    shadowRoots === undefined ||
+    lost === undefined ||
     skipped === undefined
   ) {
     return undefined;
@@ -249,6 +351,8 @@ export function parseCssCoverageReport(input: unknown): CssCoverageReport | unde
     rules,
     assumed,
     unreadable,
+    shadowRoots,
+    lost,
     skipped,
     classesTruncated: input.classesTruncated === true,
     tokensTruncated: input.tokensTruncated === true,

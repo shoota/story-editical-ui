@@ -80,6 +80,8 @@ async (page) => {
         rules: 4,
         assumed: 0,
         unreadable: 0,
+        shadowRoots: 0,
+        lost: 0,
         skipped: 0,
         classesTruncated: false,
         tokensTruncated: false,
@@ -134,6 +136,8 @@ async (page) => {
         ['a count that is text', { assumed: '3' }],
         ['a count over the limit', { skipped: 1e12 }],
         ['no unreadable count', { unreadable: undefined }],
+        ['no count of shadow roots', { shadowRoots: undefined }],
+        ['a count of lost declarations that is negative', { lost: -1 }],
         ['a list that is not a list shape', { classes: [] }],
         ['tokens that are text', { tokens: 'x' }],
         ['another story', { storyId: 'some--other-story' }],
@@ -166,7 +170,7 @@ async (page) => {
       const before = await section.innerText();
       await frame.locator('body').evaluate(() => {
         const channel = window.__STORYBOOK_ADDONS_CHANNEL__;
-        const base = { storyId: 'screens-csscoveragetemp--default', classes: { used: ['zzz'], unused: [] }, tokens: { used: [], unused: [] }, elements: 1, rules: 1, assumed: 0, unreadable: 0, skipped: 0, classesTruncated: false, tokensTruncated: false, truncated: false };
+        const base = { storyId: 'screens-csscoveragetemp--default', classes: { used: ['zzz'], unused: [] }, tokens: { used: [], unused: [] }, elements: 1, rules: 1, assumed: 0, unreadable: 0, shadowRoots: 0, lost: 0, skipped: 0, classesTruncated: false, tokensTruncated: false, truncated: false };
         (window.__origEmit ?? channel.emit.bind(channel))('story-editor/csscoverage-done', { requestId: 'nobody-asked', ok: true, report: base });
       });
       await page.waitForTimeout(500);

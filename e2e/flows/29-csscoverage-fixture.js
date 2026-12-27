@@ -65,7 +65,7 @@ async (page) => {
       const tokensUnused = ['absent', 'alias-unread', 'behind', 'fb-c', 'ghost-hover', 'unread'];
       const classesUsed = ['body', 'box', 'hidden', 'inner', 'portal', 'responsive', 'svg', 'v:esc'];
       const classesUnused = ['absent-element', 'ghost', 'never'];
-      expect('the comment says 32 tokens and 11 classes', tokensUsed.length === 26 && tokensUnused.length === 6 && classesUsed.length === 8 && classesUnused.length === 3);
+      expect('the expected lists below have the sizes that the comment of the fixture gives (an edit of a list and not of the comment)', tokensUsed.length === 26 && tokensUnused.length === 6 && classesUsed.length === 8 && classesUnused.length === 3);
       const otherUsed = ['body', 'container', 'from-html', 'is-hover', 'keyframes', 'not-taken'];
 
       // ---- Default: what the preview says, name by name ----
@@ -161,7 +161,7 @@ async (page) => {
         const lead = await section.locator('[role=group] > p').first().innerText();
         expect(`${label}: the percentages say that more may be in use`, /more may be in use/.test(lead), lead);
       };
-      await incomplete('unreadable', /1 style sheet from another origin could not be read/, 'a sheet from another origin');
+      await incomplete('unreadable', /1 style sheet could not be read \(from another origin, or not loaded\)/, 'a sheet from another origin');
       await incomplete('many-tokens', /the list of tokens stopped at its limit/, 'more tokens than the catalog holds');
       await incomplete('many-elements', /the check stopped at its limit and part of the page was not read/, 'more elements than a check reads');
       await open('dense');

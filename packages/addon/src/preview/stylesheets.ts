@@ -86,8 +86,14 @@ export function walkStyleSheets(
         visitor.property?.(rule);
       } else if (rule instanceof CSSImportRule) {
         if (rule.styleSheet) visit(rule.styleSheet, context, depth + 1);
+        // Not loaded (yet), or not loaded at all: what it holds is not known
+        else unreadable++;
       } else if ('cssRules' in rule) {
         visitor.group?.(rule as CSSGroupingRule, context);
+        // `@page` holds margin rules and has declarations of its own
+        if ('style' in rule) {
+          visitor.declarations?.((rule as CSSStyleRule).style, parent, context, rule);
+        }
         walk((rule as CSSGroupingRule).cssRules, [...context, headOf(rule)], parent, depth + 1);
       } else if ('style' in rule) {
         // `:root { @media (…) { --bg: … } }` reports the declarations as this kind of rule

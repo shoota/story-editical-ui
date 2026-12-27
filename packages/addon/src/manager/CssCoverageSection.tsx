@@ -87,7 +87,17 @@ function Scope({ report }: { report: CssCoverageReport }) {
   const gaps: string[] = [];
   if (report.unreadable > 0) {
     gaps.push(
-      `${report.unreadable} style ${plural(report.unreadable, 'sheet')} from another origin could not be read`,
+      `${report.unreadable} style ${plural(report.unreadable, 'sheet')} could not be read (from another origin, or not loaded)`,
+    );
+  }
+  if (report.shadowRoots > 0) {
+    gaps.push(
+      `${report.shadowRoots} shadow ${plural(report.shadowRoots, 'root')} ${report.shadowRoots === 1 ? 'was' : 'were'} not entered, so what ${report.shadowRoots === 1 ? 'its' : 'their'} styles use is not counted`,
+    );
+  }
+  if (report.lost > 0) {
+    gaps.push(
+      `${report.lost} ${plural(report.lost, 'declaration')} could not be read for the tokens ${report.lost === 1 ? 'it uses' : 'they use'} (a shorthand with var() next to one of its longhands)`,
     );
   }
   if (report.classesTruncated) gaps.push('the list of classes stopped at its limit');
@@ -171,11 +181,24 @@ function KindList({
 }
 
 function Names({ names }: { names: string[] }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? names : names.slice(0, NAMES_PER_LIST);
   return (
-    <Note>
-      <code>{names.slice(0, NAMES_PER_LIST).join(' ')}</code>
-      {names.length > NAMES_PER_LIST ? ` … and ${names.length - NAMES_PER_LIST} more` : ''}
-    </Note>
+    <>
+      <Note>
+        <code>{shown.join(' ')}</code>
+        {!all && names.length > NAMES_PER_LIST
+          ? ` … and ${names.length - NAMES_PER_LIST} more`
+          : ''}
+      </Note>
+      {!all && names.length > NAMES_PER_LIST && (
+        <Row>
+          <Button size="small" variant="ghost" ariaLabel={false} onClick={() => setAll(true)}>
+            Show all {names.length} names
+          </Button>
+        </Row>
+      )}
+    </>
   );
 }
 
