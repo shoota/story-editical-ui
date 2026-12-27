@@ -117,6 +117,9 @@ describe('the tokens that CSS reads', () => {
     // A function name with an escape is kept as written
     assert.equal(hasUnreadableText('color: v\\61r(--a);'), true);
     assert.equal(hasUnreadableText('color: \\76 ar(--a);'), true);
+    // An escape takes six digits at most: the seventh is a letter of the name, and a space then is no function's end
+    assert.equal(hasUnreadableText('color: \\000076a (--a);'), false);
+    assert.equal(hasUnreadableText('color: \\000076a(--a);'), true);
     // A name too long to be read
     assert.equal(hasUnreadableText(`color: var(--${'a'.repeat(200)});`), true);
     assert.equal(hasUnreadableText(`color: var(--${'a'.repeat(199)});`), false);

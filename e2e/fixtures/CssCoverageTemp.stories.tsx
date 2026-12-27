@@ -89,7 +89,8 @@
 //                 Two more links are held back and not counted: an alternate style sheet and a disabled one (neither
 //                 is applied, so what they hold does not matter).
 //   ReviewInline  five elements with a `style` attribute that reads a token, and nothing else of weight: the
-//                 clock flow makes the clock run fast and only the budget of the `style` attributes can stop it.
+//                 clock flow makes the clock run fast for everything but the rules, so only the budget of the
+//                 `style` attributes can stop it.
 //   ReviewDeep    a rule inside 14 nested `@media`: deeper than the walk goes, so the report says the check stopped
 //                 at its limit.
 //   ManyEdges     3,000 tokens that each read 70 others: more pairs than the check keeps (200,000), so the report
@@ -394,7 +395,12 @@ export const ReviewPending = {
         title="alt"
         href="http://127.0.0.1:6020/29-csscoverage-alt.css"
       />
-      <link rel="stylesheet" disabled href="http://127.0.0.1:6020/29-csscoverage-alt.css" />
+      {/* `disabled` is an attribute of <link> that React's types do not have */}
+      <link
+        rel="stylesheet"
+        {...{ disabled: true }}
+        href="http://127.0.0.1:6020/29-csscoverage-alt.css"
+      />
     </div>
   ),
 };
