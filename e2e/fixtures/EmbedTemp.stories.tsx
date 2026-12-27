@@ -10,6 +10,8 @@
 //   NeedsContext render: reads a context that only its own decorator (a story-level one) provides
 //   MetaWrapped  render: reads a context that the meta's decorator provides
 //   UsesArgs     render: uses Storybook's own `useArgs` hook
+//   OwnHook      render: calls useState itself, with no component in between
+//   Picky        render: throws until its `ok` arg is true
 //   Plain        no render: the default render shows the component (so embedding gives the same as
 //                using it as a component)
 //   Page         a design page (it cannot be embedded)
@@ -109,6 +111,26 @@ export const UsesArgs = {
   render: () => {
     const [args] = useArgs();
     return <p className="emb-useargs">args: {JSON.stringify(args)}</p>;
+  },
+};
+
+// The render calls a hook itself (the other stories only render a component that does)
+export const OwnHook = {
+  render: () => {
+    const [count, setCount] = useState(0);
+    return (
+      <button type="button" className="emb-own" onClick={() => setCount(count + 1)}>
+        own {count}
+      </button>
+    );
+  },
+};
+
+// Throws until its `ok` arg is true, so a failure can be followed by an edit that mends it
+export const Picky = {
+  render: (args: { ok?: boolean }) => {
+    if (!args.ok) throw new Error('not ok yet');
+    return <p className="emb-picky">ok</p>;
   },
 };
 

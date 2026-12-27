@@ -5,7 +5,13 @@ import { sanitize, storyNameFromExport, toId } from 'storybook/internal/csf';
 import { type CsfFile, printCsf, readCsf, unwrapExpression } from 'storybook/internal/csf-tools';
 import { type ArgValue, isCleanArgs, sanitizeArgs } from '../shared/args.ts';
 import { MAX_CLASS_CHANGES, normalizeClasses } from '../shared/classes.ts';
-import { addedEmbeds, boundArgs, type DesignDoc, sanitizeDesign } from '../shared/design.ts';
+import {
+  addedEmbeds,
+  boundArgs,
+  type DesignDoc,
+  embedRefusal,
+  sanitizeDesign,
+} from '../shared/design.ts';
 import {
   isOverrideSelector,
   MAX_OVERRIDES,
@@ -168,9 +174,8 @@ function checkEmbeds(csf: CsfFile, exportName: string, document: DesignDoc | nul
   const path = ['parameters', PARAM_KEY, 'design'];
   const saved =
     story.inspect(path).kind === 'value' ? sanitizeDesign(story.getValue(path)) : undefined;
-  if (addedEmbeds(saved?.ok ? saved.doc : undefined, document).length > 0) {
-    throw new StoryEditorError('Embedding stories is turned off (addon option "features")');
-  }
+  const added = addedEmbeds(saved?.ok ? saved.doc : undefined, document);
+  if (added.length > 0) throw new StoryEditorError(embedRefusal(added));
 }
 
 /**

@@ -82,12 +82,26 @@ async (page) => {
       const before = await root();
 
       // (2) What the code export and the HTML export say about it
+      // What the manager asks the server about: only the stories that are used as components
+      await page.evaluate(() => {
+        const channel = window.__STORYBOOK_ADDONS_CHANNEL__;
+        const emit = channel.emit.bind(channel);
+        window.__sent = [];
+        channel.emit = (event, ...args) => {
+          window.__sent.push([event, args[0]]);
+          return emit(event, ...args);
+        };
+      });
       await panel.getByRole('button', { name: 'Copy as component' }).click();
       await panel.getByRole('textbox', { name: 'Exported text' }).waitFor({ timeout: 20000 });
       out.tsx = await panel.getByRole('textbox', { name: 'Exported text' }).inputValue();
       out.notes = await panel.getByRole('list', { name: 'Not exported' }).allInnerTexts();
       // The component of the fixture is defined in its story file, so it cannot be imported: its
       // comment says that, and is not the embed's
+      out.asked = (await page.evaluate(() => window.__sent))
+        .filter(([event]) => /export-imports/.test(event))
+        .map(([, request]) => (request?.stories ?? []).map((story) => story.storyId));
+      expect('the manager asked the server about the component\'s story only, not about the embeds\' stories', out.asked.length === 1 && out.asked[0].join() === 'screens-embedtemp--compose', out.asked);
       expect('the code has a comment where each embed is, and the component\'s own comment says why it is not exported', (out.tsx.match(/an embedded story is not exported/g) ?? []).length === 2 && /Box is not imported by its story file/.test(out.tsx), out.tsx);
       expect('the code names no story of the fixture as a tag', !/EmbedTemp\b|EmbedNoComponent\b/.test(out.tsx.replace(/\{\/\*.*?\*\/\}/g, '')), out.tsx);
       expect('the notes say why', /an embedded story renders by its own function/.test(out.notes.join('|')), out.notes);

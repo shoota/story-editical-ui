@@ -499,22 +499,29 @@ function sortedKeys(value: Json | Record<string, string>): unknown {
   return value;
 }
 
-/** The signatures of the embedded stories a document has */
-export function embedsOf(doc: DesignDoc | undefined): Set<string> {
-  const found = new Set<string>();
+/** The embedded stories a document has: signature to node id */
+export function embedsOf(doc: DesignDoc | undefined): Map<string, string> {
+  const found = new Map<string, string>();
   if (doc) {
     walkNodes(doc.nodes, (node) => {
-      if (node.kind === 'component' && node.embed) found.add(embedSignature(node));
+      if (node.kind === 'component' && node.embed) found.set(embedSignature(node), node.id);
     });
   }
   return found;
 }
 
-/** The embedded stories `next` has that `previous` did not (by `embedSignature`): what a page that may not embed cannot be given */
+/**
+ * The ids of the embedded stories `next` has that `previous` did not (by `embedSignature`): what a
+ * page that may not embed cannot be given
+ */
 export function addedEmbeds(previous: DesignDoc | undefined, next: DesignDoc): string[] {
   const had = embedsOf(previous);
-  return [...embedsOf(next)].filter((signature) => !had.has(signature));
+  return [...embedsOf(next)].filter(([signature]) => !had.has(signature)).map(([, id]) => id);
 }
+
+/** What is said when a page that may not embed is given an embed: it names the nodes */
+export const embedRefusal = (ids: string[]) =>
+  `Embedding stories is turned off (addon option "features"): ${ids.slice(0, 5).join(', ')}${ids.length > 5 ? ' and more' : ''} ${ids.length === 1 ? 'is' : 'are'} new or changed`;
 
 const maxId = (doc: DesignDoc) => {
   let max = 0;

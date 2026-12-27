@@ -10,6 +10,7 @@ import {
   canHaveChildren,
   type ComponentNode,
   type DesignDoc,
+  embedRefusal,
   embedSignature,
   embedsOf,
   findNode,
@@ -106,8 +107,14 @@ describe('sanitizeDesign: embed', () => {
   });
 
   test('only a component node can embed', () => {
-    refused(doc([{ id: 'n1', kind: 'element', tag: 'div', embed: true }]));
-    refused(doc([{ id: 'n1', kind: 'text', text: 'x', embed: true }]));
+    assert.match(
+      refused(doc([{ id: 'n1', kind: 'element', tag: 'div', embed: true }])),
+      /field "embed" is not allowed/,
+    );
+    assert.match(
+      refused(doc([{ id: 'n1', kind: 'text', text: 'x', embed: true }])),
+      /field "embed" is not allowed/,
+    );
   });
 
   test('an embedded story has no children, at any depth', () => {
@@ -116,8 +123,13 @@ describe('sanitizeDesign: embed', () => {
       refused(doc([{ ...embed, children: [child] }])),
       /an embedded story cannot have children/,
     );
-    refused(
-      doc([{ id: 'n1', kind: 'element', tag: 'div', children: [{ ...embed, children: [child] }] }]),
+    assert.match(
+      refused(
+        doc([
+          { id: 'n1', kind: 'element', tag: 'div', children: [{ ...embed, children: [child] }] },
+        ]),
+      ),
+      /n2: an embedded story cannot have children/,
     );
     // An empty list is no children, as for any component
     assert.equal(
@@ -127,14 +139,18 @@ describe('sanitizeDesign: embed', () => {
   });
 
   test('it is still a story id, props, names and ids that are checked', () => {
-    refused(doc([{ ...embed, story: 'Not A Story' }]));
-    refused(doc([{ ...embed, story: '../x' }]));
-    refused(doc([{ ...embed, props: { onClick: 'alert(1)' } }]));
-    refused(doc([{ ...embed, props: { href: 'javascript:alert(1)' } }]));
-    refused(doc([{ ...embed, props: JSON.parse('{"__proto__": {"x": 1}}') }]));
-    refused(doc([{ ...embed, id: 'x1' }]));
-    refused(doc([{ ...embed, extra: 1 }]));
-    refused(doc([embed, { ...embed }]));
+    const why = (node: unknown, pattern: RegExp) => assert.match(refused(doc([node])), pattern);
+    why({ ...embed, story: 'Not A Story' }, /story must be a story id/);
+    why({ ...embed, story: '../x' }, /story must be a story id/);
+    why({ ...embed, props: { onClick: 'alert(1)' } }, /prop "onClick" is not allowed/);
+    why({ ...embed, props: { href: 'javascript:alert(1)' } }, /prop "href" is not allowed/);
+    why(
+      { ...embed, props: JSON.parse('{"__proto__": {"x": 1}}') },
+      /prop "__proto__" is not allowed/,
+    );
+    why({ ...embed, id: 'x1' }, /needs an id/);
+    why({ ...embed, extra: 1 }, /field "extra" is not allowed/);
+    assert.match(refused(doc([embed, { ...embed }])), /Two nodes have the id n2/);
   });
 });
 
@@ -169,10 +185,13 @@ describe('operations on a page with an embedded story', () => {
       (wrapped as { doc: DesignDoc }).doc,
       (wrapped as { id: string }).id,
     );
-    assert.ok('doc' in unwrapped);
+    assert.deepEqual((unwrapped as { doc: DesignDoc }).doc, start);
 
     const renamed = renameNode(start, 'n2', 'Hero');
-    assert.ok('doc' in renamed);
+    assert.equal(
+      (findNode((renamed as { doc: DesignDoc }).doc, 'n2') as ComponentNode).name,
+      'Hero',
+    );
 
     const copy = duplicateNode(start, 'n2');
     assert.ok('doc' in copy);
@@ -245,6 +264,15 @@ describe('the embeds a page has', () => {
       'n2',
     ) as ComponentNode;
     assert.equal(embedSignature(a), embedSignature(b));
+    // Nested objects and objects in arrays are sorted too; arrays keep their order
+    const nested = (props: unknown) =>
+      embedSignature(findNode(accepted(doc([{ ...embed, props }])), 'n2') as ComponentNode);
+    assert.equal(
+      nested({ a: { y: 1, x: [{ q: 1, p: 2 }] }, b: null }),
+      nested({ b: null, a: { x: [{ p: 2, q: 1 }], y: 1 } }),
+    );
+    assert.notEqual(nested({ a: [1, 2] }), nested({ a: [2, 1] }));
+    assert.notEqual(nested({ a: { x: 1 } }), nested({ a: { x: 2 } }));
     // Two nodes differ by id even when all else is the same
     const c = findNode(accepted(doc([{ ...embed, id: 'n9' }])), 'n9') as ComponentNode;
     assert.notEqual(embedSignature(a), embedSignature(c));
@@ -378,6 +406,21 @@ export const Default = {
     assert.equal(await readFile(has, 'utf8'), kept);
   });
 
+  test('the refusal names the embeds that are new or changed', async () => {
+    const file = await setup(withEmbed);
+    const two = embeds({ id: 'n8', kind: 'component', story: 'a-b--c', embed: true });
+    await assert.rejects(
+      saveOverrides(file, request(file, two), true, true, false),
+      (error: unknown) =>
+        error instanceof StoryEditorError && /: n8 is new or changed$/.test(error.message),
+    );
+    assert.equal(embedRefusal(['n1', 'n2']).endsWith(': n1, n2 are new or changed'), true);
+    assert.match(
+      embedRefusal(['n1', 'n2', 'n3', 'n4', 'n5', 'n6']),
+      /n1, n2, n3, n4, n5 and more are/,
+    );
+  });
+
   test('a second embed is a new one even when it is the same as the first', async () => {
     const file = await setup(withEmbed);
     const twice = embeds({
@@ -441,9 +484,11 @@ export const Default = {
 
   test('a document that cannot be read from the file counts as one with no embeds', async () => {
     const file = await setup('someVariable');
+    const before = await readFile(file, 'utf8');
     await assert.rejects(
       saveOverrides(file, request(file, embeds()), true, true, false),
-      /Embedding stories is turned off|cannot be/,
+      /Embedding stories is turned off/,
     );
+    assert.equal(await readFile(file, 'utf8'), before);
   });
 });

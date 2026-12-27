@@ -93,12 +93,19 @@ function renderNodes(nodes: DesignNode[] | undefined, args: Args): ReactNode[] {
   return (nodes ?? []).map((node) => renderNode(node, args));
 }
 
-/** The story's own render, called while this component renders so that it may use hooks */
+/**
+ * The story's own render, called while this component renders so that it may use hooks. It is
+ * keyed by the story (a node that now names another story starts again, not with the hooks of
+ * the one before), and the args object only changes when the props do: a render that lists
+ * `args` as a dependency of an effect would otherwise run it on every render
+ */
 function EmbeddedStory(props: {
   render: (args: Record<string, unknown>) => ReactNode;
   args: Record<string, unknown>;
 }): ReactNode {
-  return props.render(props.args);
+  const json = JSON.stringify(props.args);
+  const stable = useMemo(() => props.args, [json]);
+  return props.render(stable);
 }
 
 function renderComponent(node: ComponentNode, args: Args): ReactNode {
@@ -122,7 +129,11 @@ function renderComponent(node: ComponentNode, args: Args): ReactNode {
   const shown =
     entry?.status === 'ready' && !reason
       ? node.embed
-        ? createElement(EmbeddedStory, { render: entry.renderStory!, args: { ...props } })
+        ? createElement(EmbeddedStory, {
+            key: node.story,
+            render: entry.renderStory!,
+            args: { ...props },
+          })
         : createElement(entry.component as never, { ...props }, ...kids)
       : undefined;
   return createElement(
@@ -133,7 +144,8 @@ function renderComponent(node: ComponentNode, args: Args): ReactNode {
       reason,
       kids,
       hint: node.embed ? 'decorators set on the story or its meta are not applied here' : undefined,
-      resetKey: JSON.stringify(props),
+      // A failure is tried again after an edit: of the props, of the story or of the way it is used
+      resetKey: `${node.embed ? 'embed' : 'component'} ${node.story} ${JSON.stringify(props)}`,
     },
     shown && createElement(SeNode, { id: node.id }, shown),
   );

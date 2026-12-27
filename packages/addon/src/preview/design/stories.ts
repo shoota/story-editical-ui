@@ -94,14 +94,20 @@ function embedOf(
     return { embedError: 'The story store cannot give the context a story renders with' };
   }
   const context = store.getStoryContext.bind(store);
+  // Storybook gives a story the same `args` object until they change; a render that lists it as a
+  // dependency of an effect relies on that. So the merged args are one object for as long as the
+  // story's own args and the node's args (an object that its caller keeps) are the same ones
+  const merged = new WeakMap<object, { initial: object; args: Record<string, unknown> }>();
   return {
     renderStory: (args) => {
       const own = context(story, { forceInitialArgs: true }) as { args?: unknown };
       const initial = own.args && typeof own.args === 'object' ? own.args : {};
-      return (undecoratedStoryFn as (context: unknown) => ReactNode)({
-        ...own,
-        args: { ...initial, ...args },
-      });
+      let known = merged.get(args);
+      if (!known || known.initial !== initial) {
+        known = { initial, args: { ...initial, ...args } };
+        merged.set(args, known);
+      }
+      return (undecoratedStoryFn as (context: unknown) => ReactNode)({ ...own, args: known.args });
     },
   };
 }

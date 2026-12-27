@@ -108,6 +108,35 @@ async (page) => {
       out.renamed = (await drafts())?.[HOST]?.design.nodes[0].children.find((n) => n.id === 'n3')?.name;
       expect('it can be renamed', out.renamed === 'Hero', out.renamed);
 
+      // (3b) An answer to the palette's own request that carries an embed (the preview, or anything
+      // that can send the event, could make one): the manager checks it against the feature too
+      await page.evaluate(() => {
+        const channel = window.__STORYBOOK_ADDONS_CHANNEL__;
+        window.__forged = 0;
+        channel.on('story-editor/design-describe', (request) => {
+          window.__forged++;
+          channel.emit('story-editor/design-described', {
+            requestId: request.requestId,
+            ok: true,
+            node: { id: 'n1', kind: 'component', story: 'screens-embedtemp--compose', embed: true },
+            dropped: [],
+          });
+        });
+      });
+      const beforeForged = (await drafts())?.[HOST]?.design ?? null;
+      const refusal = panel.getByText(/Embedding stories is turned off \(addon option "features"\): n\d+ is new or changed/);
+      // The tools of the page still show what the duplicate and the prop said; the palette's is new
+      const shownBefore = await refusal.count();
+      await panel.getByRole('button', { name: '+ Compose', exact: true }).click();
+      await page.waitForTimeout(2000);
+      out.forgedAnswer = {
+        asked: await page.evaluate(() => window.__forged),
+        message: (await refusal.count()) - shownBefore,
+        draft: JSON.stringify((await drafts())?.[HOST]?.design ?? null) === JSON.stringify(beforeForged),
+        counters: (await counters()).length,
+      };
+      expect('an embed in an answer is refused too, naming the node, and the page is as it was', out.forgedAnswer.asked >= 1 && out.forgedAnswer.message === 1 && out.forgedAnswer.draft && out.forgedAnswer.counters === 2, out.forgedAnswer);
+
       // (4) Saved: the file keeps both embeds (the ones it had), in their new order
       await panel.getByRole('button', { name: 'Save to this story' }).click();
       await panel.getByText('Saved to the story file').waitFor({ timeout: 20000 });
@@ -138,7 +167,7 @@ async (page) => {
         return answers.map((a) => ({ id: a.requestId, ok: a.ok, error: a.error }));
       }, { host: HOST });
       const refusals = out.forged.filter((a) => ['new', 'changed', 'copy', 'dup'].includes(a.id));
-      expect('the server refuses a new, a changed and a copied embed, and a copy of the page with a new one', refusals.length === 4 && refusals.every((a) => a.ok === false && /Embedding stories is turned off/.test(a.error ?? '')), out.forged);
+      expect('the server refuses a new, a changed and a copied embed, and a copy of the page with a new one', refusals.length === 4 && refusals.every((a) => a.ok === false && /Embedding stories is turned off \(addon option "features"\): n\d+ (is|are) new or changed/.test(a.error ?? '')), out.forged);
       out.untouched = (await fileText(FILE)) === afterSave;
       expect('and the file is as it was', out.untouched);
 

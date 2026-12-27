@@ -150,7 +150,9 @@ async (page) => {
       expect('a copy of an embed is an embed (a counter of its own, at the story\'s start)', out.afterDuplicate.stamps.join() === 'n1:div,n3:section,n7:section,n2:div,n6:section,n4:p' && out.afterDuplicate.counts.join('|') === 'count 2|count 2|count 2', out.afterDuplicate);
       await panel.getByRole('button', { name: 'Wrap Composed in a container' }).click();
       await page.waitForTimeout(800);
-      expect('wrapped: the embed\'s section is inside a new div', await frame.locator('#storybook-root div[data-se-node] > section[data-se-node]').count() >= 1);
+      // The copy (n7) is what is selected after the duplicate, so it is what gets wrapped
+      out.wrapped = await frame.locator('[data-se-node="n7"]').evaluate((e) => [e.parentElement?.getAttribute('data-se-node'), e.parentElement?.parentElement?.getAttribute('data-se-node')]);
+      expect('wrapped: the embed\'s section is inside a new div, which is inside the page\'s div', /^n\d+$/.test(out.wrapped[0] ?? '') && out.wrapped[0] !== 'n1' && out.wrapped[1] === 'n1', out.wrapped);
       await panel.getByRole('button', { name: 'Undo' }).first().click();
       await panel.getByRole('button', { name: 'Undo' }).first().click();
       await page.waitForTimeout(800);
@@ -256,9 +258,49 @@ async (page) => {
       };
       expect('after the node moves, the edit of its second element is not applied (it is kept in the draft), and the first element still follows the node', out.afterMove.parent === 'n1' && out.afterMove.margin === '0px' && out.afterMove.selectors.length === 1, out.afterMove);
 
+      // (10) A node that names another story, or other props, without the page being opened again:
+      // what the manager does when a node id is handed out again after a delete, or an undo
+      const KEY = 'story-editor:drafts';
+      const write = (nodes) =>
+        page.evaluate(([key, id, nodes]) => sessionStorage.setItem(key, JSON.stringify({ [id]: { overrides: [], design: { version: 1, nodes } } })), [KEY, HOST, nodes]);
+      const embedNode = (story, props) => ({ id: 'n1', kind: 'component', story, embed: true, ...(props ? { props } : {}) });
+      const wait = async (selector) => frame.locator(selector).first().waitFor({ timeout: 15000 });
+      await open(HOST, '#storybook-root .emb-render');
+      await write([embedNode('screens-embedtemp--own-hook')]);
+      await wait('.emb-own');
+      await frame.locator('.emb-own').click();
+      await frame.locator('.emb-own').click();
+      out.ownHook = await frame.locator('.emb-own').innerText();
+      expect('a story whose render calls a hook itself works, and keeps its state', out.ownHook === 'own 2', out.ownHook);
+      await write([embedNode('screens-embedtemp--compose')]);
+      await wait('.emb-render');
+      out.swapped = await snapshot();
+      expect('the node now names a story with fewer hooks: it renders, with no placeholder and no state of the other', out.swapped.placeholders.length === 0 && out.swapped.counts.join() === 'count 2', out.swapped);
+      await write([embedNode('screens-embedtemp--own-hook')]);
+      await wait('.emb-own');
+      out.swappedBack = await frame.locator('.emb-own').innerText();
+      expect('and back: the first story starts again, it does not get its old state', out.swappedBack === 'own 0', out.swappedBack);
+      await write([embedNode('screens-embedtemp--picky')]);
+      await wait('[data-se-placeholder]');
+      out.picky = (await snapshot()).placeholders;
+      expect('a story that throws shows a placeholder', out.picky.length === 1 && /not ok yet/.test(out.picky[0]), out.picky);
+      await write([embedNode('screens-embedtemp--picky', { ok: true })]);
+      await wait('.emb-picky');
+      expect('an edit that mends it is tried again', (await snapshot()).placeholders.length === 0);
+
+      // (11) The story at its own initial args, whatever they were left at elsewhere
+      await write([embedNode('screens-embedtemp--compose')]);
+      await wait('.emb-render');
+      await page.evaluate(() => window.__STORYBOOK_ADDONS_CHANNEL__.emit('updateStoryArgs', { storyId: 'screens-embedtemp--compose', updatedArgs: { title: 'Left elsewhere' } }));
+      await page.waitForTimeout(800);
+      await write([embedNode('screens-embedtemp--compose'), { id: 'n2', kind: 'element', tag: 'p', children: [{ id: 'n3', kind: 'text', text: 'again' }] }]);
+      await page.waitForTimeout(1000);
+      out.elsewhere = (await snapshot()).titles;
+      expect('args the story was left with in the store do not reach the embed', out.elsewhere.join() === 'Embedded title', out.elsewhere);
+
       // The stories that fail on purpose make React log; nothing else may
       const unexpected = errors.filter(
-        (e) => !/boom from the story|Needs the context|Storybook preview hooks|above error occurred|Invalid hook call/.test(e),
+        (e) => !/boom from the story|Needs the context|Storybook preview hooks|not ok yet|above error occurred|Invalid hook call/.test(e),
       );
       expect('no error in the console but the ones the failing stories cause', unexpected.length === 0, unexpected);
       out.errors = errors.length;

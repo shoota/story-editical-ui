@@ -46,6 +46,7 @@ import { type Breakpoint, parseBreakpoints } from '../shared/viewports.ts';
 import {
   addedEmbeds,
   appendNode,
+  embedRefusal,
   type DesignDoc,
   findNode,
   isBoundValue,
@@ -627,9 +628,8 @@ function changeDocument(
   if (!checked.ok) return { error: checked.error };
   // A page keeps the embedded stories it has, and gets no new or changed ones, while `embedStory`
   // is off (the server holds the same line for what is saved)
-  if (!state.features.embedStory && addedEmbeds(current.design, checked.doc).length > 0) {
-    return { error: 'Embedding stories is turned off (addon option "features")' };
-  }
+  const added = state.features.embedStory ? [] : addedEmbeds(current.design, checked.doc);
+  if (added.length > 0) return { error: embedRefusal(added) };
   commitDraft(storyId, {
     ...current,
     overrides: result.overrides ?? current.overrides,
