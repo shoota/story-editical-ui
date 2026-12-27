@@ -42,7 +42,12 @@ export interface RuleVisitor {
   /** A style rule, also one written inside another (`parent` is then the selector it is nested in) */
   style?(rule: CSSStyleRule, context: string[], parent: string): void;
   /** Declarations written straight inside a nested at-rule (`CSSNestedDeclarations`) */
-  declarations?(style: CSSStyleDeclaration, selector: string, context: string[]): void;
+  declarations?(
+    style: CSSStyleDeclaration,
+    selector: string,
+    context: string[],
+    rule: CSSRule,
+  ): void;
   property?(rule: CSSPropertyRule): void;
 }
 
@@ -77,7 +82,7 @@ export function walkStyleSheets(
         walk((rule as CSSGroupingRule).cssRules, [...context, headOf(rule)], parent, depth + 1);
       } else if ('style' in rule) {
         // `:root { @media (…) { --bg: … } }` reports the declarations as this kind of rule
-        visitor.declarations?.((rule as CSSStyleRule).style, parent, context);
+        visitor.declarations?.((rule as CSSStyleRule).style, parent, context, rule);
       }
     }
   };

@@ -22,6 +22,8 @@ interface Found {
 const collator = new Intl.Collator('en', { numeric: true });
 
 /** How far down from the story's root the chain of only children is followed */
+/** A value longer than this is typed from what is kept of it (a few thousand characters are a shadow of many layers; more is data) */
+const MAX_TYPED_VALUE = 2000;
 const MAX_SCOPE_DEPTH = 4;
 /** At-rules kept for where a declaration applies (`@media`, `@supports`, … around it) */
 const MAX_CONTEXT = 4;
@@ -93,17 +95,19 @@ export function collectTokens(): TokenCatalog {
   const names = [...found.keys()].sort(collator.compare);
   const tokens: Token[] = names.slice(0, MAX_TOKENS).map((name) => {
     const current = found.get(name)!;
-    const value = clip(
+    const full =
       computed.getPropertyValue(name).trim() ||
-        current.declarations[0]?.value ||
-        current.initial ||
-        '',
-      200,
-    );
+      current.declarations[0]?.value ||
+      current.initial ||
+      '';
+    const value = clip(full, 200);
+    // The type is read from the whole value: a shadow of several layers is longer than what is
+    // kept, and the cut-off text is not a shadow. A value too long for that is read as it is kept
+    const whole = full.length <= MAX_TYPED_VALUE ? full : value;
     return {
       name,
       value,
-      type: classifyValue({ name, value, syntax: current.syntax }, supports),
+      type: classifyValue({ name, value: whole, syntax: current.syntax }, supports),
       ...(current.syntax ? { syntax: current.syntax } : {}),
       declarations: current.declarations,
     };

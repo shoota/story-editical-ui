@@ -68,7 +68,7 @@ async (page) => {
       // The preview's answer, forged and sent: the manager has no request out, so it ignores it
       await frame.locator('body').evaluate(() => {
         const channel = window.__STORYBOOK_ADDONS_CHANNEL__;
-        const report = { storyId: 'example-profilecard--default', sheets: { tokens: 1, raw: 1 }, inline: { tokens: 0, raw: 0 }, edits: { tokens: 0, raw: 0 }, findings: [], findingCount: 0, rules: 1, notEvaluated: 0, tokens: 1, tokensSkipped: 0, truncated: false };
+        const report = { storyId: 'example-profilecard--default', sheets: { tokens: 1, raw: 1 }, inline: { tokens: 0, raw: 0 }, edits: { tokens: 0, raw: 0 }, findings: [], findingCount: 0, rules: 1, notEvaluated: 0, tokens: 1, tokensSkipped: 0, unreadable: 0, truncated: false };
         channel.emit('story-editor/tokenlint-done', { requestId: 'x', ok: true, report });
         channel.emit('story-editor/tokenlint-stale', { storyId: 'example-profilecard--default' });
       });

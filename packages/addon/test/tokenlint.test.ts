@@ -58,6 +58,21 @@ describe('declarations of a block of css', () => {
     assert.deepEqual(splitDeclarations('a:b ! IMPORTANT'), [
       { name: 'a', value: 'b', important: true },
     ]);
+    // Only the last `!important` is one, and an exclamation mark that is not followed by it is not
+    assert.deepEqual(splitDeclarations('a: b!important !important; c: d! e; f: g !important x'), [
+      { name: 'a', value: 'b!important', important: true },
+      { name: 'c', value: 'd! e', important: false },
+      { name: 'f', value: 'g !important x', important: false },
+    ]);
+  });
+
+  test('a long run of spaces is read in one pass (the custom property keeps them)', () => {
+    const started = performance.now();
+    // A pattern that looks for `\s*!\s*important` from every position takes half a second on this
+    const [declaration] = splitDeclarations(`--x: a${' '.repeat(9000)}!${' '.repeat(9000)}b`);
+    assert.equal(declaration?.name, '--x');
+    assert.equal(declaration?.important, false);
+    assert.ok(performance.now() - started < 200, 'one pass over the text');
   });
 
   test('a semicolon inside a string, parentheses or a url is not a split', () => {
@@ -501,7 +516,10 @@ describe('the tally of a scan', () => {
     tally.add('sheets', raw('0.2s', ['--u'], 'animation-duration', 'duration'), 1);
     tally.add('sheets', raw('red', ['--r'], 'color', 'color'), 1);
     tally.add('sheets', raw('red', ['--r'], 'fill', 'color'), 1);
-    assert.equal(tally.finish(() => undefined).findingCount, 2);
+    // The same text as a color and as a font is two values; the two above are one each
+    tally.add('sheets', raw('same', ['--s'], 'color', 'color'), 1);
+    tally.add('sheets', raw('same', ['--f'], 'font-family', 'font'), 1);
+    assert.equal(tally.finish(() => undefined).findingCount, 4);
   });
 
   test('most used first, ties by value, and the list is cut with the real count kept', () => {
@@ -559,6 +577,22 @@ describe('the share of declarations that use a token', () => {
     assert.equal(coveragePercent({ tokens: 1, raw: 2 }), 33);
     assert.equal(coveragePercent({ tokens: 2, raw: 1 }), 66);
     assert.equal(coveragePercent({ tokens: 999, raw: 1 }), 99);
+  });
+
+  test('a share that is a whole percent is not rounded down to the one before it', () => {
+    // 29 / 100 * 100 is 28.999999999999996 in floating point
+    assert.equal(coveragePercent({ tokens: 29, raw: 71 }), 29);
+    assert.equal(coveragePercent({ tokens: 57, raw: 43 }), 57);
+    assert.equal(coveragePercent({ tokens: 58, raw: 42 }), 58);
+    assert.equal(coveragePercent({ tokens: 87, raw: 63 }), 58);
+    for (let total = 1; total <= 300; total++) {
+      for (let tokens = 0; tokens <= total; tokens++) {
+        assert.equal(
+          coveragePercent({ tokens, raw: total - tokens }),
+          Math.floor((tokens * 100) / total),
+        );
+      }
+    }
   });
 });
 
@@ -620,6 +654,7 @@ describe('reading what the preview says', () => {
     findingCount: 1,
     rules: 4,
     notEvaluated: 1,
+    unreadable: 2,
     tokens: 10,
     tokensSkipped: 2,
     truncated: false,
@@ -643,6 +678,9 @@ describe('reading what the preview says', () => {
       { ...good, inline: { tokens: 1.5, raw: 0 } },
       { ...good, rules: '4' },
       { ...good, tokens: 1e9 },
+      { ...good, unreadable: -1 },
+      { ...good, unreadable: '1' },
+      { ...good, unreadable: undefined },
     ]) {
       assert.equal(parseTokenLintReport(input), undefined, JSON.stringify(input));
     }

@@ -30,6 +30,10 @@
 //   inline styles: s1 (color, margin 3.3px), s2 (var()), an SVG rect (fill), and a second one whose fill is a
 //                  paint server (`url(#tl-grad)`: not a color, so not a value that a token could have; nothing is added)
 //
+// The story `Review` is the plain screen plus the forms of CSS that a first version read wrongly (the
+// numbers are in e2e/flows/28-tokenlint-forms.js, derived from the comments there). `Unreadable` has a
+// style sheet that the page may not read, `ManyTokens` more custom properties than the catalog holds.
+//
 // The story `Slow` is a page that takes long to read, for the time limit. `Inline3000` and `Inline3001`
 // are 3,000 and 3,001 elements with a `style` attribute, the number that one check reads and one more.
 // `Scoped` has its token on the story's own wrapper and not on the root, as Radix Themes does.
@@ -39,6 +43,8 @@
 //
 // Used by e2e/flows/28-tokenlint-*.js: copy this file into examples/radix-themes/src/screens/
 // before a run and delete it afterwards.
+
+import type { ReactNode } from 'react';
 
 export default { title: 'Screens/TokenLintTemp' };
 
@@ -83,7 +89,7 @@ const CSS = `
 
 const classes = 'abcdefghijklmnopqrst'.split('');
 
-function Screen({ styled }: { styled: boolean }) {
+function Screen({ styled, extra }: { styled: boolean; extra?: ReactNode }) {
   return (
     <div id="tl-stage">
       {styled && <style>{CSS}</style>}
@@ -114,6 +120,7 @@ function Screen({ styled }: { styled: boolean }) {
           style={styled ? { fill: 'url(#tl-grad)' } : undefined}
         />
       </svg>
+      {extra}
     </div>
   );
 }
@@ -172,3 +179,85 @@ function Scoped() {
 }
 
 export const ScopedToken = { render: () => <Scoped /> };
+
+// ---- Forms of CSS that the first version read wrongly ---------------------------------------------------
+//
+// A shadow of seven layers is longer than the 200 characters that the token catalog keeps of a value.
+const LONG_SHADOW = [1, 2, 4, 8, 16, 32, 64]
+  .map((n) => `0 ${n}px ${n}px rgba(0, 0, 0, 0.11)`)
+  .join(', ');
+
+const REVIEW_CSS = `
+:root {
+  --tl-space: 13px;
+  --tl-green: #12ab34;
+  --tl-shadow-plain: 0 2px 5px;
+  --tl-shadow-black: 0 2px 5px #000;
+  --tl-long-shadow: ${LONG_SHADOW};
+}
+.tl-u { .tl-u-in { margin-top: 3.3px; } padding: 13px; }
+.tl-v { @media (min-width: 1px) { padding: 13px; } }
+.tl-w { @media (max-width: 1px) { padding: 13px; } }
+.tl-x:hover { .tl-x-in { padding: 13px; } }
+.tl-y { &:hover { .tl-y-in { color: #12ab34; } } }
+@media (max-width: 1px) { @container (min-width: 1px) { .tl-z { padding: 13px; } } }
+${'.tl-u'.repeat(450)} { padding: 13px; }
+.tl-ab { box-shadow: 0 2px 5px; }
+.tl-ac { box-shadow: 0 2px 5px #000; }
+.tl-ad { box-shadow: ${LONG_SHADOW}; }
+`;
+
+function ReviewBlock() {
+  return (
+    <>
+      <style>{REVIEW_CSS}</style>
+      <div className="tl-u">
+        <span className="tl-u-in" />
+      </div>
+      <div className="tl-v" />
+      <div className="tl-w" />
+      <div className="tl-x">
+        <span className="tl-x-in" />
+      </div>
+      <div className="tl-y">
+        <span className="tl-y-in" />
+      </div>
+      <div className="tl-z" />
+      <div className="tl-ab" />
+      <div className="tl-ac" />
+      <div className="tl-ad" />
+    </>
+  );
+}
+
+export const Review = { render: () => <Screen styled={false} extra={<ReviewBlock />} /> };
+
+// A style sheet from another origin (the server that serves the flows, on its own port, which sends
+// no CORS header): the page may not read its rules
+export const Unreadable = {
+  render: () => (
+    <Screen
+      styled={false}
+      extra={
+        <>
+          <link rel="stylesheet" href="http://127.0.0.1:6020/28-tokenlint-cross.css" />
+          <div className="tl-cross" />
+        </>
+      }
+    />
+  ),
+};
+
+// With the page's own tokens (Radix Themes has about a thousand) more than the catalog holds
+export const ManyTokens = {
+  render: () => (
+    <Screen
+      styled={false}
+      extra={
+        <style>
+          {`:root { ${Array.from({ length: 2100 }, (_, i) => `--tl-m${i}: ${i + 1}px;`).join(' ')} }`}
+        </style>
+      }
+    />
+  ),
+};

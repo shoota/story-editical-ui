@@ -128,8 +128,15 @@ export function splitDeclarations(cssText: string): Declaration[] {
     const name = piece.slice(0, colon).trim();
     let value = piece.slice(colon + 1).trim();
     if (!name || !value || /\s/.test(name)) return;
-    const important = /\s*!\s*important$/i.test(value);
-    if (important) value = value.replace(/\s*!\s*important$/i, '').trim();
+    // Looked for from the last `!`, not with a pattern that backtracks over a long run of spaces
+    const bang = value.lastIndexOf('!');
+    const important =
+      bang >= 0 &&
+      value
+        .slice(bang + 1)
+        .trim()
+        .toLowerCase() === 'important';
+    if (important) value = value.slice(0, bang).trim();
     out.push({ name, value, important });
   };
   while (i < source.length && out.length < MAX_BLOCK_DECLARATIONS) {
@@ -366,7 +373,9 @@ export interface TokenLintReport {
   tokens: number;
   /** Tokens left out because their value depends on where it is used, or the browser would not take it */
   tokensSkipped: number;
-  /** The scan stopped at its limit of time or of rules */
+  /** Style sheets the browser would not let the page read (from another origin, without CORS): none of their rules is in any number */
+  unreadable: number;
+  /** The scan stopped at its limit of time, of rules, of elements or of tokens */
   truncated: boolean;
 }
 
@@ -457,7 +466,8 @@ export function createTally<E>() {
 export function coveragePercent({ tokens, raw }: Coverage): number | undefined {
   const total = tokens + raw;
   if (total === 0) return undefined;
-  return Math.floor((tokens / total) * 100);
+  // Multiplied first: 29 / 100 * 100 is 28.999999999999996, which would show as 28%
+  return Math.floor((tokens * 100) / total);
 }
 
 // ---- Reading what the preview says: the page's code can send anything ---------------------------------
@@ -513,13 +523,15 @@ export function parseTokenLintReport(input: unknown): TokenLintReport | undefine
   const notEvaluated = count(input.notEvaluated);
   const tokens = count(input.tokens);
   const tokensSkipped = count(input.tokensSkipped);
+  const unreadable = count(input.unreadable);
   if (!storyId || !sheets || !inline || !edits) return undefined;
   if (
     findingCount === undefined ||
     rules === undefined ||
     notEvaluated === undefined ||
     tokens === undefined ||
-    tokensSkipped === undefined
+    tokensSkipped === undefined ||
+    unreadable === undefined
   ) {
     return undefined;
   }
@@ -538,6 +550,7 @@ export function parseTokenLintReport(input: unknown): TokenLintReport | undefine
     notEvaluated,
     tokens,
     tokensSkipped,
+    unreadable,
     truncated: input.truncated === true,
   };
 }

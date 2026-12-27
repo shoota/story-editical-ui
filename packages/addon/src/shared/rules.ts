@@ -140,6 +140,25 @@ export function nestSelector(parent: string, child: string): string {
     .join(', ');
 }
 
+/**
+ * The selector that matches the elements a nested rule is about, from the selectors of the rules
+ * it is written in, outermost first (the rule's own is the last). A state or a pseudo-element of an
+ * outer rule is taken off before the rule is nested in it: `.a:hover { .b {} }` is about the `.b`
+ * inside an `.a`, whether or not the pointer is over it, and as `:is(.a:hover) .b` it would match
+ * only then. Undefined when the selector, at any step, is too long to be read
+ */
+export function matchableNested(selectors: readonly string[]): string | undefined {
+  let selector = selectors[0] ?? '';
+  for (let i = 1; i < selectors.length; i++) {
+    const outer = matchableSelector(selector);
+    const child = selectors[i]!;
+    if (outer === undefined || child.length > MAX_SELECTOR) return undefined;
+    selector = nestSelector(outer, child);
+    if (selector.length > MAX_SELECTOR) return undefined;
+  }
+  return matchableSelector(selector);
+}
+
 /** The parts of a selector list, split at the commas that are not inside parentheses, strings or brackets */
 function splitList(text: string): string[] {
   const parts: string[] = [];

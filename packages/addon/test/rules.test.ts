@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { matchableSelector, MAX_SELECTOR, nestSelector } from '../src/shared/rules.ts';
+import {
+  matchableNested,
+  matchableSelector,
+  MAX_SELECTOR,
+  nestSelector,
+} from '../src/shared/rules.ts';
 
 describe('the selector of what a rule is about', () => {
   test('a state that comes and goes is taken off: the element is there without it', () => {
@@ -115,5 +120,54 @@ describe('a nested selector written out in full', () => {
     const inner = nestSelector('& .b', '&:hover');
     assert.equal(inner, ':is(& .b):hover');
     assert.equal(nestSelector('.a', inner), ':is(:is(.a) .b):hover');
+  });
+});
+
+describe('the selector of a rule written inside other rules', () => {
+  test('a rule that is not nested is read as it is', () => {
+    assert.equal(matchableNested(['.a:hover']), '.a');
+    assert.equal(matchableNested([]), '');
+  });
+
+  test('a state or a pseudo-element of an outer rule does not keep the inner rule from matching', () => {
+    // `.a:hover { .b { } }`: the `.b` inside an `.a`, not only while the `.a` is hovered
+    assert.equal(matchableNested(['.a:hover', '.b']), ':is(.a) .b');
+    assert.equal(matchableNested(['.a::before', '.b']), ':is(.a) .b');
+    // `.a { &:hover { .b { } } }`
+    assert.equal(matchableNested(['.a', '&:hover', '.b']), ':is(:is(.a)) .b');
+    assert.equal(
+      matchableNested(['.a', '&:hover', '&:focus-visible .b:active']),
+      ':is(:is(.a)) .b',
+    );
+  });
+
+  test('a state of the rule itself is taken off as for any rule', () => {
+    assert.equal(matchableNested(['.a', '.b:hover']), ':is(.a) .b');
+    assert.equal(matchableNested(['.a', '& > .b::after']), ':is(.a) > .b');
+  });
+
+  test('a state inside parentheses is left as it is, at any depth', () => {
+    assert.equal(matchableNested(['.a:not(:hover)', '.b']), ':is(.a:not(:hover)) .b');
+  });
+
+  test('lists are nested part by part, and one that grows past the limit is not read', () => {
+    assert.equal(matchableNested(['.a, .b', '&:hover']), ':is(.a, .b)');
+    let selectors = ['.a'];
+    // Each level writes the parent three times: the selector outgrows the limit within a few levels
+    for (let i = 0; i < 12; i++) selectors = [...selectors, '& &, & &, & &'];
+    assert.equal(matchableNested(selectors), undefined);
+  });
+
+  test('a selector that is too long is not read, whether it is the outer one or the inner one', () => {
+    assert.equal(matchableNested(['.a'.repeat(1500), '.b']), undefined);
+    assert.equal(matchableNested(['.a', '.b'.repeat(1500)]), undefined);
+    assert.equal(matchableNested(['.a'.repeat(1500)]), undefined);
+  });
+
+  test('an inner selector with a great many `&` is turned down before it is written out', () => {
+    // Written out it would be 200,000 copies of a 1,500-character parent
+    const started = performance.now();
+    assert.equal(matchableNested(['.a'.repeat(700), '&'.repeat(200_000)]), undefined);
+    assert.ok(performance.now() - started < 100, 'not written out');
   });
 });

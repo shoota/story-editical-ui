@@ -104,6 +104,7 @@ async (page) => {
         notEvaluated: 0,
         tokens: 10,
         tokensSkipped: 0,
+        unreadable: 0,
         truncated: false,
         ...extra,
       });

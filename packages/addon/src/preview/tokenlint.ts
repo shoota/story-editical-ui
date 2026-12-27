@@ -14,7 +14,7 @@ import {
 } from '../shared/tokenlint.ts';
 import type { Mount } from './apply.ts';
 import { targetFor } from './describe.ts';
-import { scanRules } from './rules.ts';
+import { scanRules, type StyledRule } from './rules.ts';
 import { collectTokens, tokenScope } from './tokens.ts';
 
 /**
@@ -29,6 +29,14 @@ const INLINE_BUDGET_MS = 500;
 const MAX_INLINE = 3000;
 /** Computed forms and expansions that are kept while a scan runs */
 const MAX_CACHE = 20_000;
+/**
+ * The color of the scratch element. A shadow with no color of its own is drawn in the color of the
+ * element it is used on, which is not known here: where a value computes to this color, it
+ * depends on where it is used (as `currentcolor` does) and is left out, instead of being taken for
+ * a black shadow because the page's text happens to be black
+ */
+const INHERITED_COLOR = 'rgb(7, 3, 5)';
+
 /** Names that one token value is listed under, at most (a design system repeats a value under many names) */
 const MAX_NAMES = 8;
 
@@ -50,7 +58,11 @@ export function scanTokenLint(storyId: string, mount: Mount, host: Element): Tok
   const scratch = document.createElement('se-scratch');
   const compute = document.createElement('span');
   compute.style.display = 'none';
-  scratch.attachShadow({ mode: 'closed' }).append(compute);
+  // The color is on the element around it: a value of the `color` type is tried on `compute` itself
+  const around = document.createElement('span');
+  around.style.color = INHERITED_COLOR;
+  around.append(compute);
+  scratch.attachShadow({ mode: 'closed' }).append(around);
   host.append(scratch);
   try {
     return scan(storyId, mount, compute, document.createElement('span'));
@@ -78,6 +90,7 @@ function scan(
       if (CSS.supports(property, value)) {
         compute.style.setProperty(property, value, 'important');
         result = getComputedStyle(compute).getPropertyValue(property).trim() || undefined;
+        if (result?.includes(INHERITED_COLOR)) result = undefined;
         compute.style.removeProperty(property);
       }
     } catch {
@@ -95,7 +108,8 @@ function scan(
   const catalog = collectTokens();
   const values = getComputedStyle(tokenScope().at(-1)!);
   const tokensStarted = performance.now();
-  let truncated = false;
+  // The catalog stops at 3,000 tokens: the ones after them are not compared
+  let truncated = catalog.truncated;
   for (const token of catalog.tokens) {
     if (performance.now() - tokensStarted > TOKEN_BUDGET_MS) {
       truncated = true;
@@ -157,7 +171,7 @@ function scan(
   };
 
   // A rule is worth looking at when it sets something that a token could stand for
-  const sets = (rule: CSSStyleRule) => {
+  const sets = (rule: StyledRule) => {
     for (let i = 0; i < rule.style.length; i++) if (lintTypeOf(rule.style[i])) return true;
     return false;
   };
@@ -194,6 +208,7 @@ function scan(
     notEvaluated: rules.notEvaluated,
     tokens,
     tokensSkipped,
+    unreadable: rules.unreadable,
     truncated: truncated || dropped,
   };
 }

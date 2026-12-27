@@ -86,7 +86,12 @@ export function TokenLintSection({ story }: { story: { id: string } }) {
             {report.notEvaluated > 0
               ? ` ${report.notEvaluated} ${plural(report.notEvaluated, 'rule')} could not be judged (inside @container or @scope, or with a selector the browser did not take).`
               : ''}
-            {report.truncated ? ' The check stopped at its limit: some rules were not read.' : ''}
+            {report.unreadable > 0
+              ? ` ${report.unreadable} style ${plural(report.unreadable, 'sheet')} from another origin could not be read and ${report.unreadable === 1 ? 'is' : 'are'} not counted.`
+              : ''}
+            {report.truncated
+              ? ' The check stopped at its limit: some of the page was not read.'
+              : ''}
           </Note>
           {report.findingCount > 0 ? (
             <>

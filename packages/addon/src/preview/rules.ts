@@ -1,12 +1,15 @@
-import { matchableSelector, nestSelector } from '../shared/rules.ts';
+import { matchableNested } from '../shared/rules.ts';
 import { isEditsSheet, walkStyleSheets } from './stylesheets.ts';
 
 // Which style rules apply to something in a story. Token lint and (later) the coverage of the
 // classes a story uses both start here: the rules of the page's stylesheets, with the at-rules
 // around them looked at, and a selector that matches an element of the story.
 
+/** A style rule, or the declarations written inside a nested at-rule or after a nested rule (`CSSNestedDeclarations`) */
+export type StyledRule = CSSRule & { style: CSSStyleDeclaration };
+
 export interface RuleHit {
-  rule: CSSStyleRule;
+  rule: StyledRule;
   /** The first element of the story that the rule's selector matches */
   element: Element;
   /** Where the rule is written: the page's sheets, or the overrides the addon keeps */
@@ -20,6 +23,8 @@ export interface RuleScan {
   notEvaluated: number;
   /** The scan stopped at its time limit */
   truncated: boolean;
+  /** Style sheets the browser would not let the page read */
+  unreadable: number;
 }
 
 export type Activity = 'on' | 'off' | 'unknown';
@@ -34,6 +39,8 @@ export function activityOf(
   media: (text: string) => boolean,
   supports: (text: string) => boolean,
 ): Activity {
+  // One that is off settles it, wherever it is: `@media (off) { @container … { … } }` is off, not unknown
+  let unknown = false;
   for (let parent = rule.parentRule; parent; parent = parent.parentRule) {
     switch (parent.constructor.name) {
       case 'CSSMediaRule':
@@ -46,23 +53,26 @@ export function activityOf(
       case 'CSSLayerBlockRule':
         break;
       default:
-        return 'unknown';
+        unknown = true;
     }
   }
   for (let sheet = rule.parentStyleSheet; sheet; sheet = sheet.parentStyleSheet) {
     const text = sheet.media?.mediaText;
     if (text && !media(text)) return 'off';
   }
-  return 'on';
+  return unknown ? 'unknown' : 'on';
 }
 
-/** The selector of a rule written out in full, with the rules it is nested in */
-export function fullSelector(rule: CSSStyleRule): string {
-  let selector = rule.selectorText;
-  for (let parent = rule.parentRule; parent; parent = parent.parentRule) {
-    if (parent instanceof CSSStyleRule) selector = nestSelector(parent.selectorText, selector);
+/**
+ * The selectors a rule is written under, outermost first. A style rule's own is the last one;
+ * declarations written inside a nested at-rule have only the rules around them
+ */
+export function selectorsOf(rule: CSSRule): string[] {
+  const chain: string[] = [];
+  for (let node: CSSRule | null = rule; node; node = node.parentRule) {
+    if (node instanceof CSSStyleRule) chain.unshift(node.selectorText);
   }
-  return selector;
+  return chain;
 }
 
 /**
@@ -75,10 +85,10 @@ export function fullSelector(rule: CSSStyleRule): string {
 export function scanRules(
   root: Element,
   onHit: (hit: RuleHit) => void,
-  options: { wants?: (rule: CSSStyleRule) => boolean; budgetMs: number; edits?: boolean },
+  options: { wants?: (rule: StyledRule) => boolean; budgetMs: number; edits?: boolean },
 ): RuleScan {
   const started = performance.now();
-  const result: RuleScan = { hits: 0, notEvaluated: 0, truncated: false };
+  const result: RuleScan = { hits: 0, notEvaluated: 0, truncated: false, unreadable: 0 };
   const mediaCache = new Map<string, boolean>();
   const media = (text: string) => {
     let known = mediaCache.get(text);
@@ -100,36 +110,48 @@ export function scanRules(
     }
   };
 
-  walkStyleSheets(
+  const look = (rule: StyledRule) => {
+    if (result.truncated) return;
+    if (performance.now() - started > options.budgetMs) {
+      result.truncated = true;
+      return;
+    }
+    if (options.wants && !options.wants(rule)) return;
+    const activity = activityOf(rule, media, supports);
+    if (activity === 'off') return;
+    if (activity === 'unknown') {
+      result.notEvaluated++;
+      return;
+    }
+    const selector = matchableNested(selectorsOf(rule));
+    // A selector too long to be read is not judged
+    if (selector === undefined) {
+      result.notEvaluated++;
+      return;
+    }
+    let element: Element | null = null;
+    try {
+      element = root.querySelector(selector);
+    } catch {
+      // A selector the browser does not take (`:-moz-focusring` in Chromium, a pseudo-class it has never heard of)
+      result.notEvaluated++;
+      return;
+    }
+    if (!element) return;
+    result.hits++;
+    onHit({ rule, element, group: isEditsSheet(rule) ? 'edits' : 'sheets' });
+  };
+
+  const { unreadable } = walkStyleSheets(
     {
-      style: (rule) => {
-        if (result.truncated) return;
-        if (performance.now() - started > options.budgetMs) {
-          result.truncated = true;
-          return;
-        }
-        if (options.wants && !options.wants(rule)) return;
-        const activity = activityOf(rule, media, supports);
-        if (activity === 'off') return;
-        if (activity === 'unknown') {
-          result.notEvaluated++;
-          return;
-        }
-        const selector = matchableSelector(fullSelector(rule));
-        let element: Element | null = null;
-        try {
-          element = selector === undefined ? null : root.querySelector(selector);
-        } catch {
-          // A selector the browser does not take (`:-moz-focusring` in Chromium, a pseudo-class it has never heard of)
-          result.notEvaluated++;
-          return;
-        }
-        if (!element) return;
-        result.hits++;
-        onHit({ rule, element, group: isEditsSheet(rule) ? 'edits' : 'sheets' });
+      style: (rule) => look(rule),
+      // Other rules that have a `style` are not style: a keyframe, `@font-face`, `@page`
+      declarations: (_style, _selector, _context, rule) => {
+        if (rule.constructor.name === 'CSSNestedDeclarations') look(rule as StyledRule);
       },
     },
     { edits: options.edits === true },
   );
+  result.unreadable = unreadable;
   return result;
 }
