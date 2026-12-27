@@ -61,7 +61,7 @@
 // `Unreadable` has a style sheet from another origin; `ManyTokens` more custom properties than the
 // catalog holds; `ManyElements` more elements than a check reads; `Dense` fewer than it does (40,000).
 //
-// Four more stories are for the forms that a review of the check found (e2e/flows/29-csscoverage-review.js).
+// The stories below are for the forms that a review of the check found (e2e/flows/29-csscoverage-review.js).
 // Each has a sheet of its own with `--rv-*` tokens and `rv-*` classes:
 //
 //   ReviewReads   what must be read although it is not a rule that an element matches. The report is complete.
