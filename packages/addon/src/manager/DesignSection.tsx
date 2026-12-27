@@ -177,7 +177,7 @@ function Page({
           Embed the story as it renders (its own render, not just its component)
         </label>
       )}
-      <Palette disabled={busy} onPick={(id) => insert(() => describeStory(id, embedOn && embed))} />
+      <Palette disabled={busy} onPick={(id) => insert(() => describeStory(id, embed))} />
       {status && <Note tone={status.tone}>{status.text}</Note>}
     </>
   );

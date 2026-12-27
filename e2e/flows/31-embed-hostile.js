@@ -116,6 +116,9 @@ async (page) => {
         const store = window.__STORYBOOK_PREVIEW__.storyStoreValue;
         const story = await store.loadStory({ storyId: 'screens-embedtemp--uses-args' });
         story.undecoratedStoryFn = undefined;
+        // A `component` that React cannot render (a string, as web components give, or any object)
+        const other = await store.loadStory({ storyId: 'screens-embedtemp--needs-context' });
+        other.component = { not: 'a component' };
         window.__realContext = store.getStoryContext;
         store.getStoryContext = undefined;
       });
@@ -126,6 +129,7 @@ async (page) => {
         for (const [id, story] of [['no-render', 'screens-embedtemp--uses-args'], ['no-store', 'screens-embedtemp--meta-wrapped']]) {
           channel.emit('story-editor/design-describe', { requestId: id, story, embed: true });
         }
+        channel.emit('story-editor/design-describe', { requestId: 'no-component', story: 'screens-embedtemp--needs-context' });
         await new Promise((r) => setTimeout(r, 2000));
         return Object.fromEntries([...answers].filter(([id]) => /^no-/.test(id)).map(([id, a]) => [id, { ok: a.ok, error: a.error }]));
       });
@@ -134,6 +138,7 @@ async (page) => {
       });
       expect('a story with no render function says so', out.guards['no-render']?.ok === false && /no render function/.test(out.guards['no-render'].error), out.guards);
       expect('a store that cannot give a context says so', out.guards['no-store']?.ok === false && /store cannot give the context/.test(out.guards['no-store'].error), out.guards);
+      expect('a story whose component is not one React can render is not used as a component', out.guards['no-component']?.ok === false && /does not belong to a component/.test(out.guards['no-component'].error), out.guards);
 
       // (6) A forged answer to the panel's own request: the manager checks what it gets again
       await page.goto(`${base}${HOST}`, { timeout: 60000 });
