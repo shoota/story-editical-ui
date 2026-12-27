@@ -22,7 +22,13 @@ import {
 import { type Args, MAX_READ_ARGS, sanitizeArgs } from '../../shared/args.ts';
 import { DRAFT_KEY, parseDrafts } from '../../shared/overrides.ts';
 import { SeNode, stampNodes } from './stamp.ts';
-import { loadStoryEntry, storiesVersion, storyEntry, subscribeStories } from './stories.ts';
+import {
+  loadStoryEntry,
+  NO_COMPONENT,
+  storiesVersion,
+  storyEntry,
+  subscribeStories,
+} from './stories.ts';
 
 // Renders a design document. The result has no wrapper elements: an `element` node is the element
 // it names, and a `component` node is the output of the component and nothing around it.
@@ -42,6 +48,8 @@ interface BoundaryProps {
   reason?: string;
   /** What the node's children render to: shown in the placeholder so they stay selectable */
   kids: ReactNode[];
+  /** Said after the message of a component that threw, to say what the page does not do for it */
+  hint?: string;
   /** Changes when the node does, so a failure is tried again after an edit */
   resetKey: string;
   children?: ReactNode;
@@ -52,7 +60,8 @@ class Boundary extends Component<BoundaryProps, { error?: string; key?: string }
   state: { error?: string; key?: string } = {};
 
   static getDerivedStateFromError(error: unknown) {
-    return { error: (error instanceof Error ? error.message : String(error)).slice(0, 200) };
+    const text = (error instanceof Error ? error.message : String(error)).replace(/\s+/g, ' ');
+    return { error: text.length > 200 ? `${text.slice(0, 199)}…` : text };
   }
 
   static getDerivedStateFromProps(props: BoundaryProps, state: { error?: string; key?: string }) {
@@ -62,8 +71,8 @@ class Boundary extends Component<BoundaryProps, { error?: string; key?: string }
   componentDidCatch(_error: unknown, _info: ErrorInfo) {}
 
   render() {
-    const { id, reason, kids, children } = this.props;
-    const problem = this.state.error ?? reason;
+    const { id, reason, kids, hint, children } = this.props;
+    const problem = this.state.error ? `${this.state.error}${hint ? ` (${hint})` : ''}` : reason;
     if (!problem && children) return children;
     return createElement(
       'div',
@@ -84,6 +93,14 @@ function renderNodes(nodes: DesignNode[] | undefined, args: Args): ReactNode[] {
   return (nodes ?? []).map((node) => renderNode(node, args));
 }
 
+/** The story's own render, called while this component renders so that it may use hooks */
+function EmbeddedStory(props: {
+  render: (args: Record<string, unknown>) => ReactNode;
+  args: Record<string, unknown>;
+}): ReactNode {
+  return props.render(props.args);
+}
+
 function renderComponent(node: ComponentNode, args: Args): ReactNode {
   const entry = storyEntry(node.story);
   // Not loaded yet: ask. The page renders again when it arrives
@@ -96,19 +113,29 @@ function renderComponent(node: ComponentNode, args: Args): ReactNode {
       ? `Loading ${node.story}…`
       : entry.status === 'error'
         ? `${node.story}: ${entry.message}`
-        : undefined;
-  const inner =
-    entry?.status === 'ready'
-      ? createElement(
-          SeNode,
-          { id: node.id },
-          createElement(entry.component as never, { ...props }, ...kids),
-        )
+        : node.embed && !entry.renderStory
+          ? `${node.story}: ${entry.embedError ?? 'This story cannot be embedded'}`
+          : !node.embed && entry.component === undefined
+            ? `${node.story}: ${NO_COMPONENT}`
+            : undefined;
+  // The story's own render when the node embeds the story, its component otherwise
+  const shown =
+    entry?.status === 'ready' && !reason
+      ? node.embed
+        ? createElement(EmbeddedStory, { render: entry.renderStory!, args: { ...props } })
+        : createElement(entry.component as never, { ...props }, ...kids)
       : undefined;
   return createElement(
     Boundary,
-    { key: node.id, id: node.id, reason, kids, resetKey: JSON.stringify(props) },
-    inner,
+    {
+      key: node.id,
+      id: node.id,
+      reason,
+      kids,
+      hint: node.embed ? 'decorators set on the story or its meta are not applied here' : undefined,
+      resetKey: JSON.stringify(props),
+    },
+    shown && createElement(SeNode, { id: node.id }, shown),
   );
 }
 

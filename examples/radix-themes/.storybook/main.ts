@@ -18,6 +18,7 @@ const config: StorybookConfig = {
           tokenLint: true,
           cssCoverage: true,
           mediaEmulation: true,
+          embedStory: true,
           viewports: true,
           themeMatrix: true,
           contentStress: true,

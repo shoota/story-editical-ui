@@ -44,6 +44,7 @@ import { parseCatalog, type TokenCatalog } from '../shared/tokens.ts';
 import { countOrZero, parseThemes, type Theme } from '../shared/themes.ts';
 import { type Breakpoint, parseBreakpoints } from '../shared/viewports.ts';
 import {
+  addedEmbeds,
   appendNode,
   type DesignDoc,
   findNode,
@@ -624,6 +625,11 @@ function changeDocument(
   if ('error' in result) return result;
   const checked = sanitizeDesign(result.doc);
   if (!checked.ok) return { error: checked.error };
+  // A page keeps the embedded stories it has, and gets no new or changed ones, while `embedStory`
+  // is off (the server holds the same line for what is saved)
+  if (!state.features.embedStory && addedEmbeds(current.design, checked.doc).length > 0) {
+    return { error: 'Embedding stories is turned off (addon option "features")' };
+  }
   commitDraft(storyId, {
     ...current,
     overrides: result.overrides ?? current.overrides,
@@ -924,7 +930,7 @@ export function setPseudoStates(states: PseudoState[]) {
 }
 
 /** Asks the preview to describe a story of the design system as a node that can be inserted */
-export function describeStory(story: string, timeoutMs = 10_000) {
+export function describeStory(story: string, embed = false, timeoutMs = 10_000) {
   const channel = addons.getChannel();
   const requestId = createId();
   return new Promise<{ node: unknown; dropped: string[] }>((resolve, reject) => {
@@ -950,7 +956,7 @@ export function describeStory(story: string, timeoutMs = 10_000) {
       reject(new Error('No answer from the preview'));
     }, timeoutMs);
     channel.on(EVENTS.DESIGN_DESCRIBED, onAnswer);
-    channel.emit(EVENTS.DESIGN_DESCRIBE, { requestId, story });
+    channel.emit(EVENTS.DESIGN_DESCRIBE, { requestId, story, ...(embed ? { embed: true } : {}) });
   });
 }
 
@@ -1008,7 +1014,8 @@ export async function exportPage(
   const stories: { storyId: string; importPath: string }[] = [];
   const seen = new Set<string>();
   walkNodes(design.nodes, (node) => {
-    if (node.kind !== 'component' || seen.has(node.story)) return;
+    // An embedded story renders by its own function, not as a tag: there is no import to ask for
+    if (node.kind !== 'component' || node.embed || seen.has(node.story)) return;
     seen.add(node.story);
     const importPath = importPathOf(node.story);
     if (importPath) stories.push({ storyId: node.story, importPath });

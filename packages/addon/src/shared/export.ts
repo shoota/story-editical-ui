@@ -249,6 +249,12 @@ class Printer {
         `${label}: edits to the element it renders are not in the code (props cannot carry them)`,
       );
     }
+    if (node.embed) {
+      // The story's `render` is a function of the story file, not a component with a name to import
+      this.note(`${label}: not exported (an embedded story renders by its own function)`);
+      this.emit(depth, comment(`${label}: an embedded story is not exported`));
+      return;
+    }
     const answer = Object.hasOwn(this.imported, node.story) ? this.imported[node.story] : undefined;
     if (!isPrintableImport(answer)) {
       const reason = oneLine(failure(answer) ?? 'unknown', 120);

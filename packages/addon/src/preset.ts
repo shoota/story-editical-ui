@@ -119,7 +119,7 @@ export const experimental_serverChannel = async (
     serialize(async () => {
       const file = await resolveStoryFile(request.importPath);
       const { result, undoId } = await journal.record(file, () =>
-        duplicateStory(file, request, features.design, features.args),
+        duplicateStory(file, request, features.design, features.args, features.embedStory),
       );
       return { ...result, undoId };
     }),
@@ -146,7 +146,7 @@ export const experimental_serverChannel = async (
     serialize(async (): Promise<SaveResult> => {
       const file = await resolveStoryFile(request.importPath);
       const { undoId } = await journal.record(file, () =>
-        saveOverrides(file, request, features.design, features.args),
+        saveOverrides(file, request, features.design, features.args, features.embedStory),
       );
       return { undoId };
     }),

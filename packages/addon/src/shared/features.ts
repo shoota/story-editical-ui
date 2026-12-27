@@ -67,6 +67,11 @@ export const FEATURE_DEFS = {
     summary:
       'Emulate the preferences a user can have (dark color scheme, reduced motion, forced colors) by answering the media queries that ask, to see a screen as that user does',
   },
+  embedStory: {
+    core: false,
+    summary:
+      'Put a story on a design page as it renders (its own `render`, not just its component), so a story that composes several components, or sets up what its component needs, can be a block of a page',
+  },
   redlines: {
     core: false,
     summary:

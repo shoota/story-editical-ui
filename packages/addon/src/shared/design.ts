@@ -72,6 +72,12 @@ export interface ComponentNode extends NodeBase {
   kind: 'component';
   /** The id of a story of the design system. The renderer loads it and renders its `component` */
   story: string;
+  /**
+   * The story is embedded: the page shows what the story's own `render` makes of its args, not the
+   * story's `component`. `props` are then args laid over the story's own, and there are no children
+   * (the story decides what it renders). Only `true` is valid (feature `embedStory`)
+   */
+  embed?: true;
   props?: Record<string, Json>;
   /**
    * Props that follow a story arg: prop name to arg name. The prop's own value stays as the
@@ -255,7 +261,7 @@ function checkAttrs(value: unknown, tag: string, where: string): Record<string, 
 }
 
 const KEYS = {
-  component: ['id', 'name', 'kind', 'story', 'props', 'bind', 'children'],
+  component: ['id', 'name', 'kind', 'story', 'embed', 'props', 'bind', 'children'],
   element: ['id', 'name', 'kind', 'tag', 'attrs', 'children'],
   text: ['id', 'name', 'kind', 'text', 'arg'],
 } as const;
@@ -344,6 +350,10 @@ function checkNode(raw: unknown, depth: number, walk: Walk): DesignNode {
     const { story, props } = raw;
     if (!isStoryId(story)) return fail(`${id}: story must be a story id`);
     const node: ComponentNode = { ...base, kind, story };
+    if (raw.embed !== undefined) {
+      if (raw.embed !== true) fail(`${id}: embed must be true`);
+      node.embed = true;
+    }
     if (props !== undefined) {
       const checked = checkProps(props, id);
       if (Object.keys(checked).length > 0) node.props = checked;
@@ -353,7 +363,10 @@ function checkNode(raw: unknown, depth: number, walk: Walk): DesignNode {
       if (Object.keys(checked).length > 0) node.bind = checked;
     }
     const list = children();
-    if (list) node.children = list;
+    if (list) {
+      if (node.embed) fail(`${id}: an embedded story cannot have children`);
+      node.children = list;
+    }
     return node;
   }
 
@@ -458,7 +471,50 @@ export function findNode(doc: DesignDoc, id: string): DesignNode | undefined {
 }
 
 export const canHaveChildren = (node: DesignNode) =>
-  node.kind === 'component' || (node.kind === 'element' && !isVoidTag(node.tag));
+  (node.kind === 'component' && !node.embed) || (node.kind === 'element' && !isVoidTag(node.tag));
+
+/**
+ * What identifies an embedded story on a page, for the rule that a page keeps the embeds it had
+ * when `embedStory` is off: the node's own fields except its name (a rename changes nothing the
+ * page shows). Canonical: the document has been through `sanitizeDesign`
+ */
+export const embedSignature = (node: ComponentNode) =>
+  JSON.stringify([
+    node.id,
+    node.story,
+    sortedKeys(node.props ?? null),
+    sortedKeys(node.bind ?? null),
+  ]);
+
+/** The value with the keys of every object in order, so two orders of the same props are one */
+function sortedKeys(value: Json | Record<string, string>): unknown {
+  if (Array.isArray(value)) return value.map(sortedKeys);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.keys(value)
+        .sort()
+        .map((key) => [key, sortedKeys((value as Record<string, Json>)[key]!)]),
+    );
+  }
+  return value;
+}
+
+/** The signatures of the embedded stories a document has */
+export function embedsOf(doc: DesignDoc | undefined): Set<string> {
+  const found = new Set<string>();
+  if (doc) {
+    walkNodes(doc.nodes, (node) => {
+      if (node.kind === 'component' && node.embed) found.add(embedSignature(node));
+    });
+  }
+  return found;
+}
+
+/** The embedded stories `next` has that `previous` did not (by `embedSignature`): what a page that may not embed cannot be given */
+export function addedEmbeds(previous: DesignDoc | undefined, next: DesignDoc): string[] {
+  const had = embedsOf(previous);
+  return [...embedsOf(next)].filter((signature) => !had.has(signature));
+}
 
 const maxId = (doc: DesignDoc) => {
   let max = 0;

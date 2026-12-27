@@ -385,6 +385,8 @@ export interface DesignDescribeRequest {
   requestId: string;
   /** The story of the design system whose component is to be inserted */
   story: string;
+  /** Describe the story as it renders (feature `embedStory`), not its component */
+  embed?: boolean;
 }
 
 /** Where a drag on the canvas dropped a node: next to another node or inside it */
