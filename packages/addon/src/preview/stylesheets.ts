@@ -7,14 +7,25 @@ import { UI_ATTR } from './overlay.ts';
 /** The rules the addon has put into the page's own sheets (copies that force a state): not the page's, so no catalog reads them */
 export const ownRules = new WeakSet<CSSRule>();
 
-/** The style elements the addon itself writes (overrides and the live preview of a drag) */
-const isOwnSheet = (sheet: CSSStyleSheet) => {
+/**
+ * The style elements the addon itself writes: the overrides (what the user changed and saved or
+ * has as a draft) and the live preview of a drag. A scan that asks what the user has written in
+ * this tool can ask for the overrides; the live preview is never the page's
+ */
+const isOwnSheet = (sheet: CSSStyleSheet, withEdits: boolean) => {
   const node = sheet.ownerNode;
-  return (
-    node instanceof HTMLElement &&
-    (node.dataset.storyEditor !== undefined || node.dataset.storyEditorLive !== undefined)
-  );
+  if (!(node instanceof HTMLElement)) return false;
+  if (node.dataset.storyEditorLive !== undefined) return true;
+  return node.dataset.storyEditor !== undefined && !withEdits;
 };
+
+/** Whether the top sheet of a rule is the one the addon writes the overrides in */
+export function isEditsSheet(rule: CSSRule): boolean {
+  let sheet = rule.parentStyleSheet;
+  while (sheet?.parentStyleSheet) sheet = sheet.parentStyleSheet;
+  const node = sheet?.ownerNode;
+  return node instanceof HTMLElement && node.dataset.storyEditor !== undefined;
+}
 
 /**
  * `@media (prefers-color-scheme: dark)` for a grouping rule, built from the parts the browser
@@ -45,7 +56,10 @@ const MAX_DEPTH = 12;
  * will not let us read (cross-origin without CORS) are counted and skipped, and so are disabled
  * sheets and the addon's own.
  */
-export function walkStyleSheets(visitor: RuleVisitor): { unreadable: number } {
+export function walkStyleSheets(
+  visitor: RuleVisitor,
+  options: { edits?: boolean } = {},
+): { unreadable: number } {
   const seen = new Set<CSSStyleSheet>();
   let unreadable = 0;
 
@@ -71,7 +85,7 @@ export function walkStyleSheets(visitor: RuleVisitor): { unreadable: number } {
   };
 
   const visit = (sheet: CSSStyleSheet, context: string[], depth: number) => {
-    if (seen.has(sheet) || sheet.disabled || isOwnSheet(sheet)) return;
+    if (seen.has(sheet) || sheet.disabled || isOwnSheet(sheet, options.edits === true)) return;
     seen.add(sheet);
     let rules: CSSRuleList;
     try {
