@@ -31,7 +31,7 @@ const GREEN =
 
 const css = `
 @font-face { font-family: SnapWebFont; src: local("Helvetica Neue"), local("Arial"), local("Helvetica"); font-display: block; }
-.snap { font-family: system-ui, sans-serif; font-size: 14px; color: #223; width: 640px; padding: 12px; box-sizing: border-box; background: #fafaf5; }
+.snap { font-family: system-ui, sans-serif; font-size: 14px; color: #223; width: 100%; max-width: 640px; padding: 12px; box-sizing: border-box; background: #fafaf5; }
 .snap .row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
 .snap .row > div { flex: 1 1 0; padding: 6px; background: #dde; border-radius: 6px; }
 .snap .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); gap: 6px; margin-bottom: 8px; }

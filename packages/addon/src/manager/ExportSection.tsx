@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Button } from 'storybook/internal/components';
 import { useStorybookApi } from 'storybook/manager-api';
+import { PNG_NOTE } from '../shared/snapshot.ts';
 import { renderPng } from './snapshot-png.ts';
 import { exportPage, requestHtml, requestSnapshot, useStore } from './store.ts';
 import { Note, Row, Section, TextArea } from './ui.tsx';
@@ -122,7 +123,7 @@ export function ExportSection({
       setResult({
         what: 'the PNG',
         text: '',
-        notes: snapshot.notes,
+        notes: [...snapshot.notes, PNG_NOTE],
         png: { url: pngUrl.current, width: snapshot.width, height: snapshot.height },
       });
       setStatus({

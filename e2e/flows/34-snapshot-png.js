@@ -1,0 +1,171 @@
+// Copying the canvas as a PNG (M8, `htmlSnapshot`), part 2.
+// Radix Themes example (port 6007, the feature is on there). Needs the fixture
+// e2e/fixtures/SnapTemp.stories.tsx copied into examples/radix-themes/src/screens/ (and deleted
+// after). Writes nothing to disk: the image is put on the clipboard and shown.
+//
+// The PNG is drawn by the manager from the text of the snapshot (an SVG image with the markup in a
+// foreignObject), at twice the px of the page. It is compared with Playwright's own screenshot of
+// the canvas at the same scale; the pixels may differ only where the page has what a PNG cannot
+// hold (a web font that is not installed, an image at another address, a form control, a counter,
+// a password, a scrolled container, a reference outside the copy, an iframe, a video), and
+// do differ there, so the comparison can see a difference. The clipboard holds the very bytes that
+// are shown; when the clipboard refuses, the image is shown with a line that says so; a page that
+// is too long for a PNG says so and the clipboard is left as it was. Nothing is fetched for the
+// drawing.
+async (page) => {
+  const out = { failed: [], data: {} };
+  let context;
+  let denied;
+  try {
+    await (async () => {
+      const expect = (name, condition, detail) => {
+        if (!condition)
+          out.failed.push(detail === undefined ? name : `${name}: ${JSON.stringify(detail)}`);
+      };
+      const browser = page.context().browser();
+      const PIXEL = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==',
+        'base64',
+      );
+      const base = 'http://127.0.0.1:6007/?path=/story/';
+      const start = async (ctx, id, waitFor) => {
+        const p = await ctx.newPage();
+        const errors = [];
+        p.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 200)));
+        p.on('pageerror', (e) => errors.push(`pageerror ${e.message.slice(0, 200)}`));
+        const frame = p.frameLocator('#storybook-preview-iframe');
+        await p.goto(`${base}${id}`, { timeout: 60000 });
+        await p.evaluate(() => sessionStorage.clear());
+        await p.reload();
+        await frame.locator(waitFor).first().waitFor({ state: 'attached', timeout: 60000 });
+        await p.waitForTimeout(2500);
+        const tab = p.getByRole('tab', { name: 'Story Editor' });
+        if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click();
+        await p.waitForTimeout(500);
+        return { p, frame, errors, panel: p.getByRole('tabpanel', { name: 'Story Editor' }) };
+      };
+      const pixelDiff = (pg, a, b, regions, tolerance = 8) =>
+        pg.evaluate(async ([a, b, regions, tolerance]) => {
+          const load = (s) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = 'data:image/png;base64,' + s; });
+          const [ia, ib] = await Promise.all([load(a), load(b)]);
+          const w = Math.max(ia.width, ib.width), h = Math.max(ia.height, ib.height);
+          const get = (img) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.drawImage(img, 0, 0); return x.getImageData(0, 0, w, h).data; };
+          const da = get(ia), db = get(ib);
+          let inside = 0, outside = 0;
+          const first = [];
+          for (let i = 0; i < da.length; i += 4) {
+            if (Math.abs(da[i] - db[i]) > tolerance || Math.abs(da[i + 1] - db[i + 1]) > tolerance || Math.abs(da[i + 2] - db[i + 2]) > tolerance) {
+              const q = i / 4, x = q % w, y = (q / w) | 0;
+              if (regions.some((r) => x >= r.x - 6 && x <= r.x + r.w + 6 && y >= r.y - 6 && y <= r.y + r.h + 6)) inside++;
+              else { outside++; if (first.length < 5) first.push([x, y]); }
+            }
+          }
+          return { sizeA: [ia.width, ia.height], sizeB: [ib.width, ib.height], inside, outside, first };
+        }, [a, b, regions, tolerance]);
+
+      // ---- The rich page, with the clipboard ---------------------------------------------------
+      context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 2 });
+      await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://127.0.0.1:6007' });
+      const hits = [];
+      await context.route('http://127.0.0.1:6099/**', (route) => {
+        hits.push(route.request().url());
+        return route.fulfill({ status: 200, contentType: 'image/png', body: PIXEL });
+      });
+      const s = await start(context, 'screens-snaptemp--rich', '[data-testid="snap-root"]');
+      const { p, frame, panel } = s;
+      await p.evaluate(() => {
+        window.__sent = [];
+        const channel = window.__STORYBOOK_ADDONS_CHANNEL__;
+        const send = channel.emit.bind(channel);
+        channel.emit = (name, ...args) => { window.__sent.push(name); return send(name, ...args); };
+      });
+      const hitsBefore = hits.length;
+      const requests = [];
+      p.on('request', (r) => requests.push(r.url().slice(0, 80)));
+      const started = Date.now();
+      await panel.getByRole('button', { name: 'Copy as PNG' }).click();
+      const img = panel.getByRole('img', { name: 'The PNG of the canvas' });
+      await img.waitFor({ timeout: 30000 });
+      out.data.pngMs = Date.now() - started;
+      const status = await panel.getByText(/^(Copied the PNG|Copy the image below)/).first().textContent();
+      expect('the status says it was copied, with the size of the page', status === 'Copied the PNG (688 x 960 px)', status);
+      const natural = await img.evaluate((el) => [el.naturalWidth, el.naturalHeight]);
+      expect('the image has twice the pixels of the page', JSON.stringify(natural) === JSON.stringify([1376, 1920]), natural);
+      const shown = await img.evaluate(async (el) => { const r = await fetch(el.src); const bytes = new Uint8Array(await r.arrayBuffer()); let t = ''; for (const b of bytes) t += String.fromCharCode(b); return btoa(t); });
+      const clipboard = await p.evaluate(async () => {
+        const items = await navigator.clipboard.read();
+        const types = items.map((i) => i.types);
+        const blob = await items[0].getType('image/png');
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        let t = '';
+        for (const b of bytes) t += String.fromCharCode(b);
+        return { types, b64: btoa(t) };
+      });
+      expect('the clipboard holds one item, an image/png', JSON.stringify(clipboard.types) === JSON.stringify([['image/png']]), clipboard.types);
+      // The browser writes an image to the clipboard in its own encoding: it is the same picture, not the same bytes
+      const same = await pixelDiff(p, clipboard.b64, shown, [], 0);
+      expect('and it is the picture that is shown, pixel for pixel', same.outside === 0 && same.inside === 0 && JSON.stringify(same.sizeA) === JSON.stringify([1376, 1920]), same);
+      expect('which are a PNG', Buffer.from(shown, 'base64').subarray(0, 8).toString('hex') === '89504e470d0a1a0a');
+      const notes = await panel.getByRole('list', { name: 'Not exported' }).locator('li').allTextContents();
+      expect('the notes are those of the snapshot, then the line about what a PNG is', notes.length === 7 && notes[6] === 'A PNG leaves out images and web fonts that are not in the page itself, and draws form controls plainly' && notes[0].startsWith('Left as empty boxes'), [notes.length, notes.at(-1)]);
+      const sent = await p.evaluate(() => window.__sent.filter((n) => /snapshot|export/.test(n)));
+      expect('one request went to the preview, for a snapshot', JSON.stringify(sent) === JSON.stringify(['story-editor/snapshot']), sent);
+      expect('nothing was fetched for it, and the other address was not asked again', requests.filter((u) => !u.startsWith('blob:')).length === 0 && hits.length === hitsBefore, [requests, hits.length - hitsBefore]);
+      expect('the plain text area is not shown (it is an image)', (await panel.getByLabel('Exported text').count()) === 0);
+
+      // The pixels, against the screenshot of the canvas at the same scale
+      await frame.locator('[data-testid="snap-portal"]').evaluate((e) => (e.style.visibility = 'hidden'));
+      const shot = await frame.locator('#storybook-root').screenshot();
+      await frame.locator('[data-testid="snap-portal"]').evaluate((e) => (e.style.visibility = ''));
+      const regions = await frame.locator('#storybook-root').evaluate((root, selectors) => {
+        const rootRect = root.getBoundingClientRect();
+        return selectors.flatMap((sel) => [...root.querySelectorAll(sel)].map((el) => { const r = el.getBoundingClientRect(); return { sel, x: (r.x - rootRect.x) * 2, y: (r.y - rootRect.y) * 2, w: r.width * 2, h: r.height * 2 }; }));
+      }, ['.webfont', '.counter', 'input', 'select', 'textarea', '.scroller', 'iframe', 'video', 'svg use:nth-of-type(2)', 'p:has(img[alt=far])', '.bg-far']);
+      expect('the places that may differ were found', regions.length === 13, regions.map((r) => r.sel));
+      const diff = await pixelDiff(p, shot.toString('base64'), shown, regions);
+      out.data.pixels = diff;
+      expect('the image is of the size of the screenshot', JSON.stringify(diff.sizeA) === JSON.stringify(diff.sizeB), diff);
+      expect('no pixel differs outside the places a PNG cannot hold', diff.outside === 0, diff);
+      expect('(and pixels do differ inside them, so the comparison can see a difference)', diff.inside > 1000, diff);
+      expect('no console error', s.errors.length === 0, s.errors);
+
+      // ---- A page that is too long for a PNG ---------------------------------------------------
+      const big = await start(context, 'screens-snaptemp--big', '[data-testid="snap-big"]');
+      await big.p.evaluate(() => navigator.clipboard.writeText('left as it was'));
+      await big.panel.getByRole('button', { name: 'Copy as PNG' }).click();
+      await big.panel.getByText('The page is too large for a PNG (over 8000 px on a side)').waitFor({ timeout: 30000 }).catch(() => {});
+      expect('a page of 12,766 px says it is too long for a PNG', (await big.panel.getByText('The page is too large for a PNG (over 8000 px on a side)').count()) === 1);
+      expect('and shows no image', (await big.panel.getByRole('img', { name: 'The PNG of the canvas' }).count()) === 0);
+      expect('and the clipboard is left as it was', (await big.p.evaluate(() => navigator.clipboard.readText())) === 'left as it was');
+      expect('the buttons work again', await big.panel.getByRole('button', { name: 'Copy as PNG' }).isEnabled());
+      expect('no console error', big.errors.length === 0, big.errors);
+      await context.close();
+
+      // ---- A clipboard that refuses -----------------------------------------------------------
+      denied = await browser.newContext({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 2 });
+      await denied.route('http://127.0.0.1:6099/**', (route) => route.fulfill({ status: 200, contentType: 'image/png', body: PIXEL }));
+      const d = await start(denied, 'screens-snaptemp--rich', '[data-testid="snap-root"]');
+      // No permission was given, and the page is told the write fails, as it does when the page is not
+      // a secure context, whatever the browser would have done
+      await d.p.evaluate(() => { navigator.clipboard.write = () => Promise.reject(new DOMException('refused', 'NotAllowedError')); });
+      await d.panel.getByRole('button', { name: 'Copy as PNG' }).click();
+      await d.panel.getByRole('img', { name: 'The PNG of the canvas' }).waitFor({ timeout: 30000 });
+      const refused = await d.panel.getByText(/^(Copied the PNG|Copy the image below)/).first().textContent();
+      expect('when the clipboard refuses the image is shown, with a line that says to copy it', refused === 'Copy the image below (the browser did not allow copying it)', refused);
+      expect('no console error (a refusal is not an error of the page)', d.errors.length === 0, d.errors);
+      // And a click on the button again makes another image, and the old address is not left
+      const first = await d.panel.getByRole('img', { name: 'The PNG of the canvas' }).evaluate((el) => el.src);
+      await d.panel.getByRole('button', { name: 'Copy as PNG' }).click();
+      await d.p.waitForFunction((old) => { const el = document.querySelector('img[alt="The PNG of the canvas"]'); return el && el.src !== old; }, first, { timeout: 30000 });
+      const stale = await d.p.evaluate(async (old) => { try { await fetch(old); return 'still there'; } catch { return 'gone'; } }, first);
+      expect('the address of the first image was given back (it cannot be fetched any more)', stale === 'gone', stale);
+      await denied.close();
+    })();
+  } catch (error) {
+    out.failed.push(`exception: ${String(error).slice(0, 600)}`);
+  } finally {
+    await context?.close().catch(() => {});
+    await denied?.close().catch(() => {});
+  }
+  return out;
+}

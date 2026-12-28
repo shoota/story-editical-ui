@@ -1,0 +1,336 @@
+// Copying the canvas as styled HTML (M8, `htmlSnapshot`), part 1: the copy is the page.
+// Radix Themes example (port 6007, the feature is on there). Needs the fixture
+// e2e/fixtures/SnapTemp.stories.tsx copied into examples/radix-themes/src/screens/ (and deleted
+// after). Writes nothing: the copy goes to the clipboard and is shown, and no file or draft changes.
+//
+// The oracle shares no code with the feature: the copy is put in a blank page at the width of the
+// canvas and compared with the canvas (1) box by box, every element that has a box, by position and
+// size, and (2) by pixels, against Playwright's own screenshot of the element. The pixels may differ
+// only where the notes say the copy cannot hold something (a web font, a counter, a password, a
+// scrolled container, a reference outside the copy, an iframe, a video); a check that the
+// differences exist inside those boxes says that the comparison can see a difference at all.
+async (page) => {
+  const out = { failed: [], data: {} };
+  let context;
+  try {
+    await (async () => {
+      const expect = (name, condition, detail) => {
+        if (!condition)
+          out.failed.push(detail === undefined ? name : `${name}: ${JSON.stringify(detail)}`);
+      };
+      context = await page.context().browser().newContext({
+        viewport: { width: 1440, height: 1000 },
+        deviceScaleFactor: 1,
+      });
+      await context.grantPermissions(['clipboard-read', 'clipboard-write'], {
+        origin: 'http://127.0.0.1:6007',
+      });
+      // The other address of the fixture answers with a picture, and is counted
+      const PIXEL = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==',
+        'base64',
+      );
+      await context.route('http://127.0.0.1:6099/**', (route) =>
+        route.fulfill({ status: 200, contentType: 'image/png', body: PIXEL }),
+      );
+      const p = await context.newPage();
+      const errors = [];
+      p.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 200)));
+      p.on('pageerror', (e) => errors.push(`pageerror ${e.message.slice(0, 200)}`));
+      const frame = p.frameLocator('#storybook-preview-iframe');
+      const panel = p.getByRole('tabpanel', { name: 'Story Editor' });
+      const tool = p.getByRole('button', { name: 'Edit mode (toolbar)' });
+      const base = 'http://127.0.0.1:6007/?path=/story/';
+
+      const open = async (id, waitFor = '#storybook-root > *') => {
+        await p.goto(`${base}${id}`, { timeout: 60000 });
+        await p.evaluate(() => sessionStorage.clear());
+        await p.reload();
+        await frame.locator(waitFor).first().waitFor({ state: 'attached', timeout: 60000 });
+        await p.waitForTimeout(2500);
+        const tab = p.getByRole('tab', { name: 'Story Editor' });
+        if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click();
+        await p.waitForTimeout(500);
+      };
+      // The markup of the preview as it is, without the editor's own elements
+      const html = () =>
+        frame.locator('html').evaluate((el) => {
+          const clone = el.cloneNode(true);
+          clone.querySelectorAll('[data-se-ui]').forEach((e) => e.remove());
+          const body = clone.querySelector('body');
+          if (body) body.className = [...body.classList].sort().join(' ');
+          return clone.outerHTML;
+        });
+      const takeStyled = async () => {
+        await panel.getByRole('button', { name: 'Copy as styled HTML' }).click();
+        const area = panel.getByLabel('Exported text');
+        await area.waitFor({ timeout: 30000 });
+        await p.waitForTimeout(300);
+        return area.inputValue();
+      };
+      const notesOf = () => panel.getByRole('list', { name: 'Not exported' }).locator('li').allTextContents();
+      const rectsOriginal = () =>
+        frame.locator('#storybook-root').evaluate((root) => {
+          const DROP = new Set(['script', 'style', 'link', 'meta', 'base', 'noscript', 'template', 'head', 'title', 'source', 'track', 'param']);
+          const kids = (el) => {
+            let nodes;
+            if (el.shadowRoot) nodes = [...el.shadowRoot.childNodes];
+            else if (el.localName === 'slot') nodes = el.assignedNodes({ flatten: true });
+            else nodes = [...el.childNodes];
+            return nodes.filter((n) => n.nodeType === 1 && !DROP.has(n.localName) && !n.hasAttribute('data-se-ui') && getComputedStyle(n).display !== 'none');
+          };
+          const rootRect = root.getBoundingClientRect();
+          const list = [];
+          const walk = (el, inScroller) => {
+            const r = el.getBoundingClientRect();
+            list.push({ tag: el.localName, x: r.x - rootRect.x, y: r.y - rootRect.y, w: r.width, h: r.height, scrolled: inScroller, text: (el.textContent || '').trim().slice(0, 24) });
+            if (['iframe', 'video', 'object', 'embed', 'canvas', 'img', 'input'].includes(el.localName)) return;
+            const scrolls = inScroller || el.scrollTop > 0;
+            for (const k of kids(el)) walk(k, scrolls);
+          };
+          walk(root, false);
+          return list;
+        });
+      const rectsOfCopy = (pg) =>
+        pg.evaluate(() => {
+          const top = document.body.firstElementChild;
+          const rootRect = top.getBoundingClientRect();
+          const list = [];
+          const walk = (el) => {
+            const r = el.getBoundingClientRect();
+            list.push({ tag: el.localName, x: r.x - rootRect.x, y: r.y - rootRect.y, w: r.width, h: r.height, omitted: el.getAttribute('data-snapshot-omitted'), host: el.getAttribute('data-snapshot-host') });
+            if (['img', 'input'].includes(el.localName)) return;
+            for (const k of el.children) if (!k.hasAttribute('data-snapshot-pseudo')) walk(k);
+          };
+          walk(top);
+          return list;
+        });
+      const mismatches = (orig, copy) => {
+        const bad = [];
+        const n = Math.max(orig.length, copy.length);
+        for (let i = 0; i < n; i++) {
+          const a = orig[i];
+          const b = copy[i];
+          if (!a || !b) {
+            bad.push({ i, a, b });
+            continue;
+          }
+          const tagOk = a.tag === b.tag || b.omitted === a.tag || b.host === a.tag || (a.tag === 'canvas' && b.tag === 'img') || (a.tag === 'slot' && b.tag === 'span');
+          // An element with no box (a symbol, an option, a slot) has none in the copy either; where it is says nothing
+          const none = a.w === 0 && a.h === 0 && b.w === 0 && b.h === 0;
+          const close = Math.abs(a.x - b.x) <= 0.6 && Math.abs(a.y - b.y) <= 0.6 && Math.abs(a.w - b.w) <= 0.6 && Math.abs(a.h - b.h) <= 0.6;
+          if (!tagOk || !(none || close)) bad.push({ i, a, b });
+        }
+        return bad;
+      };
+      const blankOf = async (markup, width, height, extraCss = '') => {
+        const b = await context.newPage();
+        await b.setViewportSize({ width, height });
+        await b.setContent(`<!doctype html><html><head><meta charset="utf-8"><style>${extraCss}</style></head><body style="margin:0">${markup}</body></html>`);
+        await b.waitForTimeout(400);
+        return b;
+      };
+      const pixelDiff = (pg, a, b, regions) =>
+        pg.evaluate(async ([a, b, regions]) => {
+          const load = (s) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = 'data:image/png;base64,' + s; });
+          const [ia, ib] = await Promise.all([load(a), load(b)]);
+          const w = Math.max(ia.width, ib.width), h = Math.max(ia.height, ib.height);
+          const get = (img) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.drawImage(img, 0, 0); return x.getImageData(0, 0, w, h).data; };
+          const da = get(ia), db = get(ib);
+          let inside = 0, outside = 0;
+          const first = [];
+          for (let i = 0; i < da.length; i += 4) {
+            if (Math.abs(da[i] - db[i]) > 8 || Math.abs(da[i + 1] - db[i + 1]) > 8 || Math.abs(da[i + 2] - db[i + 2]) > 8) {
+              const q = i / 4, x = q % w, y = (q / w) | 0;
+              if (regions.some((r) => x >= r.x - 3 && x <= r.x + r.w + 3 && y >= r.y - 3 && y <= r.y + r.h + 3)) inside++;
+              else { outside++; if (first.length < 5) first.push([x, y]); }
+            }
+          }
+          return { sizeA: [ia.width, ia.height], sizeB: [ib.width, ib.height], inside, outside, first };
+        }, [a, b, regions]);
+      const regionsOf = (selectors) =>
+        frame.locator('#storybook-root').evaluate((root, selectors) => {
+          const rootRect = root.getBoundingClientRect();
+          return selectors.flatMap((s) => [...root.querySelectorAll(s)].map((el) => { const r = el.getBoundingClientRect(); return { sel: s, x: r.x - rootRect.x, y: r.y - rootRect.y, w: r.width, h: r.height }; }));
+        }, selectors);
+
+      // ---- The rich page ----------------------------------------------------------------------
+      await open('screens-snaptemp--rich', '[data-testid="snap-root"]');
+      expect('the Story Editor panel has the two buttons of the feature (it is on)', (await panel.getByRole('button', { name: 'Copy as styled HTML' }).count()) === 1 && (await panel.getByRole('button', { name: 'Copy as PNG' }).count()) === 1);
+      expect('and the plain "Copy as HTML" is still there', (await panel.getByRole('button', { name: 'Copy as HTML', exact: true }).count()) === 1);
+
+      // What the page does while it is copied: every change of its markup, and what the preview tells the manager
+      await frame.locator('body').evaluate(() => {
+        window.__mutations = [];
+        new MutationObserver((records) => {
+          for (const r of records) window.__mutations.push({ type: r.type, target: r.target.nodeName, added: [...r.addedNodes].map((n) => n.nodeName + (n.hasAttribute?.('data-se-ui') ? '[ui]' : '')), removed: [...r.removedNodes].map((n) => n.nodeName + (n.hasAttribute?.('data-se-ui') ? '[ui]' : '')), attr: r.attributeName });
+        }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+      });
+      await p.evaluate(() => {
+        window.__heard = [];
+        const channel = window.__STORYBOOK_ADDONS_CHANNEL__;
+        for (const name of ['story-editor/tree', 'story-editor/tokens', 'story-editor/classes', 'story-editor/commit-edit', 'story-editor/overrides-status'])
+          channel.on(name, () => window.__heard.push(name));
+      });
+      const draftsBefore = await p.evaluate(() => sessionStorage.getItem('story-editor:drafts'));
+      const pageBefore = await html();
+      const started = Date.now();
+      const rich = await takeStyled();
+      out.data.richMs = Date.now() - started;
+      out.data.richChars = rich.length;
+      const status = await panel.getByText(/^(Copied the styled HTML|Select the text below)/).first().textContent();
+      expect('the status says it was copied', status === 'Copied the styled HTML', status);
+      const clip = await p.evaluate(() => navigator.clipboard.readText());
+      expect('and the clipboard has the text that is shown', clip === rich && rich.length > 1000, [clip.length, rich.length]);
+      const notes = await notesOf();
+      out.data.notes = notes;
+      expect('the notes say what the copy cannot hold, and nothing else', JSON.stringify(notes) === JSON.stringify([
+        'Left as empty boxes of their size: 1 <iframe>, 1 <video>',
+        'Scrolled containers are copied from the top: 1',
+        'Web fonts are used by name, not included: SnapWebFont',
+        'Images and backgrounds kept as an address, not included (a PNG leaves them out): 2',
+        'Generated content that is not a string (an attribute, a counter, an image) is not copied: 1',
+        'SVG references that point outside the copy: 1',
+      ]), notes);
+
+      // The page after: the same markup, no element left behind, only the helper page came and went
+      const pageAfter = await html();
+      expect('the preview is the markup it was before the copy', pageAfter === pageBefore);
+      const mutations = await frame.locator('body').evaluate(() => window.__mutations);
+      const other = mutations.filter((m) => !(m.type === 'childList' && m.target === 'HTML' && [...m.added, ...m.removed].every((n) => n === 'IFRAME[ui]')));
+      expect('the only changes while it was copied are the helper page coming and going', other.length === 0, other.slice(0, 4));
+      expect('(it did come and go, so the observer sees the page)', mutations.some((m) => m.added.includes('IFRAME[ui]')) && mutations.some((m) => m.removed.includes('IFRAME[ui]')), mutations.slice(0, 3));
+      expect('no helper page is left', (await frame.locator('iframe[data-se-ui]').count()) === 0);
+      const heard = await p.evaluate(() => window.__heard);
+      expect('the preview did not send the manager the tree, the catalogs or an edit', heard.length === 0, heard);
+      expect('no draft was written', (await p.evaluate(() => sessionStorage.getItem('story-editor:drafts'))) === draftsBefore);
+
+      // What is not in the text
+      for (const [what, pattern] of [
+        ['a class', /\sclass=/],
+        ['an editor mark', /data-se-/],
+        ['a style element', /<style/i],
+        ['a script', /<script/i],
+        ['an event handler', /\son[a-z]+=/i],
+        ['the password', /secret-value/],
+        ['the portal', /Portal \(in the body/],
+        ['a link element', /<link/i],
+        ['the helper page', /<iframe/i],
+      ]) {
+        expect(`the copy has no ${what}`, !pattern.test(rich), rich.match(pattern)?.[0]);
+      }
+      // Box by box, in a blank page of the canvas's width
+      const rootBox = await frame.locator('#storybook-root').evaluate((e) => { const r = e.getBoundingClientRect(); return { w: Math.ceil(r.width), h: Math.ceil(r.height) }; });
+      const blank = await blankOf(rich, rootBox.w, rootBox.h);
+      // What the copy holds, read from the markup as a page reads it
+      const facts = await blank.evaluate(() => ({
+        typed: document.querySelector('input[type=text]')?.getAttribute('value'),
+        checked: document.querySelector('input[type=checkbox]')?.hasAttribute('checked'),
+        option: document.querySelector('option[selected]')?.getAttribute('value'),
+        textarea: document.querySelector('textarea')?.textContent,
+        host: document.querySelector('[data-snapshot-host]')?.getAttribute('data-snapshot-host'),
+        hostIsDiv: document.querySelector('[data-snapshot-host]')?.localName,
+        snapCard: document.querySelectorAll('snap-card').length,
+        shadowText: document.querySelector('[data-snapshot-host]')?.textContent,
+        before: [...document.querySelectorAll('[data-snapshot-pseudo=before]')].map((e) => e.textContent),
+        after: [...document.querySelectorAll('[data-snapshot-pseudo=after]')].length,
+        images: [...document.querySelectorAll('img')].map((i) => (i.getAttribute('src') ?? '').slice(0, 30) + '|' + i.getAttribute('width')),
+        password: document.querySelector('input[type=password]')?.getAttribute('value') ?? null,
+        passwordType: document.querySelector('input[type=password]')?.getAttribute('type'),
+        rectStyle: document.querySelector('rect')?.getAttribute('style') ?? '',
+        useHrefs: [...document.querySelectorAll('use')].map((u) => u.getAttribute('href')),
+        omitted: [...document.querySelectorAll('[data-snapshot-omitted]')].map((e) => e.getAttribute('data-snapshot-omitted')),
+        ids: [...document.querySelectorAll('[id]')].map((e) => e.id).sort(),
+      }));
+      out.data.facts = facts;
+      expect('what a person typed is the value of the input', facts.typed === 'typed by a person', facts.typed);
+      expect('the checked box is checked, and the chosen option is selected', facts.checked === true && facts.option === 'b', [facts.checked, facts.option]);
+      expect('the text of the textarea is its value', facts.textarea === 'line one\nline two', facts.textarea);
+      expect('the password is an input with no value', facts.passwordType === 'password' && facts.password === null, [facts.passwordType, facts.password]);
+      expect('the element with a shadow root is a div that says what it was, and holds what the shadow and the slots drew', facts.host === 'snap-card' && facts.hostIsDiv === 'div' && facts.snapCard === 0 && /Card/.test(facts.shadowText) && /Light text in the default slot/.test(facts.shadowText), facts);
+      expect('the generated text is in spans: the string, and the one that came from an attribute', JSON.stringify(facts.before) === JSON.stringify(['\u2192', '[from an attribute] ']) && facts.after === 1, [facts.before, facts.after]);
+      expect('the pictures: the canvas as an image, the data image, the address', JSON.stringify(facts.images) === JSON.stringify(['data:image/png;base64,iVBORw0K|40', 'data:image/png;base64,iVBORw0K|16', 'http://127.0.0.1:6099/pic.png|16']), facts.images);
+      expect('the gradient is a place in the copy', /fill:url\("#snapg"\)/.test(facts.rectStyle), facts.rectStyle);
+      expect('the references are places in the copy', JSON.stringify(facts.useHrefs) === JSON.stringify(['#snapsym', '#snapoutside']), facts.useHrefs);
+      expect('the iframe and the video are boxes', JSON.stringify(facts.omitted) === JSON.stringify(['iframe', 'video']), facts.omitted);
+      expect('the id of the canvas root is not in the copy, the ids inside are', !facts.ids.includes('storybook-root') && facts.ids.includes('snapg') && facts.ids.includes('snapsym'), facts.ids);
+      const orig = await rectsOriginal();
+      const copy = await rectsOfCopy(blank);
+      out.data.elements = [orig.length, copy.length];
+      expect('the same number of elements are in the page and in the copy', orig.length === copy.length, [orig.length, copy.length]);
+      const bad = mismatches(orig, copy);
+      const expected = bad.filter((m) => m.a && (m.a.scrolled || m.a.tag === 'use'));
+      const unexpected = bad.filter((m) => !(m.a && (m.a.scrolled || m.a.tag === 'use')));
+      expect('every element has the place and the size it has in the page', unexpected.length === 0, unexpected.slice(0, 4));
+      expect('(the elements the copy cannot hold are the scrolled one and the reference outside, so the comparison can see a difference)', expected.length === 2, expected.map((m) => m.a.tag + ' ' + m.a.text));
+
+      // Pixel by pixel, against the screenshot of the element
+      await frame.locator('[data-testid="snap-portal"]').evaluate((e) => (e.style.visibility = 'hidden'));
+      const shotA = await frame.locator('#storybook-root').screenshot();
+      await frame.locator('[data-testid="snap-portal"]').evaluate((e) => (e.style.visibility = ''));
+      const shotB = await blank.locator('body > *').first().screenshot();
+      const regions = await regionsOf(['.webfont', '.counter', 'input[type=password]', '.scroller', 'iframe', 'video', 'svg use:nth-of-type(2)']);
+      expect('the places that may differ were found (one of each)', regions.length === 7, regions.map((r) => r.sel));
+      const diff = await pixelDiff(blank, shotA.toString('base64'), shotB.toString('base64'), regions);
+      out.data.pixels = diff;
+      expect('the images are of the same size', JSON.stringify(diff.sizeA) === JSON.stringify(diff.sizeB), diff);
+      expect('no pixel differs outside the places the notes name', diff.outside === 0, diff);
+      expect('(and pixels do differ inside them, so the comparison can see a difference)', diff.inside > 200, diff);
+      await blank.close();
+
+      // Put in another page: the inherited style is in the copy, the sizes follow the page it is put in
+      const hostile = 'body { color: red; font: 31px/3 serif; text-align: center; letter-spacing: 4px; visibility: visible; white-space: pre; direction: rtl }';
+      const wrapped = await blankOf(rich, rootBox.w, rootBox.h, hostile);
+      const copyHostile = await rectsOfCopy(wrapped);
+      const bad2 = mismatches(orig, copyHostile).filter((m) => !(m.a && (m.a.scrolled || m.a.tag === 'use')));
+      expect('a page that sets the color, font, alignment, spacing, white space and direction of its body changes nothing', bad2.length === 0, bad2.slice(0, 3));
+      await wrapped.close();
+      const narrow = await blankOf(rich, 400, 900);
+      const widths = (pg) => pg.evaluate(() => { const top = document.body.firstElementChild; const snap = top.firstElementChild.firstElementChild; return { root: top.getBoundingClientRect().width, snap: snap.getBoundingClientRect().width }; });
+      const wide = await widths(await blankOf(rich, 1000, 900));
+      const tight = await widths(narrow);
+      expect('in a wider page the copy is as wide as the page, and its box that has a most width stops there; in a narrower one it is as wide as the page (it is laid out again)', wide.root === 1000 && wide.snap === 640 && tight.root === 400 && tight.snap === 400, [wide, tight]);
+      await narrow.close();
+
+      // Edit mode with an element selected: the same text
+      if ((await tool.getAttribute('aria-pressed')) !== 'true') await tool.click();
+      await p.waitForTimeout(600);
+      await frame.locator('[data-testid="snap-root"] .row > div').first().click({ force: true });
+      await p.waitForTimeout(500);
+      expect('an element is selected (the panel shows its own controls)', (await panel.getByText('Text content', { exact: true }).count()) > 0);
+      const inEdit = await takeStyled();
+      expect('with edit mode on and an element selected the copy is the same text', inEdit === rich, [inEdit.length, rich.length]);
+      if ((await tool.getAttribute('aria-pressed')) === 'true') await tool.click();
+      await p.waitForTimeout(500);
+
+      // ---- A big page ------------------------------------------------------------------------
+      await open('screens-snaptemp--big', '[data-testid="snap-big"]');
+      const t1 = Date.now();
+      const big = await takeStyled();
+      out.data.bigMs = Date.now() - t1;
+      out.data.bigChars = big.length;
+      expect('a page of 1,500 elements is copied (under a tenth of the limit of characters)', big.length > 50_000 && big.length < 400_000, big.length);
+      expect('in well under the time it may take', out.data.bigMs < 4000, out.data.bigMs);
+      const bigBox = await frame.locator('#storybook-root').evaluate((e) => { const r = e.getBoundingClientRect(); return { w: Math.ceil(r.width), h: Math.ceil(r.height) }; });
+      const bigBlank = await blankOf(big, bigBox.w, Math.min(bigBox.h, 2000));
+      const bigBad = mismatches(await rectsOriginal(), await rectsOfCopy(bigBlank));
+      expect('every one of them has its place and its size', bigBad.length === 0, bigBad.slice(0, 3));
+      await bigBlank.close();
+
+      // ---- A page that is too big ---------------------------------------------------------------
+      await open('screens-snaptemp--too-big', '[data-testid="snap-toobig"]');
+      await panel.getByRole('button', { name: 'Copy as styled HTML' }).click();
+      await panel.getByText('The page is too large to copy (over 4000 elements)').waitFor({ timeout: 20000 }).catch(() => {});
+      expect('a page of more elements than are read says so, and shows no text', (await panel.getByText('The page is too large to copy (over 4000 elements)').count()) === 1 && (await panel.getByLabel('Exported text').count()) === 0);
+      expect('and no helper page is left', (await frame.locator('iframe[data-se-ui]').count()) === 0);
+      expect('the buttons work again', (await panel.getByRole('button', { name: 'Copy as styled HTML' }).isEnabled()));
+
+      expect('no console error', errors.length === 0, errors);
+    })();
+  } catch (error) {
+    out.failed.push(`exception: ${String(error).slice(0, 600)}`);
+  } finally {
+    await context?.close().catch(() => {});
+  }
+  return out;
+}

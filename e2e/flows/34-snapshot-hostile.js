@@ -1,0 +1,207 @@
+// Copying the canvas as styled HTML or a PNG (M8, `htmlSnapshot`), part 3: a page that is out to
+// do harm, and a preview that lies. Radix Themes example (port 6007, the feature is on there).
+// Needs the fixture e2e/fixtures/SnapTemp.stories.tsx copied into examples/radix-themes/src/screens/
+// (and deleted after). Writes nothing.
+//
+// (1) The Hostile story has handlers, a script, a style, a link element, an object, an embed, a form
+// with an image input, an SVG with a script and a handler, javascript: and data: links, a background
+// that is a javascript: address, and a style sheet that loads an image. The copy is read as a page
+// reads markup (DOMParser: nothing in it runs) and has none of them; what the page could fetch is not
+// fetched by the copy, in the text or in the PNG; the page's own `__pwn` is not touched.
+// (2) The preview is made to answer with what it likes (the answer on the channel is replaced where
+// the preview sends it): markup that has handlers, scripts, frames, style sheets and images at
+// another address, answers that are not what they should be, an answer for another request. The
+// manager shows the text as text, and draws the PNG from it, and nothing runs and nothing is
+// fetched; the same markup put in a page as markup does run and fetch (a control that says that
+// the hits are seen).
+async (page) => {
+  const out = { failed: [], data: {} };
+  let context;
+  try {
+    await (async () => {
+      const expect = (name, condition, detail) => {
+        if (!condition)
+          out.failed.push(detail === undefined ? name : `${name}: ${JSON.stringify(detail)}`);
+      };
+      context = await page.context().browser().newContext({
+        viewport: { width: 1440, height: 1000 },
+        deviceScaleFactor: 1,
+      });
+      await context.grantPermissions(['clipboard-read', 'clipboard-write'], {
+        origin: 'http://127.0.0.1:6007',
+      });
+      const PIXEL = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==',
+        'base64',
+      );
+      const hits = [];
+      await context.route('http://127.0.0.1:6099/**', (route) => {
+        hits.push(route.request().url().replace('http://127.0.0.1:6099', ''));
+        return route.fulfill({ status: 200, contentType: route.request().url().endsWith('.css') ? 'text/css' : 'image/png', body: PIXEL });
+      });
+      const p = await context.newPage();
+      const errors = [];
+      p.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 200)));
+      p.on('pageerror', (e) => errors.push(`pageerror ${e.message.slice(0, 200)}`));
+      const frame = p.frameLocator('#storybook-preview-iframe');
+      const panel = p.getByRole('tabpanel', { name: 'Story Editor' });
+      const base = 'http://127.0.0.1:6007/?path=/story/';
+      const open = async (id, waitFor) => {
+        await p.goto(`${base}${id}`, { timeout: 60000 });
+        await p.evaluate(() => sessionStorage.clear());
+        await p.reload();
+        await frame.locator(waitFor).first().waitFor({ state: 'attached', timeout: 60000 });
+        await p.waitForTimeout(2500);
+        const tab = p.getByRole('tab', { name: 'Story Editor' });
+        if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click();
+        await p.waitForTimeout(500);
+      };
+      const exported = async () => {
+        const area = panel.getByLabel('Exported text');
+        await area.waitFor({ timeout: 30000 });
+        await p.waitForTimeout(300);
+        return area.inputValue();
+      };
+      // Markup read as markup, with nothing run
+      const inspect = (markup) =>
+        p.evaluate((markup) => {
+          const doc = new DOMParser().parseFromString(`<!doctype html><body>${markup}`, 'text/html');
+          const all = [...doc.body.querySelectorAll('*')];
+          const bad = [];
+          const tags = new Set();
+          for (const el of all) {
+            tags.add(el.localName);
+            for (const attr of el.getAttributeNames()) {
+              const value = el.getAttribute(attr);
+              if (/^on/i.test(attr)) bad.push(`handler ${attr}`);
+              if (['class', 'contenteditable', 'srcdoc', 'action', 'formaction', 'xmlns'].includes(attr)) bad.push(`attribute ${attr}`);
+              if (['href', 'src', 'xlink:href', 'data', 'poster'].includes(attr) && !/^(https?:|#|data:image\/)/i.test(value)) bad.push(`address ${attr}=${value.slice(0, 40)}`);
+              if (attr === 'href' && /^data:/i.test(value)) bad.push(`data link ${value.slice(0, 20)}`);
+              if (attr === 'style' && /javascript:|vbscript:|expression\(|@import|<\/?script|image-set\(/i.test(value)) bad.push(`style ${value.slice(0, 60)}`);
+              for (const m of (attr === 'style' ? value : '').matchAll(/url\(([^)]*)\)/g)) {
+                if (!/^["']?(https?:|#|data:image\/)/i.test(m[1])) bad.push(`style url ${m[1].slice(0, 40)}`);
+              }
+            }
+          }
+          return {
+            tags: [...tags].sort(),
+            bad,
+            active: doc.body.querySelectorAll('script, style, link, meta, base, iframe, frame, object, embed, noscript, template, applet, form[action]').length,
+          };
+        }, markup);
+      const pwn = () => p.evaluate(() => window.__pwn ?? null);
+      const pwnPreview = () => frame.locator('body').evaluate(() => window.__pwn ?? null);
+
+      // ---- (1) The hostile page ---------------------------------------------------------------
+      await open('screens-snaptemp--hostile', '[data-testid="snap-hostile"]');
+      // What the page does by itself (a broken image calls its handler) is not what is looked for
+      await frame.locator('body').evaluate(() => (window.__pwn = 'reset'));
+      await p.evaluate(() => (window.__pwn = 'reset'));
+      const hitsBefore = [...hits];
+      out.data.hitsBefore = hitsBefore;
+      await panel.getByRole('button', { name: 'Copy as styled HTML' }).click();
+      const markup = await exported();
+      out.data.hostileChars = markup.length;
+      const seen = await inspect(markup);
+      out.data.tags = seen.tags;
+      expect('the copy has no handler, no style or link element, no object, embed, iframe or script, no way to load but an address that is http, https or an image', seen.bad.length === 0 && seen.active === 0, seen);
+      const DRAWN = ['a', 'div', 'form', 'img', 'input', 'svg', 'text'];
+      expect('and only elements that draw something: the story had a script, a style, a link, a meta, an object and an embed as well', JSON.stringify(seen.tags) === JSON.stringify(DRAWN), seen.tags);
+      expect('the links that are not fine have no address, the fine one has', !/javascript:/i.test(markup) && !/data:text/i.test(markup) && /href="https:\/\/example\.com\/fine"/.test(markup));
+      expect('the object and the embed are boxes that say what they were', /data-snapshot-omitted="object"/.test(markup) && /data-snapshot-omitted="embed"/.test(markup));
+      expect('the copy has no editable text', !/contenteditable/i.test(markup));
+      const notes = await panel.getByRole('list', { name: 'Not exported' }).locator('li').allTextContents();
+      out.data.notes = notes;
+      expect('three values were left out, for their address', notes.includes('Values left out for an address that is not http, https or an image in the page itself: 3'), notes);
+      expect('nothing ran for the copy: neither the preview nor the manager had a handler called', (await pwn()) === 'reset' && (await pwnPreview()) === 'reset', [await pwn(), await pwnPreview()]);
+      expect('nothing was fetched for it', hits.length === hitsBefore.length, hits.slice(hitsBefore.length));
+      // The same, drawn as a PNG
+      await panel.getByRole('button', { name: 'Copy as PNG' }).click();
+      await panel.getByRole('img', { name: 'The PNG of the canvas' }).waitFor({ timeout: 30000 });
+      expect('nor for the PNG, and nothing ran', hits.length === hitsBefore.length && (await pwn()) === 'reset' && (await pwnPreview()) === 'reset', [hits.slice(hitsBefore.length), await pwn(), await pwnPreview()]);
+      // The page itself, as markup, does what it does (the page is in this context, and its own loads are seen)
+      expect('(the hits are seen: the page itself asked for its own images when it was drawn)', hitsBefore.length > 0, hitsBefore);
+
+      // ---- (2) A preview that lies --------------------------------------------------------------
+      await open('screens-snaptemp--rich', '[data-testid="snap-root"]');
+      await frame.locator('body').evaluate(() => {
+        const channel = window.__STORYBOOK_ADDONS_CHANNEL__;
+        const send = channel.emit.bind(channel);
+        channel.emit = (name, ...args) => (name === 'story-editor/snapshot-done' && window.__forge ? send(name, window.__forge(args[0])) : send(name, ...args));
+      });
+      const forge = (source) => frame.locator('body').evaluate((_body, source) => { window.__forge = source ? new Function('real', source) : undefined; }, source);
+      const EVIL =
+        '<div onclick="window.__pwn=\'forged-click\'" style="width:100px;height:60px;background:url(http://127.0.0.1:6099/forged-bg.png)">' +
+        '<img src="http://127.0.0.1:6099/forged-img.png" onerror="window.__pwn=\'forged-error\';window.parent.__pwn=\'forged-parent\'">' +
+        '<script>window.__pwn="forged-script";window.parent.__pwn="forged-script-parent"</script>' +
+        '<iframe src="http://127.0.0.1:6099/forged-frame.html"></iframe>' +
+        '<link rel="stylesheet" href="http://127.0.0.1:6099/forged.css">' +
+        '<style>@import url(http://127.0.0.1:6099/forged-import.css); div{background:url(http://127.0.0.1:6099/forged-style.png)}</style>' +
+        '<svg onload="window.__pwn=\'forged-svg\'"><image href="http://127.0.0.1:6099/forged-svgimg.png" width="10" height="10"/><script>window.__pwn="forged-svg-script"</script></svg>' +
+        '<object data="http://127.0.0.1:6099/forged-object.png"></object><embed src="http://127.0.0.1:6099/forged-embed.png">' +
+        '</div></foreignObject></svg><svg onload="window.__pwn=\'break-out\'"><script>window.__pwn="break-out-script"</script>' +
+        '<meta http-equiv="refresh" content="0;url=http://127.0.0.1:6099/forged-refresh">' +
+        '</div>';
+      const EVIL_NOTE = '<img src="http://127.0.0.1:6099/forged-note.png" onerror="window.__pwn=\'forged-note\'">';
+      await forge(`return { requestId: real.requestId, ok: true, html: ${JSON.stringify(EVIL)}, width: 100, height: 60, notes: [${JSON.stringify(EVIL_NOTE)}] };`);
+      const forgedBefore = hits.length;
+      await p.evaluate(() => (window.__pwn = 'reset'));
+      await frame.locator('body').evaluate(() => (window.__pwn = 'reset'));
+      await panel.getByRole('button', { name: 'Copy as styled HTML' }).click();
+      const shownText = await exported();
+      expect('the forged markup is shown as text, character for character', shownText === EVIL, shownText.length);
+      const NODES = '[src*="6099"], [href*="6099"], [onclick], [onload], [onerror], iframe:not(#storybook-preview-iframe), object, embed, script[src], link[rel=stylesheet][href*="6099"]';
+      const inPanel = await panel.locator(NODES).evaluateAll((els) => els.map((e) => e.outerHTML.slice(0, 80)));
+      expect('nothing of it is in the panel as an element', inPanel.length === 0, inPanel);
+      expect('the note that is markup is shown as text', (await panel.getByRole('list', { name: 'Not exported' }).locator('li').allTextContents()).join('|').includes(EVIL_NOTE) && (await panel.getByRole('list', { name: 'Not exported' }).locator('img').count()) === 0);
+      expect('nothing ran and nothing was fetched, in the manager or the preview', (await pwn()) === 'reset' && (await pwnPreview()) === 'reset' && hits.length === forgedBefore, [await pwn(), await pwnPreview(), hits.slice(forgedBefore)]);
+      // As a PNG: drawn from it, and nothing ran and nothing was fetched
+      await panel.getByRole('button', { name: 'Copy as PNG' }).click();
+      await panel.getByRole('img', { name: 'The PNG of the canvas' }).waitFor({ timeout: 30000 });
+      await p.waitForTimeout(1500);
+      expect('the PNG of it is an image of the size that was said, drawn without running or fetching anything', JSON.stringify(await panel.getByRole('img', { name: 'The PNG of the canvas' }).evaluate((e) => [e.naturalWidth, e.naturalHeight])) === JSON.stringify([200, 120]) && (await pwn()) === 'reset' && (await pwnPreview()) === 'reset' && hits.length === forgedBefore, [await pwn(), await pwnPreview(), hits.slice(forgedBefore)]);
+      const inManager = await p.locator(NODES).evaluateAll((els) => els.map((e) => e.outerHTML.slice(0, 80)));
+      expect('(the manager has the same markup nowhere as a node of its own)', inManager.filter((h) => !/^<script src=/.test(h)).length === 0, inManager);
+      // The control: the same markup, put in a page as markup, does run and fetch
+      const control = await context.newPage();
+      // Without the refresh, which would take the page away from what it was asked to show
+      await control.setContent(`<!doctype html><body>${EVIL.replace(/<meta[^>]*>/, '')}</body>`);
+      await control.waitForTimeout(1500);
+      const controlPwn = await control.evaluate(() => window.__pwn ?? null);
+      expect('(control: put in a page as markup it runs, and it loads what it names)', controlPwn !== null && hits.length > forgedBefore, [controlPwn, hits.slice(forgedBefore)]);
+      await control.close();
+
+      // Answers that are not what they should be
+      const refusals = [
+        ['an answer with a size that is not a number', "return { requestId: real.requestId, ok: true, html: '<p>x</p>', width: 'wide', height: 10, notes: [] };", 'The answer could not be read'],
+        ['an answer with no size', "return { requestId: real.requestId, ok: true, html: '<p>x</p>', notes: [] };", 'The answer could not be read'],
+        ['an answer with more characters than may be sent', "return { requestId: real.requestId, ok: true, html: 'x'.repeat(1000001), width: 10, height: 10, notes: [] };", 'The answer could not be read'],
+        ['an answer with a text that is not text', "return { requestId: real.requestId, ok: true, html: { toString() { window.__pwn = 'tostring'; return 'x'; } }, width: 10, height: 10, notes: [] };", 'The answer could not be read'],
+        ['an error that is markup', `return { requestId: real.requestId, ok: false, error: ${JSON.stringify(EVIL_NOTE)} };`, EVIL_NOTE],
+        ['an error that is not text', "return { requestId: real.requestId, ok: false, error: { message: 'x' } };", 'The answer could not be read'],
+      ];
+      for (const [what, source, message] of refusals) {
+        await forge(source);
+        await panel.getByRole('button', { name: 'Copy as styled HTML' }).click();
+        await panel.getByText(message, { exact: true }).waitFor({ timeout: 20000 }).catch(() => {});
+        expect(`${what} is refused with "${message.slice(0, 40)}", and shows no text`, (await panel.getByText(message, { exact: true }).count()) === 1 && (await panel.getByLabel('Exported text').count()) === 0);
+        expect(`(${what}: the buttons work again)`, await panel.getByRole('button', { name: 'Copy as styled HTML' }).isEnabled());
+      }
+      expect('no handler was called by any of them', (await pwn()) === 'reset' && (await pwnPreview()) === 'reset');
+      // An answer for another request is not the answer
+      await forge("return { requestId: 'another', ok: true, html: '<p>another</p>', width: 10, height: 10, notes: [] };");
+      await panel.getByRole('button', { name: 'Copy as styled HTML' }).click();
+      await panel.getByText('No answer from the preview').waitFor({ timeout: 30000 }).catch(() => {});
+      expect('an answer for another request is not shown; the manager waits and then says there was none', (await panel.getByText('No answer from the preview').count()) === 1 && (await panel.getByLabel('Exported text').count()) === 0);
+      await forge('');
+      await panel.getByRole('button', { name: 'Copy as styled HTML' }).click();
+      expect('and the real answer is shown after that', (await exported()).includes('data-snapshot-host'));
+      expect('no console error but the 404 of the hostile story\'s own broken image', errors.length <= 2 && errors.every((e) => /status of 404/.test(e)), errors);
+    })();
+  } catch (error) {
+    out.failed.push(`exception: ${String(error).slice(0, 600)}`);
+  } finally {
+    await context?.close().catch(() => {});
+  }
+  return out;
+}

@@ -72,6 +72,8 @@ const INHERITED = [
   'accent-color',
   'color-scheme',
   'quotes',
+  '-webkit-font-smoothing',
+  'text-rendering',
 ] as const;
 
 /** Properties that are the element's own: what a parent has says nothing about them */
@@ -509,6 +511,10 @@ export function pngSize(width: number, height: number): PngSize | { error: strin
   if (width * height <= MAX_SNAPSHOT_PIXELS) return { width, height, scale: 1 };
   return { error: `The page is too large for a PNG (over ${MAX_SNAPSHOT_PIXELS} pixels)` };
 }
+
+/** What a PNG leaves out or draws plainly, whatever the page has: said under every PNG */
+export const PNG_NOTE =
+  'A PNG leaves out images and web fonts that are not in the page itself, and draws form controls plainly';
 
 /**
  * The source of an image that draws the markup (a well-formed XHTML element) at `size`: an SVG

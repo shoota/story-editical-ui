@@ -51,6 +51,8 @@ interface State {
   /** Properties the browser answered something for, at least once */
   known: Set<string>;
   defaults: Map<string, Values>;
+  /** What an element that sets nothing has in the blank page: what inheriting gives */
+  inheriting: Values;
   probe: { win: Window; doc: Document };
 }
 
@@ -112,12 +114,18 @@ function declarations(
     const value = values[name];
     if (!value) continue;
     // The root is written with all that is inherited, so that it does not take it from where it is put
-    // Its own color, for what is `currentcolor` unless the page says another
+    // What the element has if the copy says nothing: the parent's, for what is inherited, unless
+    // the tag's own rules in the browser set it (a field's font, a link's color, a heading's size:
+    // those are not taken from the parent); the tag's, for the rest; and for what is `currentcolor`
+    // unless the page says another (the tag's rules have it as the color: a field's border has its
+    // own), the element's own color
     const reference = inherited
       ? root
         ? undefined
-        : parent?.[name]
-      : SNAPSHOT_CURRENT_COLOR.has(name)
+        : defaults[name] !== s.inheriting[name]
+          ? defaults[name]
+          : parent?.[name]
+      : SNAPSHOT_CURRENT_COLOR.has(name) && defaults[name] === defaults.color
         ? values.color
         : defaults[name];
     if (value === reference) continue;
@@ -431,6 +439,7 @@ export function snapshotOf(root: Element): Snapshot | { error: string } {
       families: new Set(),
       known: new Set(),
       defaults: new Map(),
+      inheriting: readValues(win.getComputedStyle(doc.body), styleMapOf(doc.body)),
       probe: { win, doc },
     };
     const holder = s.doc.createElementNS(HTML_NS, 'div');

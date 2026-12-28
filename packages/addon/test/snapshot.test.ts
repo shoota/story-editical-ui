@@ -31,7 +31,7 @@ describe('the properties that are copied', () => {
 
   test('each is named once, in lower case with dashes', () => {
     assert.equal(new Set(names).size, names.length);
-    for (const name of names) assert.match(name, /^[a-z]+(?:-[a-z]+)*$/);
+    for (const name of names) assert.match(name, /^-?[a-z]+(?:-[a-z]+)*$/);
   });
 
   test('what is read as the style has it, and what is the color, are among them', () => {
