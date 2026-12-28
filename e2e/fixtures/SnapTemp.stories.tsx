@@ -168,7 +168,10 @@ export const Rich = {
         </p>
         <p>
           <a href="mailto:snap@example.com">mail link</a> <a href="tel:+15550100">phone link</a>{' '}
-          <a href="/snap-relative/page">relative link</a>
+          <a href="/snap-relative/page">relative link</a>{' '}
+          <span style={{ color: 'rgb(0, 0, 0)' }}>
+            <a href="#black">a link in black text</a>
+          </span>
           <span style={{ display: 'none' }}>HIDDEN-TEXT-THAT-IS-NOT-DRAWN</span>
           <span hidden>HIDDEN-BY-ATTRIBUTE</span>
         </p>
@@ -212,6 +215,11 @@ export const Rich = {
           <use href="#snapsym" x="90" y="0" width="20" height="20" />
           <use href="#snapoutside" x="115" y="0" width="20" height="20" />
           <image href="http://127.0.0.1:6099/svgimg.png" x="80" y="20" width="10" height="10" />
+          <a href="#svglink">
+            <text x="95" y="38" fontSize="9" fill="#333">
+              svg link
+            </text>
+          </a>
         </svg>
         <p>
           <img src={RED} width={16} height={16} alt="red" />{' '}

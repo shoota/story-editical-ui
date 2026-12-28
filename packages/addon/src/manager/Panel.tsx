@@ -187,6 +187,7 @@ function Editor({ story }: { story: Story }) {
           serverAvailable={server !== null}
         />
         <ExportSection
+          key={story.id}
           story={story}
           isDesignPage={(draft?.design ?? savedDesign) !== undefined}
           serverAvailable={server !== null}

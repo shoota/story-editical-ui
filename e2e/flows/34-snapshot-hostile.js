@@ -224,6 +224,30 @@ async (page) => {
         expect(`(${what}: the buttons work again)`, await panel.getByRole('button', { name: 'Copy as styled HTML' }).isEnabled());
       }
       expect('no handler was called by any of them', (await pwn()) === 'reset' && (await pwnPreview()) === 'reset');
+      // What is not something to draw, asked for as a PNG
+      const pngRefusals = [
+        ['markup that is only text', "return { requestId: real.requestId, ok: true, html: 'only text', width: 10, height: 10, notes: [] };", 'The snapshot has nothing to draw'],
+        ['more elements than a snapshot may have', "return { requestId: real.requestId, ok: true, html: '<div>' + '<i></i>'.repeat(12001) + '</div>', width: 10, height: 10, notes: [] };", 'The snapshot has too many elements to draw'],
+        ['a size that is more than a PNG may have', "return { requestId: real.requestId, ok: true, html: '<p>x</p>', width: 9000, height: 10, notes: [] };", 'The page is too large for a PNG (over 8000 px on a side)'],
+      ];
+      for (const [what, source, message] of pngRefusals) {
+        await forge(source);
+        await panel.getByRole('button', { name: 'Copy as PNG' }).click();
+        await panel.getByText(message, { exact: true }).waitFor({ timeout: 20000 }).catch(() => {});
+        expect(`${what} is refused as a PNG with "${message.slice(0, 40)}", and shows no image`, (await panel.getByText(message, { exact: true }).count()) === 1 && (await panel.getByRole('img', { name: 'The PNG of the canvas' }).count()) === 0);
+        expect(`(${what}: the buttons work again)`, await panel.getByRole('button', { name: 'Copy as PNG' }).isEnabled());
+      }
+      // A browser that cannot draw it, and one that takes too long
+      await forge('');
+      await p.evaluate(() => { window.__RealImage = window.Image; window.Image = class { set src(_v) { setTimeout(() => this.onerror?.(new Event('error')), 20); } }; });
+      await panel.getByRole('button', { name: 'Copy as PNG' }).click();
+      await panel.getByText('The browser could not draw the snapshot', { exact: true }).waitFor({ timeout: 20000 }).catch(() => {});
+      expect('an image that the browser cannot draw is said so, and shows no image', (await panel.getByText('The browser could not draw the snapshot', { exact: true }).count()) === 1 && (await panel.getByRole('img', { name: 'The PNG of the canvas' }).count()) === 0);
+      await p.evaluate(() => { window.Image = class { set src(_v) {} }; });
+      await panel.getByRole('button', { name: 'Copy as PNG' }).click();
+      await panel.getByText('Drawing the snapshot took too long', { exact: true }).waitFor({ timeout: 30000 }).catch(() => {});
+      expect('an image that is never drawn is given up after a while, and says so', (await panel.getByText('Drawing the snapshot took too long', { exact: true }).count()) === 1 && (await panel.getByRole('img', { name: 'The PNG of the canvas' }).count()) === 0);
+      await p.evaluate(() => { window.Image = window.__RealImage; });
       // An answer for another request is not the answer
       await forge("return { requestId: 'another', ok: true, html: '<p>another</p>', width: 10, height: 10, notes: [] };");
       await panel.getByRole('button', { name: 'Copy as styled HTML' }).click();
@@ -232,6 +256,7 @@ async (page) => {
       await forge('');
       await panel.getByRole('button', { name: 'Copy as styled HTML' }).click();
       expect('and the real answer is shown after that', (await exported()).includes('data-snapshot-host'));
+      expect('no listener for answers is left on the channel when a request is done', (await p.evaluate(() => (window.__STORYBOOK_ADDONS_CHANNEL__.listeners('story-editor/snapshot-done') ?? []).length)) === 0);
       // Requests that the manager does not send, put on the channel by a page: the preview answers what it can
       const asked = await p.evaluate(async () => {
         const channel = window.__STORYBOOK_ADDONS_CHANNEL__;

@@ -150,6 +150,25 @@ async (page) => {
       expect('the buttons work again', await big.panel.getByRole('button', { name: 'Copy as PNG' }).isEnabled());
       expect('no console error', big.errors.length === 0, big.errors);
 
+      // ---- A story change while the image is made, and the address that the image had -----------------
+      const sw = await start(context, 'screens-snaptemp--rich', '[data-testid="snap-root"]');
+      await sw.p.evaluate(() => navigator.clipboard.writeText('left as it was'));
+      await sw.panel.getByRole('button', { name: 'Copy as PNG' }).click();
+      await sw.p.locator('[id$="-screens-snaptemp--plain"]').click();
+      await sw.p.waitForTimeout(5000);
+      expect('a story that was changed for another while the image was made leaves the clipboard as it was', (await sw.p.evaluate(() => navigator.clipboard.readText())) === 'left as it was');
+      expect('and shows no image of the story that is gone', (await sw.panel.getByRole('img', { name: 'The PNG of the canvas' }).count()) === 0);
+      const kept = await start(context, 'screens-snaptemp--rich', '[data-testid="snap-root"]');
+      await kept.panel.getByRole('button', { name: 'Copy as PNG' }).click();
+      const keptImg = kept.panel.getByRole('img', { name: 'The PNG of the canvas' });
+      await keptImg.waitFor({ timeout: 30000 });
+      const address = await keptImg.evaluate((el) => el.src);
+      await kept.p.locator('[id$="-screens-snaptemp--plain"]').click();
+      await kept.p.waitForTimeout(1500);
+      const given = await kept.p.evaluate(async (old) => { try { await fetch(old); return 'still there'; } catch { return 'gone'; } }, address);
+      expect('the address of the image is given back when the story changes (it cannot be fetched any more)', given === 'gone', given);
+      expect('no console error (a story change), but the one that fetching the address that was given back makes', sw.errors.length === 0 && kept.errors.every((e) => /ERR_FILE_NOT_FOUND/.test(e)), [sw.errors, kept.errors]);
+
       // ---- A page that is not a whole number of px -------------------------------------------------
       const tiny = await start(context, 'screens-snaptemp--tiny', '[data-testid="snap-tiny"]');
       await tiny.panel.getByRole('button', { name: 'Copy as PNG' }).click();
@@ -178,6 +197,15 @@ async (page) => {
       await d.p.waitForFunction((old) => { const el = document.querySelector('img[alt="The PNG of the canvas"]'); return el && el.src !== old; }, first, { timeout: 30000 });
       const stale = await d.p.evaluate(async (old) => { try { await fetch(old); return 'still there'; } catch { return 'gone'; } }, first);
       expect('the address of the first image was given back (it cannot be fetched any more)', stale === 'gone', stale);
+      // ---- A clipboard that never answers ----------------------------------------------------------
+      const w = await start(denied, 'screens-snaptemp--rich', '[data-testid="snap-root"]');
+      await w.p.evaluate(() => { navigator.clipboard.write = () => new Promise(() => {}); });
+      const waitStart = Date.now();
+      await w.panel.getByRole('button', { name: 'Copy as PNG' }).click();
+      await w.panel.getByRole('img', { name: 'The PNG of the canvas' }).waitFor({ timeout: 20000 });
+      const waited = Date.now() - waitStart;
+      const unanswered = await w.panel.getByText(/^(Copied the PNG|Copy the image below)/).first().textContent();
+      expect('a clipboard that never answers does not keep the image back: it is shown after a wait of about three seconds, with the line that says to copy it', unanswered === 'Copy the image below (the browser did not allow copying it)' && waited >= 2500 && waited < 12000, [unanswered, waited]);
       await denied.close();
     })();
   } catch (error) {

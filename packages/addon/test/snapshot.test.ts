@@ -835,7 +835,7 @@ describe('the notes', () => {
       'Web fonts are used by name, not included: Inter, Fira Code',
       'Images and backgrounds kept as an address, not included (a PNG leaves them out): 5',
       'Values left out for an address that is not http, https or an image in the page itself: 6',
-      'Generated content that is not a string (an attribute, a counter, an image) is not copied: 7',
+      'Generated content that is not a string (a counter, a quote, an image) is not copied: 7',
       'SVG references that point outside the copy: 8',
       'Properties this browser does not know: mask-image',
     ]);

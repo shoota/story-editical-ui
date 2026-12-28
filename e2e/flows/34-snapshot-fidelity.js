@@ -195,7 +195,7 @@ async (page) => {
         'Scrolled containers are copied from the top: 1',
         'Web fonts are used by name, not included: SnapWebFont',
         'Images and backgrounds kept as an address, not included (a PNG leaves them out): 4',
-        'Generated content that is not a string (an attribute, a counter, an image) is not copied: 1',
+        'Generated content that is not a string (a counter, a quote, an image) is not copied: 1',
         'SVG references that point outside the copy: 1',
       ]), notes);
 
@@ -248,7 +248,8 @@ async (page) => {
         videoBox: (() => { const b = document.querySelector('[data-snapshot-omitted=video]'); const c = getComputedStyle(b); return [c.marginLeft, c.borderTopLeftRadius]; })(),
         textarea: document.querySelector('textarea')?.textContent,
         pre: document.querySelector('pre')?.textContent,
-        hrefs: [...document.querySelectorAll('a')].map((a) => a.getAttribute('href')),
+        hrefs: [...document.querySelectorAll('a')].filter((a) => a.namespaceURI === 'http://www.w3.org/1999/xhtml').map((a) => a.getAttribute('href')),
+        svgLinks: [...document.querySelectorAll('svg a')].map((a) => a.getAttribute('href') + '|' + (a.getAttribute('style') ?? '')),
         slotSpans: document.querySelectorAll('span[data-snapshot-slot]').length,
         svgImage: document.querySelector('svg image')?.getAttribute('href'),
         pseudoStyles: [...document.querySelectorAll('[data-snapshot-pseudo]')].map((e) => (e.getAttribute('style') ?? '').split(';').filter(Boolean).map((d) => d.split(':')[0])),
@@ -280,7 +281,8 @@ async (page) => {
       expect('a bar that was as wide as its text has no width written, and the box that was given one has', JSON.stringify(facts.afterHasWidth) === JSON.stringify([true, false]), facts.afterHasWidth);
       expect('the text of the textarea is its value, and a line break that its value starts with is kept (a parser drops the first one)', facts.textarea === '\nline one\nline two', facts.textarea);
       expect('the text of a pre that starts with a line break keeps it', facts.pre === '\nfirst line after a break\nsecond line', facts.pre);
-      expect('the links: a hash, a mail address, a phone number, and an address with no host written is the page\'s (a link with no address is dropped)', JSON.stringify(facts.hrefs) === JSON.stringify(['#here', '#here', 'mailto:snap@example.com', 'tel:+15550100', 'http://127.0.0.1:6007/snap-relative/page']), facts.hrefs);
+      expect('the links: a hash, a mail address, a phone number, and an address with no host written is the page\'s (a link with no address is dropped)', JSON.stringify(facts.hrefs) === JSON.stringify(['#here', '#here', 'mailto:snap@example.com', 'tel:+15550100', 'http://127.0.0.1:6007/snap-relative/page', '#black']), facts.hrefs);
+      expect('the link of an SVG is a link of the SVG, with no style of the browser\'s links written on it', facts.svgLinks.length === 1 && facts.svgLinks[0].startsWith('#svglink|'), facts.svgLinks);
       expect('a slot is a span that says so, one for each of the two', facts.slotSpans === 2, facts.slotSpans);
       expect('an SVG image keeps its address', facts.svgImage === 'http://127.0.0.1:6099/svgimg.png', facts.svgImage);
       expect('the id of the canvas that was copied as an image is kept', facts.canvasImage);

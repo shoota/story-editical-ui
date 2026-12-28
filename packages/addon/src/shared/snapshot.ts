@@ -528,7 +528,7 @@ export type PseudoContent =
   | { kind: 'none' }
   /** There is one and it says this text (which can be empty) */
   | { kind: 'text'; text: string }
-  /** There is one, and what it says is an attribute, a counter, an image, a quote: not copied as text */
+  /** There is one, and what it says is a counter, an image, a quote: not copied as text (an attribute is a string by then: the browser has read it) */
   | { kind: 'other' };
 
 /**
@@ -655,7 +655,7 @@ export interface SnapshotCounts {
   addresses: number;
   /** Values and attributes that had an address that is not kept (`javascript:`, `blob:`, ...) */
   unsafe: number;
-  /** Pseudo-elements whose content is not a string (an attribute, a counter, an image) */
+  /** Pseudo-elements whose content is not a string (a counter, a quote, an image) */
   pseudoOther: number;
   /** `use` elements that point at something that is not in the snapshot */
   missingUse: number;
@@ -712,7 +712,7 @@ export function snapshotNotes(counts: SnapshotCounts): string[] {
   }
   if (counts.pseudoOther > 0) {
     notes.push(
-      `Generated content that is not a string (an attribute, a counter, an image) is not copied: ${counts.pseudoOther}`,
+      `Generated content that is not a string (a counter, a quote, an image) is not copied: ${counts.pseudoOther}`,
     );
   }
   if (counts.missingUse > 0) {
