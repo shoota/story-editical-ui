@@ -44,39 +44,57 @@ export interface TokensJsonMeta {
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+/** Whether an object has an object of its own that is not a property of the format */
+const holds = (node: Record<string, unknown>) =>
+  Object.entries(node).some(([key, child]) => !key.startsWith('$') && isObject(child));
+
 // A name of the file that can be part of the name of a custom property
 const SEGMENT = new RegExp(`^[A-Za-z0-9_-]{1,${MAX_SEGMENT}}$`);
 const DTCG_TYPE = /^[A-Za-z][A-Za-z0-9-]{0,39}$/;
 const PREFIX = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,39}$/;
 
+// Controls, the characters that move text (direction marks, embeddings, isolates), the ones that are
+// not drawn or are drawn blank (soft hyphen, joiners, fillers, the blank braille cell, tags) and the
+// separators of lines. The variation selectors stay: an emoji needs them
+const HIDDEN =
+  /[\u0000-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2069\u2800\u3164\ufeff\uffa0\ufff9-\ufffb\u{e0000}-\u{e007f}]+/gu;
+
+/** `clip`, but a pair of UTF-16 units that make one character is not cut in the middle */
+function cut(text: string, max: number) {
+  if (text.length <= max) return text;
+  let end = max - 1;
+  const last = text.charCodeAt(end - 1);
+  if (last >= 0xd800 && last <= 0xdbff) end--;
+  return `${text.slice(0, end)}\u2026`;
+}
+
 /** A text of the file as one line, without the characters that move or hide text on a screen */
 export function plainText(value: unknown, max = MAX_DESCRIPTION): string | undefined {
   if (typeof value !== 'string') return undefined;
-  const text = value
-    .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return text ? clip(text, max) : undefined;
+  const text = value.replace(HIDDEN, ' ').replace(/\s+/g, ' ').trim();
+  return text ? cut(text, max) : undefined;
 }
 
 /** The types of the format that a token of the page can have, as the addon names them */
+// `fontWeight` is not here: a weight can be a word (`bold`), and the page's own reading says which
 const TYPES: Record<string, TokenType> = {
   color: 'color',
   dimension: 'length',
   number: 'number',
-  fontWeight: 'number',
   duration: 'duration',
   fontFamily: 'font',
   shadow: 'shadow',
 };
 
-/** The addon's type for a `$type` of the file; the others (`cubicBezier`, `border`, ...) are `other` */
+/** The addon's type for a `$type` of the file; the others (`fontWeight`, `cubicBezier`, `border`, ...) are `other` */
 export const tokenTypeOf = (dtcgType: string): TokenType =>
   Object.hasOwn(TYPES, dtcgType) ? TYPES[dtcgType] : 'other';
 
 interface RawToken {
   path: string[];
   value: unknown;
+  /** A token written as `{ "$ref": "#/colors/blue/$value" }`, in place of a `$value` */
+  ref?: string;
   type?: string;
   groupType?: string;
   description?: string;
@@ -85,6 +103,17 @@ interface RawToken {
 /** `{color.primary}`: the whole value is a reference to another token */
 const aliasTarget = (value: unknown) =>
   typeof value === 'string' ? /^\{([^{}]+)\}$/.exec(value)?.[1] : undefined;
+
+/** `#/colors/blue/$value` (a JSON Pointer) is the token at `colors.blue`; a pointer that is not one is none */
+function pointerTarget(ref: string | undefined) {
+  if (!ref?.startsWith('#/')) return undefined;
+  const parts: string[] = [];
+  for (const part of ref.slice(2).split('/')) {
+    if (part === '$value') break;
+    parts.push(part.replace(/~1/g, '/').replace(/~0/g, '~'));
+  }
+  return parts.length > 0 ? parts.join('.') : undefined;
+}
 
 /**
  * The type of a token, in the order the format gives: its own `$type`, the type of the token it
@@ -97,7 +126,7 @@ function typeOf(
   seen = new Set<RawToken>(),
 ): string | undefined {
   if (token.type !== undefined) return token.type;
-  const target = aliasTarget(token.value);
+  const target = aliasTarget(token.value) ?? pointerTarget(token.ref);
   if (target !== undefined && !seen.has(token) && seen.size < 16) {
     seen.add(token);
     const next = byPath.get(target);
@@ -132,14 +161,21 @@ export function parseDtcg(json: unknown, prefix = '', file = ''): TokensJsonMeta
     }
     const groupType = typeof node.$type === 'string' ? node.$type : inherited;
     const description = plainText(node.$description);
-    if (description && path.length > 0 && groups.length < MAX_JSON_GROUPS) {
+    if (
+      description &&
+      path.length > 0 &&
+      groups.length < MAX_JSON_GROUPS &&
+      path.every((s) => SEGMENT.test(s))
+    ) {
       groups.push({ path, description });
     }
-    if (Object.hasOwn(node, '$extends')) extended++;
+    // What a group takes from another one (`$extends`, or `$ref` beside its own tokens) is not read
+    if (Object.hasOwn(node, '$extends') || typeof node.$ref === 'string') extended++;
     for (const [key, child] of Object.entries(node)) {
       if (key.startsWith('$') && key !== '$root') continue;
       if (!isObject(child)) continue;
-      if (Object.hasOwn(child, '$value')) {
+      // A token has a `$value`, or a `$ref` and no tokens of its own (which would make it a group)
+      if (Object.hasOwn(child, '$value') || (typeof child.$ref === 'string' && !holds(child))) {
         if (raw.length >= MAX_JSON_TOKENS) {
           truncated = true;
           continue;
@@ -147,6 +183,7 @@ export function parseDtcg(json: unknown, prefix = '', file = ''): TokensJsonMeta
         raw.push({
           path: [...path, key],
           value: child.$value,
+          ref: typeof child.$ref === 'string' ? child.$ref : undefined,
           type: typeof child.$type === 'string' ? child.$type : undefined,
           groupType,
           description: plainText(child.$description),
@@ -165,8 +202,9 @@ export function parseDtcg(json: unknown, prefix = '', file = ''): TokensJsonMeta
   const names = new Set<string>();
   let skipped = 0;
   for (const token of raw) {
-    // `$root` is the token of the group itself: the name has the group's path
-    const segments = token.path.at(-1) === '$root' ? token.path.slice(0, -1) : token.path;
+    // `$root` is the token of the group itself: the name has the group's path, and it is in that group
+    const isRoot = token.path.at(-1) === '$root';
+    const segments = isRoot ? token.path.slice(0, -1) : token.path;
     const name = `--${[...head, ...segments].join('-')}`;
     if (segments.length === 0 || !segments.every((s) => SEGMENT.test(s)) || !isTokenName(name)) {
       skipped++;
@@ -180,7 +218,7 @@ export function parseDtcg(json: unknown, prefix = '', file = ''): TokensJsonMeta
     const type = typeOf(token, byPath);
     tokens.push({
       name,
-      group: segments.slice(0, -1),
+      group: isRoot ? segments : segments.slice(0, -1),
       ...(token.description ? { description: token.description } : {}),
       ...(type !== undefined && DTCG_TYPE.test(type) ? { dtcgType: type } : {}),
     });
@@ -291,7 +329,7 @@ export function describeTokens(tokens: Token[], meta: TokensJsonMeta): Described
         ...token,
         type: known && token.type === 'other' ? fileType : token.type,
         ...(entry.description ? { description: entry.description } : {}),
-        ...(entry.group.length > 0 ? { group: entry.group } : {}),
+        group: entry.group,
         ...(groupDescription ? { groupDescription } : {}),
         ...(entry.dtcgType ? { dtcgType: entry.dtcgType } : {}),
         ...(disagree
@@ -312,7 +350,10 @@ const TOKENS_FILE_DEFAULT = 'tokens.json';
 
 /**
  * Turns the addon options `tokensFile` and `tokensPrefix` into what the server reads. A value that
- * is not usable is reported in `warnings` and the default is used, as for `features`
+ * is not usable is reported in `warnings` and the default is used, as for `features`. The file is
+ * named relative to the folder Storybook runs in, with the extension the format recommends (`.json`
+ * or `.tokens`); a path with ".." is fine here, since the server reads only a file that is inside
+ * the project once links are followed (`node/tokens-json.ts`)
  */
 export function resolveTokensOptions(options: { tokensFile?: unknown; tokensPrefix?: unknown }) {
   const warnings: string[] = [];
@@ -322,14 +363,13 @@ export function resolveTokensOptions(options: { tokensFile?: unknown; tokensPref
     const ok =
       typeof tokensFile === 'string' &&
       tokensFile.length <= 200 &&
-      /\.json$/i.test(tokensFile) &&
+      /\.(json|tokens)$/i.test(tokensFile) &&
       !/[\u0000-\u001f]/.test(tokensFile) &&
-      !/^([\\/]|[A-Za-z]:)/.test(tokensFile) &&
-      !tokensFile.split(/[\\/]/).includes('..');
+      !/^([\\/]|[A-Za-z]:)/.test(tokensFile);
     if (ok) file = tokensFile;
     else {
       warnings.push(
-        `The "tokensFile" option must be a path of a .json file inside the project (not absolute, no ".."); "${TOKENS_FILE_DEFAULT}" is used`,
+        `The "tokensFile" option must be the path of a .json or .tokens file, relative to the folder Storybook runs in (not absolute); "${TOKENS_FILE_DEFAULT}" is used`,
       );
     }
   }

@@ -1,4 +1,5 @@
-import { readFile, realpath, stat } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { type FileHandle, open, realpath } from 'node:fs/promises';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { getProjectRoot } from 'storybook/internal/common';
 import { parseDtcg, type TokensJsonMeta } from '../shared/tokens-json.ts';
@@ -11,38 +12,69 @@ import { StoryEditorError } from './story-file.ts';
 /** A file bigger than this is refused, not cut */
 export const MAX_TOKENS_FILE_BYTES = 2_000_000;
 
+const tooLarge = (file: string) =>
+  new StoryEditorError(`${file} is too large (max ${MAX_TOKENS_FILE_BYTES / 1_000_000} MB)`);
+
+/** The whole file, or nothing when it is longer than `max` bytes (it can grow while it is read) */
+async function readUpTo(handle: FileHandle, max: number) {
+  const buffer = Buffer.allocUnsafe(max + 1);
+  let length = 0;
+  while (length <= max) {
+    const { bytesRead } = await handle.read(buffer, length, max + 1 - length, length);
+    if (bytesRead === 0) break;
+    length += bytesRead;
+  }
+  return length > max ? undefined : buffer.subarray(0, length);
+}
+
 /**
  * `file` is relative to `cwd` (the folder Storybook runs in) and is read only when it is a regular
  * file that, with links followed, is inside the project. The messages are fixed: `JSON.parse`
- * quotes the text of the file in its own, and the answer goes to the preview too
+ * quotes the text of the file in its own, and the answer goes to the preview too.
+ *
+ * The check is of the path, and the read is of what was opened: the file is opened without
+ * following a link at the end of its path (and without waiting for a writer, were it turned into a
+ * pipe), looked at through the handle (a regular file, not too large), and the path is checked
+ * again before it is read, so that a folder that was swapped for a link in between is noticed. This
+ * guards against a link that leads out of the project, not against someone who can write in it
+ * (they could write the file itself). `afterOpen` is for tests.
  */
 export async function readTokensJson(
   file: string,
   prefix: string,
   cwd = process.cwd(),
   root = getProjectRoot(),
+  afterOpen?: () => Promise<void>,
 ): Promise<TokensJsonMeta> {
-  const real = await realpath(resolve(cwd, file)).catch(() => {
-    throw new StoryEditorError(`${file} was not found`);
+  const real = await realpath(resolve(cwd, file)).catch((error: NodeJS.ErrnoException) => {
+    throw new StoryEditorError(
+      error?.code === 'ENOENT' || error?.code === 'ENOTDIR'
+        ? `${file} was not found`
+        : `${file} could not be read`,
+    );
   });
   const fromRoot = relative(await realpath(root), real);
   if (isAbsolute(fromRoot) || fromRoot.split(/[\\/]/)[0] === '..') {
     throw new StoryEditorError(`${file} is outside the project`);
   }
-  const info = await stat(real);
-  if (!info.isFile()) throw new StoryEditorError(`${file} is not a file`);
-  if (info.size > MAX_TOKENS_FILE_BYTES) {
-    throw new StoryEditorError(
-      `${file} is too large (max ${MAX_TOKENS_FILE_BYTES / 1_000_000} MB)`,
-    );
+  const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
+  const handle = await open(real, flags).catch(() => {
+    throw new StoryEditorError(`${file} could not be read`);
+  });
+  let buffer: Buffer | undefined;
+  try {
+    const info = await handle.stat();
+    if (!info.isFile()) throw new StoryEditorError(`${file} is not a file`);
+    if (info.size > MAX_TOKENS_FILE_BYTES) throw tooLarge(file);
+    await afterOpen?.();
+    if ((await realpath(real).catch(() => undefined)) !== real) {
+      throw new StoryEditorError(`${file} changed while it was being read`);
+    }
+    buffer = await readUpTo(handle, MAX_TOKENS_FILE_BYTES);
+  } finally {
+    await handle.close();
   }
-  const buffer = await readFile(real);
-  // The file can grow between the check and the read
-  if (buffer.length > MAX_TOKENS_FILE_BYTES) {
-    throw new StoryEditorError(
-      `${file} is too large (max ${MAX_TOKENS_FILE_BYTES / 1_000_000} MB)`,
-    );
-  }
+  if (!buffer) throw tooLarge(file);
   let json: unknown;
   try {
     json = JSON.parse(buffer.toString('utf8').replace(/^\uFEFF/, ''));

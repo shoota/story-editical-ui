@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, realpath, symlink, writeFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { chmod, mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
@@ -9,6 +10,7 @@ import type { Token } from '../src/shared/tokens.ts';
 import {
   describeTokens,
   MAX_JSON_DEPTH,
+  MAX_JSON_GROUPS,
   MAX_JSON_NODES,
   MAX_JSON_TOKENS,
   parseDtcg,
@@ -68,7 +70,8 @@ describe('tokens file: the format', () => {
     });
     assert.deepEqual(names(meta), ['--spacing', '--spacing-small', '--spacing-large']);
     assert.deepEqual(meta.groups, [{ path: ['spacing'], description: 'Base spacing scale' }]);
-    assert.deepEqual(byName(meta, '--spacing')?.group, []);
+    // The token of a group is in that group (a heading above it says which)
+    assert.deepEqual(byName(meta, '--spacing')?.group, ['spacing']);
     assert.deepEqual(byName(meta, '--spacing-small')?.group, ['spacing']);
     assert.equal(byName(meta, '--spacing-small')?.description, 'Small');
     assert.equal(byName(meta, '--spacing-large')?.dtcgType, 'dimension');
@@ -134,6 +137,68 @@ describe('tokens file: the format', () => {
     });
     assert.equal(byName(meta, '--b')?.dtcgType, 'shadow');
     assert.equal(byName(meta, '--c')?.dtcgType, 'shadow');
+  });
+
+  test('a token written with $ref in place of $value is a token, and has the type of its target', () => {
+    // Examples 21 and 32 of the format: `{ "$ref": "#/base" }` and `{ "$ref": "#/colors/blue/$value", "$type": "color" }`
+    const meta = parseDtcg({
+      base: { $type: 'dimension', $value: { value: 1, unit: 'px' } },
+      alias: { $ref: '#/base' },
+      colors: { blue: { $type: 'color', $value: '#00f' } },
+      semantic: {
+        primary: { $ref: '#/colors/blue/$value', $description: 'Primary' },
+        own: { $ref: '#/colors/blue/$value', $type: 'number' },
+        part: { $ref: '#/colors/blue/$value/components/0' },
+        escaped: { $ref: '#/a~1b/c~0d' },
+        gone: { $ref: '#/nothing/here' },
+        notPointer: { $ref: 'colors.blue' },
+      },
+      'a/b': { 'c~d': { $type: 'duration', $value: 1 } },
+    });
+    assert.deepEqual(names(meta), [
+      '--base',
+      '--alias',
+      '--colors-blue',
+      '--semantic-primary',
+      '--semantic-own',
+      '--semantic-part',
+      '--semantic-escaped',
+      '--semantic-gone',
+      '--semantic-notPointer',
+    ]);
+    assert.equal(byName(meta, '--alias')?.dtcgType, 'dimension');
+    assert.equal(byName(meta, '--semantic-primary')?.dtcgType, 'color');
+    assert.equal(byName(meta, '--semantic-primary')?.description, 'Primary');
+    assert.equal(byName(meta, '--semantic-own')?.dtcgType, 'number');
+    assert.equal(byName(meta, '--semantic-part')?.dtcgType, 'color');
+    assert.equal(byName(meta, '--semantic-gone')?.dtcgType, undefined);
+    assert.equal(byName(meta, '--semantic-notPointer')?.dtcgType, undefined);
+    // Its description is its own, not a group's
+    assert.deepEqual(meta.groups, []);
+    assert.equal(meta.extended, 0);
+  });
+
+  test('an object with $ref and tokens of its own is a group that takes from another, and is counted', () => {
+    const meta = parseDtcg({
+      button: { background: { $value: '#fff' } },
+      primary: { $ref: '#/button', $description: 'Like button', text: { $value: '#000' } },
+    });
+    assert.deepEqual(names(meta), ['--button-background', '--primary-text']);
+    assert.equal(meta.extended, 1);
+    assert.deepEqual(meta.groups, [{ path: ['primary'], description: 'Like button' }]);
+  });
+
+  test('a pointer that points at itself, or at a loop, does not hang', () => {
+    const meta = parseDtcg({
+      $type: 'color',
+      a: { $ref: '#/b' },
+      b: { $ref: '#/a' },
+      c: { $ref: '#/c' },
+    });
+    assert.deepEqual(
+      meta.tokens.map((t) => t.dtcgType),
+      ['color', 'color', 'color'],
+    );
   });
 
   test('the names of the format are written as custom properties, and the prefix goes first', () => {
@@ -286,6 +351,77 @@ describe('tokens file: a file that is not what it should be', () => {
     assert.equal(byName(meta, '--b')?.description, undefined);
   });
 
+  test('the characters that are not drawn, or draw blank, or reorder text, are not kept', () => {
+    const hidden = [
+      '\u00ad',
+      '\u034f',
+      '\u061c',
+      '\u115f',
+      '\u1160',
+      '\u180e',
+      '\u200b',
+      '\u200e',
+      '\u200f',
+      '\u202a',
+      '\u202e',
+      '\u2066',
+      '\u2069',
+      '\u2800',
+      '\u3164',
+      '\ufeff',
+      '\uffa0',
+      '\ufff9',
+      '\u{e0041}',
+      '\u{e007f}',
+      '\u0085',
+      '\u009f',
+      '\u007f',
+    ];
+    for (const char of hidden) {
+      assert.equal(plainText(`a${char}b`), 'a b', `U+${char.codePointAt(0)?.toString(16)}`);
+    }
+    // An emoji keeps its variation selector, and a letter with an accent keeps its mark
+    assert.equal(plainText('\u2764\ufe0f ok'), '\u2764\ufe0f ok');
+    assert.equal(plainText('e\u0301'), 'e\u0301');
+  });
+
+  test('a cut text does not end in half of a character that takes two units', () => {
+    const smile = '\u{1f600}';
+    // 299 units, then a pair that would be cut in the middle
+    const text = `${'a'.repeat(298)}${smile}${smile}`;
+    const cutText = plainText(text) ?? '';
+    assert.equal(cutText.length, 299);
+    assert.ok(cutText.endsWith('\u2026'));
+    assert.equal(cutText.slice(0, 298), 'a'.repeat(298));
+    // No lone half is left in any cut
+    for (let n = 290; n < 310; n++) {
+      const out = plainText(`${'a'.repeat(n)}${smile}${smile}`) ?? '';
+      assert.ok(
+        !/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(out),
+        String(n),
+      );
+      assert.ok(out.length <= 300);
+    }
+  });
+
+  test('a group whose name cannot be part of a custom property name is not listed', () => {
+    const meta = parseDtcg({
+      'my group': { $description: 'a name with a space', x: { $value: 1 } },
+      fine: { $description: 'listed', y: { $value: 1 } },
+      [`${'k'.repeat(1500)}`]: { $description: 'a very long name', z: { $value: 1 } },
+    });
+    assert.deepEqual(meta.groups, [{ path: ['fine'], description: 'listed' }]);
+    // Their tokens are left out as well (the names cannot be used)
+    assert.deepEqual(names(meta), ['--fine-y']);
+    assert.equal(meta.skipped, 2);
+  });
+
+  test('more groups than are read are cut', () => {
+    const many: Record<string, unknown> = {};
+    for (let i = 0; i < MAX_JSON_GROUPS + 50; i++) many[`g${i}`] = { $description: 'd' };
+    assert.equal(parseDtcg(many).groups.length, MAX_JSON_GROUPS);
+  });
+
   test('a $type that is not a name is not kept, and a $type that is not a string is ignored', () => {
     const meta = parseDtcg({
       a: { $value: 1, $type: 'color; background: red' },
@@ -302,12 +438,12 @@ describe('tokens file: a file that is not what it should be', () => {
 
   test("the types of the format are the addon's, and the others are other", () => {
     assert.deepEqual(
-      ['color', 'dimension', 'number', 'fontWeight', 'duration', 'fontFamily', 'shadow'].map(
-        tokenTypeOf,
-      ),
-      ['color', 'length', 'number', 'number', 'duration', 'font', 'shadow'],
+      ['color', 'dimension', 'number', 'duration', 'fontFamily', 'shadow'].map(tokenTypeOf),
+      ['color', 'length', 'number', 'duration', 'font', 'shadow'],
     );
     for (const type of [
+      // A weight can be a word (`bold`), which is no number: the page's reading decides
+      'fontWeight',
       'cubicBezier',
       'border',
       'transition',
@@ -373,6 +509,22 @@ describe('tokens file: what it says about the tokens of the page', () => {
     assert.equal(done.tokens.length, 3);
   });
 
+  test('a token of the file at its top level has an empty group, and one the file does not know has none', () => {
+    const done = describeTokens(
+      catalog(
+        ['--unused', 'color', 'red'],
+        ['--elsewhere', 'color', 'blue'],
+        ['--color-brand', 'color', '#06c'],
+      ),
+      meta,
+    );
+    const byTokenName = (name: string) => done.tokens.find((t) => t.name === name);
+    assert.deepEqual(byTokenName('--unused')?.group, []);
+    assert.equal(byTokenName('--elsewhere')?.group, undefined);
+    assert.ok(!('group' in (byTokenName('--elsewhere') ?? {})));
+    assert.deepEqual(byTokenName('--color-brand')?.group, ['color']);
+  });
+
   test("the kind of value stays the browser's, and a disagreement is a note", () => {
     const done = describeTokens(catalog(['--color-brand', 'length', '4px']), meta);
     assert.equal(done.tokens[0].type, 'length');
@@ -393,7 +545,8 @@ describe('tokens file: what it says about the tokens of the page', () => {
     );
     assert.equal(done.tokens[0].type, 'color');
     assert.equal(done.tokens[0].typeNote, undefined);
-    assert.equal(done.tokens[1].type, 'number');
+    // A weight written as a word stays what the browser says: it is no number, and is not offered where a number is
+    assert.equal(done.tokens[1].type, 'other');
     // No $type there: still other
     assert.equal(done.tokens[2].type, 'other');
   });
@@ -570,6 +723,21 @@ describe('tokens file: the addon options', () => {
     const answer = resolveTokensOptions({ tokensFile: 'design/tokens.json', tokensPrefix: 'ds' });
     assert.deepEqual(answer, { file: 'design/tokens.json', prefix: 'ds', warnings: [] });
     assert.equal(resolveTokensOptions({ tokensFile: 'a\\b.JSON' }).file, 'a\\b.JSON');
+    // The extensions the format recommends
+    assert.equal(resolveTokensOptions({ tokensFile: 'design.tokens' }).file, 'design.tokens');
+    assert.equal(resolveTokensOptions({ tokensFile: 'design.tokens.json' }).warnings.length, 0);
+  });
+
+  test('a path that goes up is fine here: the server reads only a file inside the project', () => {
+    for (const up of [
+      '../tokens.json',
+      'a/../../tokens.json',
+      'a\\..\\tokens.json',
+      '../design/x.tokens',
+    ]) {
+      const answer = resolveTokensOptions({ tokensFile: up });
+      assert.deepEqual(answer, { file: up, prefix: '', warnings: [] }, up);
+    }
   });
 
   test('a file that is not usable is reported and the default is used', () => {
@@ -578,10 +746,8 @@ describe('tokens file: the addon options', () => {
       '\\\\host\\share\\tokens.json',
       'C:\\tokens.json',
       'c:tokens.json',
-      '../tokens.json',
-      'a/../../tokens.json',
-      'a\\..\\tokens.json',
       'tokens.txt',
+      'tokens.json.txt',
       'tokens',
       '',
       'a\nb.json',
@@ -714,6 +880,91 @@ describe('tokens file: the server reads it', () => {
     );
   });
 
+  test('a file in a folder above the one Storybook runs in is read when it is inside the project', async () => {
+    const { dir, app } = await project();
+    await mkdir(join(dir, 'shared'));
+    await writeFile(join(dir, 'shared/t.tokens'), JSON.stringify({ a: { $value: 1 } }));
+    // The project is `dir` (as a repository root is), Storybook runs in `app`
+    assert.equal((await readTokensJson('../shared/t.tokens', '', app, dir)).tokens.length, 1);
+    // Were the project `app`, it is outside
+    await assert.rejects(
+      readTokensJson('../shared/t.tokens', '', app, app),
+      /is outside the project/,
+    );
+  });
+
+  test('a name that only starts like the way up is a name', async () => {
+    const { dir } = await project();
+    await writeFile(join(dir, '..hidden.json'), JSON.stringify({ a: { $value: 1 } }));
+    assert.equal((await readTokensJson('..hidden.json', '', dir, dir)).tokens.length, 1);
+  });
+
+  test('the project may be named by a link', async () => {
+    const { dir } = await project();
+    await writeFile(join(dir, 'tokens.json'), JSON.stringify({ a: { $value: 1 } }));
+    const alias = join(
+      await realpath(await mkdtemp(join(tmpdir(), 'story-editor-alias-'))),
+      'project',
+    );
+    await symlink(dir, alias);
+    assert.equal((await readTokensJson('tokens.json', '', alias, alias)).tokens.length, 1);
+    assert.equal((await readTokensJson('tokens.json', '', dir, alias)).tokens.length, 1);
+  });
+
+  test('a folder that is swapped for a link to outside after the check is noticed', async () => {
+    const { dir, app } = await project();
+    await mkdir(join(app, 'design'));
+    await writeFile(join(app, 'design/tokens.json'), JSON.stringify({ a: { $value: 1 } }));
+    const outside = join(dir, 'elsewhere');
+    await mkdir(outside);
+    await writeFile(join(outside, 'tokens.json'), JSON.stringify({ secret: { $value: 1 } }));
+    let message = '';
+    await readTokensJson('design/tokens.json', '', app, app, async () => {
+      await rename(join(app, 'design'), join(app, 'design-moved'));
+      await symlink(outside, join(app, 'design'));
+    }).catch((error: Error) => {
+      message = error.message;
+    });
+    assert.equal(message, 'design/tokens.json changed while it was being read');
+  });
+
+  test(
+    'what is not a regular file is refused without being read: a pipe, a device',
+    { skip: process.platform === 'win32' },
+    async () => {
+      const { app } = await project();
+      execFileSync('mkfifo', [join(app, 'pipe.json')]);
+      const timeout = new Promise<string>((resolve) => setTimeout(() => resolve('HUNG'), 5000));
+      const refused = readTokensJson('pipe.json', '', app, app).then(
+        () => 'READ',
+        (error: Error) => error.message,
+      );
+      // Nothing writes to the pipe: reading it would never end
+      assert.equal(await Promise.race([refused, timeout]), 'pipe.json is not a file');
+      // A link to a device that never ends is outside the project, and is not followed
+      await symlink('/dev/zero', join(app, 'zero.json'));
+      await assert.rejects(
+        readTokensJson('zero.json', '', app, app),
+        /zero\.json is outside the project/,
+      );
+    },
+  );
+
+  test(
+    'a file that cannot be opened is said so, not that it is not there',
+    { skip: process.platform === 'win32' || process.getuid?.() === 0 },
+    async () => {
+      const { app } = await project();
+      await writeFile(join(app, 'locked.json'), '{}');
+      await chmod(join(app, 'locked.json'), 0);
+      await assert.rejects(readTokensJson('locked.json', '', app, app), {
+        message: 'locked.json could not be read',
+      });
+      await chmod(join(app, 'locked.json'), 0o644);
+      await rm(join(app, 'locked.json'));
+    },
+  );
+
   test('a file that is JSON but not tokens has none', async () => {
     const { dir } = await project();
     await writeFile(
@@ -721,7 +972,14 @@ describe('tokens file: the server reads it', () => {
       JSON.stringify({ name: 'x', version: '1', scripts: { a: 'b' }, dependencies: { c: '1' } }),
     );
     const meta = await readTokensJson('package.json', '', dir, dir);
-    assert.deepEqual(meta.tokens, []);
-    assert.equal(JSON.stringify(meta).includes('scripts'), false);
+    // Nothing of the file is in the answer: no token, no group, only what was asked
+    assert.deepEqual(meta, {
+      file: 'package.json',
+      tokens: [],
+      groups: [],
+      skipped: 0,
+      truncated: false,
+      extended: 0,
+    });
   });
 });

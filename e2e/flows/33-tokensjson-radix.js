@@ -71,8 +71,8 @@ async (page) => {
       const described = rows.filter((r) => r.name || r.group).slice(0, 27);
       out.data.firstRows = described.map((r) => (r.group ? `[${r.group}]` : r.name));
       expect(
-        'the groups of the file come first, in the order of the file, with their names',
-        JSON.stringify(rows.filter((r) => r.group).map((r) => r.group)) === JSON.stringify(['space', 'radius', 'font-size']),
+        'the groups of the file come first, in the order of the file, with their names, and then the others under a label of their own',
+        JSON.stringify(rows.filter((r) => r.group).map((r) => r.group)) === JSON.stringify(['space', 'radius', 'font-size', 'Other tokens']),
         rows.filter((r) => r.group).map((r) => r.group),
       );
       expect(
@@ -82,8 +82,13 @@ async (page) => {
         described.slice(0, 10).map((r) => r.group ?? r.name),
       );
       expect('the label of a group carries the description of the group', rows[0]?.title === 'Spacing scale: margins, padding and gaps', rows[0]);
-      const afterGroups = rows.slice(rows.findIndex((r) => r.group === 'font-size') + 10);
-      expect('the tokens the file does not describe follow, under no group', afterGroups.length > 20 && afterGroups.every((r) => !r.group), afterGroups.slice(0, 3));
+      const other = rows.findIndex((r) => r.group === 'Other tokens');
+      const afterGroups = rows.slice(other + 1);
+      expect(
+        'the label of the others comes right after the nine of the last group, and what follows is the page\'s own, with no description',
+        other === rows.findIndex((r) => r.group === 'font-size') + 10 && afterGroups.length > 20 && afterGroups.every((r) => !r.group && r.note === null),
+        [other, afterGroups.slice(0, 3)],
+      );
       const space1 = rows.find((r) => r.name === '--space-1');
       const space2 = rows.find((r) => r.name === '--space-2');
       expect('a token with a description shows it under its name, and in its tooltip', space1?.note === 'Smallest step of the scale' && space1.title.startsWith('Smallest step of the scale\n'), space1);
@@ -102,7 +107,7 @@ async (page) => {
       const byGroup = await names();
       out.data.byGroupFirst = byGroup.slice(0, 7);
       expect(
-        'the name of a group finds its tokens, in the order of the file',
+        'a word that is in the names of many tokens finds the ones the file describes first, in its order',
         JSON.stringify(byGroup.slice(0, 6)) === JSON.stringify([1, 2, 3, 4, 5, 6].map((i) => `--radius-${i}`)),
         byGroup.slice(0, 7),
       );
@@ -132,6 +137,7 @@ async (page) => {
         colors.slice(1, 13),
       );
       expect('a step says what it is for', colors[12]?.note === 'High-contrast text', colors[12]);
+      expect('the page\'s other colors follow, under a label of their own', colors[13]?.group === 'Other tokens' && colors[14]?.note === null, colors.slice(13, 15));
       expect('a length token is not offered for a color', !(await names()).includes('--space-1'));
       await popover.getByRole('textbox', { name: 'Search tokens' }).fill('high-contrast');
       await page.waitForTimeout(300);

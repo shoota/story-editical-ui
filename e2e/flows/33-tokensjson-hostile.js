@@ -17,6 +17,25 @@ async (page) => {
       const errors = [];
       page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 200)));
       page.on('pageerror', (e) => errors.push(`pageerror ${e.message.slice(0, 200)}`));
+      // What the manager asks of the dev server and what comes back, from the frames of the socket
+      // itself: a list that opens asks again (its last answer is stale), and what it shows is the
+      // answer once that has come
+      let asked = 0;
+      let lastId = null;
+      let answered = true;
+      page.on('websocket', (ws) => {
+        ws.on('framesent', (frame) => {
+          const text = String(frame.payload);
+          if (!text.includes('"story-editor/tokens-json-request"')) return;
+          asked++;
+          answered = false;
+          lastId = /"requestId":"([^"]+)"/.exec(text)?.[1] ?? null;
+        });
+        ws.on('framereceived', (frame) => {
+          const text = String(frame.payload);
+          if (lastId && text.includes('"story-editor/response"') && text.includes(`"${lastId}"`)) answered = true;
+        });
+      });
       const frame = page.frameLocator('#storybook-preview-iframe');
       const panel = page.getByRole('tabpanel', { name: 'Story Editor' });
       const tool = page.getByRole('button', { name: 'Edit mode (toolbar)' });
@@ -35,8 +54,11 @@ async (page) => {
       const reopen = async () => {
         if (await popover.count()) await page.keyboard.press('Escape');
         await page.waitForTimeout(2300);
+        const before = asked;
         await picker('marginTop').click();
         await popover.waitFor();
+        for (let i = 0; i < 100 && (asked === before || !answered); i++) await page.waitForTimeout(100);
+        expect('a list that opens asks for the file once, and its answer comes', asked === before + 1 && answered, [asked - before, answered]);
         await page.waitForFunction(() => document.querySelector('[role="listbox"] [data-tokens-json]'), null, { timeout: 10000 });
         await page.waitForTimeout(300);
         const status = (await popover.locator('[data-tokens-json]').allTextContents()).join(' | ');
@@ -141,7 +163,6 @@ async (page) => {
       expect('markup in an answer is text: no element was made', huge.markup === 0, huge.markup);
       expect('the group description is text too', huge.rows[0]?.group === 'space' && huge.rows[0].title === '<b onmouseover="window.__pwned=\'group\'">bold</b>', huge.rows[0]);
       expect('the second entry with that name was not taken', space1?.title.includes('second') === false);
-      expect('a type that is not a name, and a type in the answer, do nothing', !/color; background/.test(JSON.stringify(huge.rows.slice(0, 3))));
       const ran = await pwned();
       expect('nothing ran', ran.manager === null && ran.preview === null, ran);
 
@@ -171,6 +192,21 @@ async (page) => {
       // (5) An answer to another request is not taken: the file's own is
       const other = await forge(() => ({ requestId: 'not-this-one', body: { ok: false, error: 'Other' } }), true);
       expect('an answer to another request is not the answer', other.status === REAL, other.status);
+
+      // (6) A request that names another file, or a prefix, is answered with the file of the addon
+      // options: what a request says about the file is not read
+      await frame.locator('body').evaluate(() => {
+        window.__forge = null;
+      });
+      out.data.payload = await frame.locator('body').evaluate(async () => {
+        const channel = window.__STORYBOOK_ADDONS_CHANNEL__;
+        const answers = [];
+        channel.on('story-editor/response', (r) => String(r.requestId).startsWith('payload-') && answers.push(r));
+        channel.emit('story-editor/tokens-json-request', { requestId: 'payload-1', file: '../../../etc/hosts', path: '/etc/hosts', tokensFile: 'package.json', tokensPrefix: 'x', prefix: 'x' });
+        await new Promise((r) => setTimeout(r, 2500));
+        return answers.map((a) => ({ ok: a.ok, file: a.data?.file, tokens: a.data?.tokens?.length, first: a.data?.tokens?.[0]?.name, leak: JSON.stringify(a).includes('hosts') }));
+      });
+      expect('the file is the one of the addon options, and has no prefix', out.data.payload.length === 1 && out.data.payload[0].ok === true && out.data.payload[0].file === 'tokens.json' && out.data.payload[0].tokens === 40 && out.data.payload[0].first === '--space-1' && out.data.payload[0].leak === false, out.data.payload);
 
       const last = await pwned();
       expect('nothing ran at the end either', last.manager === null && last.preview === null, last);

@@ -31,6 +31,17 @@ const Toggle = styled.button<{ active: boolean; warn: boolean }>(({ theme, activ
 
 const MAX_SHOWN = 60;
 
+/**
+ * The label of the group a token is listed under: the file's group, "Ungrouped" for a token of the
+ * file at its top level, and "Other tokens" for the page's tokens that the file does not describe
+ * (only when it describes some, so that the list of a page with no file has no labels)
+ */
+function groupLabel(token: DescribedToken | undefined, someDescribed: boolean) {
+  if (!token) return undefined;
+  if (token.group === undefined) return someDescribed ? 'Other tokens' : undefined;
+  return token.group.length > 0 ? token.group.join(' / ') : 'Ungrouped';
+}
+
 const GroupLabel = styled.div(({ theme }) => ({
   padding: '4px 4px 1px',
   fontSize: 10,
@@ -103,8 +114,7 @@ export function TokenPicker(props: {
             !needle ||
             t.name.toLowerCase().includes(needle) ||
             t.value.toLowerCase().includes(needle) ||
-            t.description?.toLowerCase().includes(needle) ||
-            t.group?.join(' ').toLowerCase().includes(needle),
+            t.description?.toLowerCase().includes(needle),
         )
         .slice(0, MAX_SHOWN),
     [fitting, needle],
@@ -161,8 +171,8 @@ export function TokenPicker(props: {
           />
           <List>
             {shown.map((token, index) => {
-              const group = token.group?.join(' / ');
-              const heading = group !== undefined && group !== shown[index - 1]?.group?.join(' / ');
+              const group = groupLabel(token, Boolean(described?.described));
+              const heading = group !== undefined && group !== groupLabel(shown[index - 1], true);
               return (
                 <React.Fragment key={token.name}>
                   {heading && (
@@ -192,11 +202,7 @@ export function TokenPicker(props: {
                     )}
                     <span className="name">{token.name}</span>
                     <span className="value">{token.value}</span>
-                    {token.typeNote && (
-                      <span role="img" aria-label={token.typeNote}>
-                        {'\u26a0'}
-                      </span>
-                    )}
+                    {token.typeNote && <span aria-hidden="true">{'\u26a0'}</span>}
                     {token.description && <span className="note">{token.description}</span>}
                   </Item>
                 </React.Fragment>
@@ -221,7 +227,7 @@ export function TokenPicker(props: {
             </Item>
           )}
           {fromFile && file && (
-            <span style={{ fontSize: 10, opacity: 0.7 }} data-tokens-json="">
+            <span role="status" style={{ fontSize: 10, opacity: 0.7 }} data-tokens-json="">
               {file.meta
                 ? [
                     `${file.meta.file || 'The tokens file'}: ${described?.described ?? 0} of ${file.meta.tokens.length} tokens are declared in the stylesheets`,
@@ -229,7 +235,7 @@ export function TokenPicker(props: {
                       ? `${file.meta.skipped} could not be used as a custom property name`
                       : '',
                     file.meta.extended > 0
-                      ? `${file.meta.extended} group(s) use $extends, which is not read`
+                      ? `${file.meta.extended} group(s) use $extends or $ref, which is not read`
                       : '',
                     file.meta.truncated ? 'only part of the file was read' : '',
                   ]

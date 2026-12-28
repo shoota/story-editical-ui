@@ -90,14 +90,18 @@ export const experimental_serverChannel = async (
     );
   }
 
-  const handle = <T>(event: string, run: (request: T) => Promise<unknown>) => {
+  // `expected` is for a handler whose own refusals are not news (it says them once itself): only
+  // what it did not expect is logged here
+  const handle = <T>(event: string, run: (request: T) => Promise<unknown>, expected = false) => {
     channel.on(event, async (request: T & { requestId: string }) => {
       const requestId = request?.requestId;
       let response: ResponsePayload;
       try {
         response = { requestId, ok: true, data: await run(request) };
       } catch (error) {
-        logger.error(`[story-editor] ${error instanceof Error ? error.stack : String(error)}`);
+        if (!(expected && error instanceof StoryEditorError)) {
+          logger.error(`[story-editor] ${error instanceof Error ? error.stack : String(error)}`);
+        }
         response = {
           requestId,
           ok: false,
@@ -127,12 +131,33 @@ export const experimental_serverChannel = async (
 
   // Read at each request, so a change of the file shows the next time the token picker opens. The
   // request carries no path: the file is the one the addon option names
-  handle(EVENTS.TOKENS_JSON_REQUEST, async () => {
-    if (!features.tokensJson) {
-      throw new StoryEditorError('Reading a tokens file is turned off (addon option "features")');
-    }
-    return readTokensJson(tokensOptions.file, tokensOptions.prefix);
-  });
+  // (the one that is in flight is shared, so that requests that come in a crowd read it once, and a
+  // failure is told once per message, since the picker asks each time it opens)
+  let tokensRead: Promise<unknown> | undefined;
+  const tokensFailures = new Set<string>();
+  handle(
+    EVENTS.TOKENS_JSON_REQUEST,
+    async () => {
+      if (!features.tokensJson) {
+        throw new StoryEditorError('Reading a tokens file is turned off (addon option "features")');
+      }
+      tokensRead ??= readTokensJson(tokensOptions.file, tokensOptions.prefix).finally(() => {
+        tokensRead = undefined;
+      });
+      try {
+        const meta = await tokensRead;
+        tokensFailures.clear();
+        return meta;
+      } catch (error) {
+        if (error instanceof StoryEditorError && !tokensFailures.has(error.message)) {
+          tokensFailures.add(error.message);
+          logger.warn(`[story-editor] ${error.message}`);
+        }
+        throw error;
+      }
+    },
+    true,
+  );
 
   handle<DuplicateRequest>(EVENTS.DUPLICATE_REQUEST, (request) =>
     serialize(async () => {

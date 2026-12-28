@@ -14,6 +14,12 @@ async (page) => {
   const FILE = path.resolve(process.env.TOKENS_FLOW_FILE ?? 'examples/radix-themes/tokens.json');
   const OUTSIDE = path.join(os.tmpdir(), `story-editor-tokens-flow-${process.pid}.json`);
   const original = fs.readFileSync(FILE, 'utf8');
+  // A run that was killed leaves its last file behind: this is the example's, or nothing is touched
+  try {
+    if (JSON.parse(original).space?.['1']?.$description !== 'Smallest step of the scale') throw new Error();
+  } catch {
+    return { failed: [`${FILE} is not the example's file (a run that was stopped?): git checkout it first`], data: {} };
+  }
   const put = (text) => {
     fs.rmSync(FILE, { force: true, recursive: true });
     fs.writeFileSync(FILE, text);
@@ -27,6 +33,25 @@ async (page) => {
       const errors = [];
       page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 200)));
       page.on('pageerror', (e) => errors.push(`pageerror ${e.message.slice(0, 200)}`));
+      // What the manager asks of the dev server and what comes back, from the frames of the socket
+      // itself: a list that opens asks again (its last answer is stale), and what it shows is the
+      // answer once that has come
+      let asked = 0;
+      let lastId = null;
+      let answered = true;
+      page.on('websocket', (ws) => {
+        ws.on('framesent', (frame) => {
+          const text = String(frame.payload);
+          if (!text.includes('"story-editor/tokens-json-request"')) return;
+          asked++;
+          answered = false;
+          lastId = /"requestId":"([^"]+)"/.exec(text)?.[1] ?? null;
+        });
+        ws.on('framereceived', (frame) => {
+          const text = String(frame.payload);
+          if (lastId && text.includes('"story-editor/response"') && text.includes(`"${lastId}"`)) answered = true;
+        });
+      });
       const frame = page.frameLocator('#storybook-preview-iframe');
       const panel = page.getByRole('tabpanel', { name: 'Story Editor' });
       const tool = page.getByRole('button', { name: 'Edit mode (toolbar)' });
@@ -51,8 +76,11 @@ async (page) => {
       const reopen = async (property = 'marginTop') => {
         if (await popover.count()) await page.keyboard.press('Escape');
         await page.waitForTimeout(2300);
+        const before = asked;
         await picker(property).click();
         await popover.waitFor();
+        for (let i = 0; i < 100 && (asked === before || !answered); i++) await page.waitForTimeout(100);
+        expect('a list that opens asks for the file once, and its answer comes', asked === before + 1 && answered, [asked - before, answered]);
         await page.waitForFunction(
           () => document.querySelector('[role="listbox"] [data-tokens-json]'),
           null,
@@ -94,18 +122,34 @@ async (page) => {
       const edited = JSON.parse(original);
       delete edited.gray;
       edited.space['10'] = { $value: { value: 80, unit: 'px' }, $description: 'Not declared by Radix' };
-      edited.space['1'].$description = 'Changed text';
+      edited.space['2'].$description = 'Changed text';
       edited.ext = { $extends: '{space}', a: { $value: 1 } };
       put(JSON.stringify(edited));
       const changed = await reopen();
       out.data.changed = changed.status;
-      expect('a change of the file shows at the next open', changed.status === 'tokens.json: 28 of 30 tokens are declared in the stylesheets; 1 group(s) use $extends, which is not read.', changed.status);
-      expect('the changed description is the one shown', changed.rows.find((r) => r.name === '--space-1')?.note === 'Changed text', changed.rows.find((r) => r.name === '--space-1'));
+      expect('a change of the file shows at the next open', changed.status === 'tokens.json: 28 of 30 tokens are declared in the stylesheets; 1 group(s) use $extends or $ref, which is not read.', changed.status);
+      expect('the changed description is the one shown', changed.rows.find((r) => r.name === '--space-2')?.note === 'Changed text', changed.rows.find((r) => r.name === '--space-2'));
       const colors = await (async () => {
         await page.keyboard.press('Escape');
         return reopen('backgroundColor');
       })();
       expect('a group that is gone from the file is gone from the list', !colors.groups.includes('gray') && !colors.rows.some((r) => r.note === 'High-contrast text'), colors.groups);
+      await page.keyboard.press('Escape');
+
+      // (2b) A token at the top of the file is under "Ungrouped", written with `$ref` in place of
+      // `$value` as the format allows; the token of a group (`$root`) is counted; the others of the
+      // page are under "Other tokens"
+      const top = JSON.parse(original);
+      delete top.space['1'];
+      top['space-1'] = { $ref: '#/space/2', $description: 'At the top of the file' };
+      top.radius.$root = { $value: { value: 3, unit: 'px' } };
+      put(JSON.stringify(top));
+      const ungrouped = await reopen();
+      out.data.ungrouped = { status: ungrouped.status, groups: ungrouped.groups };
+      expect('the status counts the token written with $ref and the one of the group', ungrouped.status === 'tokens.json: 40 of 41 tokens are declared in the stylesheets.', ungrouped.status);
+      expect('the labels are the groups of the file in its order, "Ungrouped", and "Other tokens"', JSON.stringify(ungrouped.groups) === JSON.stringify(['space', 'radius', 'font-size', 'Ungrouped', 'Other tokens']), ungrouped.groups);
+      const at = ungrouped.rows.findIndex((r) => r.group === 'Ungrouped');
+      expect('the token at the top is the one under "Ungrouped", with its description', ungrouped.rows[at + 1]?.name === '--space-1' && ungrouped.rows[at + 1].note === 'At the top of the file' && ungrouped.rows[at + 2]?.group === 'Other tokens', ungrouped.rows.slice(at, at + 3));
       await page.keyboard.press('Escape');
 
       // (3) What a description holds is text: markup is shown as it was written, a control or a

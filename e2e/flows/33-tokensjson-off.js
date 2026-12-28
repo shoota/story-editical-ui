@@ -78,7 +78,8 @@ async (page) => {
       );
       expect('no group label, no description, no status line', seen.every((s) => s.groups === 0 && s.notes === 0 && s.status === 0), seen.map((s) => [s.groups, s.notes, s.status]));
       expect('the text of the file is nowhere on the page', !((await page.locator('body').innerText()) + (await frame.locator('body').innerText())).includes('LEAK-DESCRIPTION'));
-      expect('the manager never asked for the file', asked === 0, asked);
+      const askedByPickers = asked;
+      expect('the manager never asked for the file', askedByPickers === 0, askedByPickers);
 
       // (2) A forged request: the dev server refuses, and its answer has nothing of the file
       out.data.forged = await frame.locator('body').evaluate(async () => {
@@ -91,6 +92,7 @@ async (page) => {
         return answers.filter((a) => String(a.requestId).startsWith('forged-')).map((a) => ({ id: a.requestId, ok: a.ok, error: a.error, keys: Object.keys(a).sort(), text: JSON.stringify(a) }));
       });
       const forged = out.data.forged;
+      expect('the socket counter sees a request when there is one (both forged requests were sent)', asked === 2, asked);
       expect('both are answered, and refused', forged.length === 2 && forged.every((a) => a.ok === false && /^Reading a tokens file is turned off \(addon option "features"\)$/.test(a.error ?? '')), forged);
       expect('the answers have no data and nothing of the file', forged.every((a) => !a.keys.includes('data') && !/LEAK|primary|hosts/.test(a.text)), forged);
 
