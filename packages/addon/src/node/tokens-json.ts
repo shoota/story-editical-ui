@@ -84,3 +84,34 @@ export async function readTokensJson(
   }
   return parseDtcg(json, prefix, file);
 }
+
+/**
+ * What answers a request for the file. A request that comes while a read is in flight shares it
+ * (the picker asks each time it opens, and a page that sends many would otherwise read the file
+ * as many times), and a read that failed is told once in the terminal until one succeeds (the
+ * same message each time the picker opens is not news). Only what the reader says on purpose
+ * (`StoryEditorError`) is told here; anything else is the caller's to log.
+ */
+export function tokensJsonReader(
+  read: () => Promise<TokensJsonMeta>,
+  tell: (message: string) => void,
+) {
+  let inFlight: Promise<TokensJsonMeta> | undefined;
+  const told = new Set<string>();
+  return async () => {
+    inFlight ??= read().finally(() => {
+      inFlight = undefined;
+    });
+    try {
+      const meta = await inFlight;
+      told.clear();
+      return meta;
+    } catch (error) {
+      if (error instanceof StoryEditorError && !told.has(error.message)) {
+        told.add(error.message);
+        tell(error.message);
+      }
+      throw error;
+    }
+  };
+}

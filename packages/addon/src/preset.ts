@@ -7,7 +7,7 @@ import { type AgentOption, resolveAgentConfig, runAgent } from './node/agent.ts'
 import { sourceStampPlugin } from './node/source-stamp.ts';
 import { resolveExportImports } from './node/export.ts';
 import { createJournal } from './node/journal.ts';
-import { readTokensJson } from './node/tokens-json.ts';
+import { readTokensJson, tokensJsonReader } from './node/tokens-json.ts';
 import { pasteComponent } from './node/paste.ts';
 import { createScreen, screenFile } from './node/screen.ts';
 import { resolveFeatures } from './shared/features.ts';
@@ -131,30 +131,18 @@ export const experimental_serverChannel = async (
 
   // Read at each request, so a change of the file shows the next time the token picker opens. The
   // request carries no path: the file is the one the addon option names
-  // (the one that is in flight is shared, so that requests that come in a crowd read it once, and a
-  // failure is told once per message, since the picker asks each time it opens)
-  let tokensRead: Promise<unknown> | undefined;
-  const tokensFailures = new Set<string>();
+  // (the reads in flight are shared and a failure is told once, see `tokensJsonReader`)
+  const readTokens = tokensJsonReader(
+    () => readTokensJson(tokensOptions.file, tokensOptions.prefix),
+    (message) => logger.warn(`[story-editor] ${message}`),
+  );
   handle(
     EVENTS.TOKENS_JSON_REQUEST,
     async () => {
       if (!features.tokensJson) {
         throw new StoryEditorError('Reading a tokens file is turned off (addon option "features")');
       }
-      tokensRead ??= readTokensJson(tokensOptions.file, tokensOptions.prefix).finally(() => {
-        tokensRead = undefined;
-      });
-      try {
-        const meta = await tokensRead;
-        tokensFailures.clear();
-        return meta;
-      } catch (error) {
-        if (error instanceof StoryEditorError && !tokensFailures.has(error.message)) {
-          tokensFailures.add(error.message);
-          logger.warn(`[story-editor] ${error.message}`);
-        }
-        throw error;
-      }
+      return readTokens();
     },
     true,
   );

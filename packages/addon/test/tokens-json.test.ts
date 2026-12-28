@@ -15,7 +15,13 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
-import { MAX_TOKENS_FILE_BYTES, readTokensJson, readUpTo } from '../src/node/tokens-json.ts';
+import {
+  MAX_TOKENS_FILE_BYTES,
+  readTokensJson,
+  readUpTo,
+  tokensJsonReader,
+} from '../src/node/tokens-json.ts';
+import { StoryEditorError } from '../src/node/story-file.ts';
 import { defaultFeatures, resolveFeatures } from '../src/shared/features.ts';
 import type { Token } from '../src/shared/tokens.ts';
 import {
@@ -1103,5 +1109,83 @@ describe('tokens file: the server reads it', () => {
       truncated: false,
       extended: 0,
     });
+  });
+});
+
+describe('tokens file: what answers a request', () => {
+  const meta = (file: string): TokensJsonMeta => ({
+    file,
+    tokens: [],
+    groups: [],
+    skipped: 0,
+    truncated: false,
+    extended: 0,
+  });
+  const later = () => new Promise<void>((resolve) => setTimeout(resolve, 20));
+
+  test('requests that come while a read is in flight share it, and the next one reads again', async () => {
+    let reads = 0;
+    const answer = tokensJsonReader(
+      async () => {
+        reads++;
+        await later();
+        return meta(`read-${reads}`);
+      },
+      () => {},
+    );
+    const crowd = await Promise.all([answer(), answer(), answer(), answer()]);
+    assert.equal(reads, 1);
+    assert.deepEqual(
+      crowd.map((m) => m.file),
+      ['read-1', 'read-1', 'read-1', 'read-1'],
+    );
+    // A change of the file shows at the next request: the finished read is not kept
+    assert.equal((await answer()).file, 'read-2');
+    assert.equal(reads, 2);
+  });
+
+  test('a failure is told once until a read succeeds, and every request still gets it', async () => {
+    const told: string[] = [];
+    let result: () => Promise<TokensJsonMeta> = async () => {
+      throw new StoryEditorError('a.json was not found');
+    };
+    const answer = tokensJsonReader(
+      () => result(),
+      (message) => told.push(message),
+    );
+    for (let i = 0; i < 3; i++) {
+      await assert.rejects(answer(), { message: 'a.json was not found' });
+    }
+    assert.deepEqual(told, ['a.json was not found']);
+    // Another failure is news
+    result = async () => {
+      throw new StoryEditorError('a.json is not valid JSON');
+    };
+    await assert.rejects(answer(), { message: 'a.json is not valid JSON' });
+    assert.deepEqual(told, ['a.json was not found', 'a.json is not valid JSON']);
+    // After a read that worked, the same failure is told again
+    result = async () => meta('a.json');
+    assert.equal((await answer()).file, 'a.json');
+    result = async () => {
+      throw new StoryEditorError('a.json was not found');
+    };
+    await assert.rejects(answer(), { message: 'a.json was not found' });
+    assert.equal(told.length, 3);
+  });
+
+  test('a failure that the reader did not mean is not told here, and a failed read is not kept', async () => {
+    const told: string[] = [];
+    let fail = true;
+    const answer = tokensJsonReader(
+      async () => {
+        if (fail) throw new TypeError('not meant');
+        return meta('ok.json');
+      },
+      (message) => told.push(message),
+    );
+    await assert.rejects(answer(), { message: 'not meant' });
+    assert.deepEqual(told, []);
+    fail = false;
+    assert.equal((await answer()).file, 'ok.json');
   });
 });
