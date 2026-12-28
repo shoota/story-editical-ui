@@ -16,6 +16,13 @@
 // A module (not a script), so that the copies in two examples do not share a scope
 export {};
 
+// How many elements of each name were made (a page that makes an element twice, or after it was
+// defined late, shows in it): `window.__made = { 'se-card': 2, ... }`
+const made = (element: HTMLElement) => {
+  const counts = ((window as unknown as { __made?: Record<string, number> }).__made ??= {});
+  counts[element.localName] = (counts[element.localName] ?? 0) + 1;
+};
+
 const define = (name: string, element: CustomElementConstructor) => {
   if (!customElements.get(name)) customElements.define(name, element);
 };
@@ -26,6 +33,7 @@ class SeCard extends HTMLElement {
 
   constructor() {
     super();
+    made(this);
     const root = this.attachShadow({ mode: 'open' });
     root.innerHTML = `<style>
       :host { display: block; border: 2px solid rgb(1, 2, 3); }
@@ -61,6 +69,7 @@ class SeBadge extends HTMLElement {
 
   constructor() {
     super();
+    made(this);
     const root = this.attachShadow({ mode: 'open' });
     root.innerHTML = `<style>
       :host { display: inline-block; padding: 0 6px; background: rgb(220, 230, 250); }
@@ -73,6 +82,11 @@ class SeBadge extends HTMLElement {
 }
 
 class SeLate extends HTMLElement {
+  constructor() {
+    super();
+    made(this);
+  }
+
   set items(value: unknown) {
     this.setAttribute('data-got', JSON.stringify(value));
   }

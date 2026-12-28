@@ -61,6 +61,18 @@ async (page) => {
         return match ? JSON.parse(match[1]) : undefined;
       };
 
+      // Storybook's own error right after a story file is created or written ("importers[path] is not
+      // a function": the story is asked for before its index has it). The file is there, so a reload
+      // of the preview shows the story. Only the preview is reloaded: the manager's list of what was
+      // written starts empty again when the manager is reloaded, and the take-backs below need it
+      const heal = async () => {
+        for (let attempt = 0; attempt < 3 && (await frame.getByText('importers[path] is not a function').count()) > 0; attempt++) {
+          out.reloads = (out.reloads ?? 0) + 1;
+          await page.evaluate(() => document.querySelector('#storybook-preview-iframe')?.contentWindow?.location.reload());
+          await page.waitForTimeout(3500);
+        }
+      };
+
       await page.setViewportSize({ width: 1440, height: 1000 });
       await page.goto(`${base}radix-button--solid`, { timeout: 60000 });
       await page.evaluate(() => sessionStorage.clear());
@@ -74,11 +86,16 @@ async (page) => {
       await panel.getByRole('button', { name: 'New screen' }).click();
       await page.waitForFunction((id) => location.search.includes(id), SCREEN, { timeout: 30000 });
       await page.waitForTimeout(2500);
+      await heal();
       await editorTab();
       await editMode(true);
       await insert('WcCard', 'With Items');
       await layer('WcCard').first().getByRole('button').first().click();
       await page.waitForTimeout(700);
+      out.selectedBeforeBadge = {
+        layer: await layer('WcCard').first().getAttribute('aria-selected'),
+        hint: await panel.getByText(/New items go into/).first().innerText().catch(() => 'no hint'),
+      };
       await insert('WcBadge', 'Default');
       out.built = await inside(frame);
       expect(
@@ -180,8 +197,14 @@ async (page) => {
       await page.waitForTimeout(3000);
       out.afterSaveTakeBack = (await fileText(FILE))?.includes('element: true');
       expect('the file has no element again', out.afterSaveTakeBack === false, out.afterSaveTakeBack);
-      await panel.getByRole('button', { name: 'Discard unsaved' }).click();
-      await page.waitForTimeout(800);
+      // Whether anything is left unsaved depends on how the take-back and the preview's reload ran
+      // (the take-back of a save has the same two outcomes in flow 19-radix-compose.js, on `main` too)
+      const discard = panel.getByRole('button', { name: 'Discard unsaved' });
+      out.discardEnabled = (await discard.getAttribute('aria-disabled')) !== 'true';
+      if (out.discardEnabled) {
+        await discard.click();
+        await page.waitForTimeout(800);
+      }
       await panel.getByRole('button', { name: /^Take back: Created/ }).click();
       await page.waitForTimeout(3500);
       out.afterCreateTakeBack = { file: await fileText(FILE), url: page.url().split('?')[1] };

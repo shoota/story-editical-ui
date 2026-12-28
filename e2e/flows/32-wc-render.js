@@ -122,6 +122,9 @@ async (page) => {
       );
       expect('a token of the page reaches into the shadow root', out.first.padding === '16px', out.first.padding);
       expect('no placeholder', out.first.placeholders.length === 0, out.first.placeholders);
+      // Each element was made once: a page that remade an element that was already defined would show here
+      out.made = await frame.locator('#storybook-root').evaluate(() => window.__made);
+      expect('each custom element was made once', out.made?.['se-card'] === 1 && out.made?.['se-badge'] === 1, out.made);
       out.badge = await frame.locator('se-badge').evaluate((e) => ({
         tone: e.getAttribute('tone'),
         reflected: e.classList.contains('se-tone'),
@@ -207,6 +210,16 @@ async (page) => {
       out.afterSlot = await snapshot();
       expect('a slot set in the panel moves the child there', out.afterSlot.slots.join() === 'span:footer,se-badge:footer', out.afterSlot.slots);
       expect('and is the element\'s own attribute in the draft', (await draftNode(HOST, 'n3')).attrs.slot === 'footer');
+      // Committing the value it already has changes nothing and adds nothing to the history: one undo takes the change back
+      await field.press('Enter');
+      await page.waitForTimeout(500);
+      await panel.getByRole('button', { name: 'Undo' }).first().click();
+      await page.waitForTimeout(800);
+      out.afterOneUndo = await snapshot();
+      expect('committing the same slot again added no step: one undo takes the change back', out.afterOneUndo.slots.join() === 'span:header,se-badge:footer', out.afterOneUndo.slots);
+      await field.fill('footer');
+      await field.press('Enter');
+      await page.waitForTimeout(800);
       await field.fill('');
       await field.press('Enter');
       await page.waitForTimeout(800);
@@ -335,6 +348,18 @@ async (page) => {
       }
 
       // (10) An element that is defined a little late is waited for; one that never is is shown as it is
+      // (when the late one is defined and when it first comes into the page is noted from the start of
+      // the document, by polling: an observer of the document can be on the one an iframe had before)
+      await page.addInitScript(() => {
+        const seen = (window.__seen = {});
+        customElements.whenDefined('se-late').then(() => { seen.defined = performance.now(); });
+        const timer = setInterval(() => {
+          if (document.querySelector('se-late')) {
+            seen.shown = performance.now();
+            clearInterval(timer);
+          }
+        }, 10);
+      });
       await open('screens-wcpage--late', '#storybook-root se-never');
       await page.waitForTimeout(1500);
       out.late = await frame.locator('#storybook-root').evaluate((root) => ({
@@ -344,7 +369,54 @@ async (page) => {
         placeholders: root.querySelectorAll('[data-se-placeholder]').length,
       }));
       expect('the late element had its property set (the page waited for the definition)', out.late.late === '[1,2]', out.late);
+      out.lateMade = await frame.locator('#storybook-root').evaluate(() => window.__made?.['se-late']);
+      expect('it was made once, after it was defined (the page did not show it first and make it again)', out.lateMade === 1, out.lateMade);
+      // Alone, the page shows it as soon as it is defined, not when the time that is waited at most is over
+      await open('screens-wcpage--late-only', '#storybook-root se-late');
+      out.lateOnly = await frame.locator('#storybook-root').evaluate(() => ({ ...window.__seen, got: document.querySelector('se-late')?.getAttribute('data-got') }));
+      expect('alone, the late element is shown soon after it is defined, and has its property', out.lateOnly.got === '[5]' && out.lateOnly.shown - out.lateOnly.defined < 600, out.lateOnly);
       expect('the one that is never defined is in the page with its attribute, and nothing is blocked', out.late.never === '3' && out.late.stamps.join() === 'n1:se-late,n2:se-never,n3:p' && out.late.placeholders === 0, out.late);
+
+      // (10b) Only a custom element is marked as one that holds nodes: a component that is not one is not
+      await open('screens-wcpage--plain', '#storybook-root button');
+      out.holds = await frame.locator('#storybook-root').evaluate((root) =>
+        ['n1', 'n2', 'n5'].map((id) => {
+          const e = root.querySelector(`[data-se-node="${id}"]`);
+          return `${id}:${e?.localName}:${e?.hasAttribute('data-se-holds')}`;
+        }),
+      );
+      expect('the host of a custom element is marked as holding nodes, and the host of another component, or of an embedded story, is not', out.holds.join() === 'n1:button:false,n2:se-card:true,n5:button:false', out.holds);
+      // A drag on the canvas over the middle of a component that is not a custom element does not put the node inside it
+      // (what is put into a component is passed to it as `children`, which it may not render)
+      await editMode(true);
+      const spanBox = await frame.locator('#storybook-root [data-se-node="n5"]').boundingBox();
+      const buttonBox = await frame.locator('#storybook-root button[data-se-node="n1"]').boundingBox();
+      const rootIds = (draft) => (draft?.design.nodes ?? []).map((n) => n.id);
+      await page.mouse.move(spanBox.x + spanBox.width / 2, spanBox.y + spanBox.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(spanBox.x + spanBox.width / 2 + 12, spanBox.y + spanBox.height / 2 - 12, { steps: 3 });
+      await page.mouse.move(buttonBox.x + buttonBox.width / 2, buttonBox.y + buttonBox.height / 2, { steps: 8 });
+      const plainLine = await frame.locator('html > [data-se-drop]').evaluate((e) => e.getBoundingClientRect().width).catch(() => null);
+      await page.mouse.up();
+      await page.waitForTimeout(1200);
+      const plainDraft = (await drafts())?.['screens-wcpage--plain'];
+      out.plainDrop = {
+        line: plainLine !== null,
+        inButton: (find(plainDraft?.design.nodes, 'n1')?.children ?? []).map((c) => c.id).includes('n5'),
+        inCard: (find(plainDraft?.design.nodes, 'n2')?.children ?? []).map((c) => c.id).includes('n5'),
+        roots: rootIds(plainDraft).join(),
+      };
+      expect('a drag over the middle of a component that is not a custom element moves the node next to it (at the root), and not into it', out.plainDrop.line && !out.plainDrop.inButton && !out.plainDrop.inCard && out.plainDrop.roots.split(',').includes('n5'), out.plainDrop);
+      await panel.getByRole('button', { name: 'Undo' }).first().click();
+      await page.waitForTimeout(800);
+      // The Slot field is for what is in a custom element, and not for an embedded story, nor for what is in another component
+      await selectLayer('In button');
+      out.slotInButton = await slotField().count();
+      await selectLayer('In card');
+      out.slotInCard = await slotField().count();
+      await selectLayer('Embedded');
+      out.slotOnEmbed = await slotField().count();
+      expect('a slot field for a node in a custom element, and none for one in another component or for an embedded story', out.slotInCard === 1 && out.slotInButton === 0 && out.slotOnEmbed === 0, { inButton: out.slotInButton, inCard: out.slotInCard, onEmbed: out.slotOnEmbed });
 
       // (11) An element that is defined after the page stopped waiting is made again once it is
       // Not through `open`: its waits are longer than the time the element has before it is defined

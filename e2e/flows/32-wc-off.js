@@ -214,7 +214,7 @@ async (page) => {
       // when that reaches a preview that is still starting, Storybook itself says it was too early
       // (seen once in three runs of the embed flow). It is Storybook's own state, not the editor's
       out.errors = errors.filter(
-        (e) => !/Failed to load resource|404|Preview\.onStoriesChanged\(\) before initialization/.test(e),
+        (e) => !/Failed to load resource|404|Preview\.onStoriesChanged\(\)`? before initialization/.test(e),
       );
       expect('no console errors', out.errors.length === 0, out.errors);
       await page.evaluate(() => sessionStorage.clear());

@@ -10,7 +10,11 @@
 //             component, a component's story marked as a custom element, a plain tag's story, one of
 //             the reserved names
 //   Late      a custom element that is defined 700 ms after its story loads, and one that never is
+//   LateOnly  the late element alone (a page is shown when all the stories it uses have loaded, so
+//             next to the one that never is it would wait for that one)
 //   Slow      a custom element that is defined 6 s after its module loads, later than a page waits
+//   Plain     a component that is not a custom element (a Radix button, with a span in it) next to
+//             a card that holds an embedded story and a span
 export default { title: 'Screens/WcPage' };
 
 const card = 'screens-wccard--default';
@@ -162,6 +166,63 @@ export const Slow = {
             kind: 'element',
             tag: 'p',
             children: [{ id: 'n3', kind: 'text', text: 'after' }],
+          },
+        ],
+      },
+    },
+  },
+};
+
+export const Plain = {
+  parameters: {
+    storyEditor: {
+      design: {
+        version: 1,
+        nodes: [
+          {
+            id: 'n1',
+            kind: 'component',
+            story: 'radix-button--solid',
+            name: 'Button',
+            children: [{ id: 'n3', kind: 'element', tag: 'span', name: 'In button' }],
+          },
+          {
+            id: 'n2',
+            kind: 'component',
+            story: card,
+            element: true,
+            name: 'Card',
+            props: { heading: 'x' },
+            children: [
+              {
+                id: 'n5',
+                kind: 'component',
+                story: 'radix-button--solid',
+                embed: true,
+                name: 'Embedded',
+              },
+              { id: 'n6', kind: 'element', tag: 'span', name: 'In card' },
+            ],
+          },
+        ],
+      },
+    },
+  },
+};
+
+export const LateOnly = {
+  parameters: {
+    storyEditor: {
+      design: {
+        version: 1,
+        nodes: [
+          {
+            id: 'n1',
+            kind: 'component',
+            story: 'screens-wclate--default',
+            element: true,
+            name: 'Late',
+            props: { items: [5] },
           },
         ],
       },
