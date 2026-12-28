@@ -79,6 +79,8 @@ export const EVENTS = {
   DESIGN_PROPS: `${ADDON_ID}/design-props`,
   /** Asks the preview for the HTML of what a story renders now (without the editor's marks) */
   EXPORT_HTML: `${ADDON_ID}/export-html`,
+  /** Asks the preview for a snapshot of what a story renders now: its markup with the styles written on it (feature `htmlSnapshot`) */
+  SNAPSHOT: `${ADDON_ID}/snapshot`,
   // preview -> manager
   EDIT_MODE_CHANGED: `${ADDON_ID}/edit-mode-changed`,
   ELEMENT_SELECTED: `${ADDON_ID}/element-selected`,
@@ -96,6 +98,8 @@ export const EVENTS = {
   DESIGN_PROPS_DESCRIBED: `${ADDON_ID}/design-props-described`,
   /** The answer to `EXPORT_HTML`: the markup, or why there is none */
   EXPORT_HTML_DONE: `${ADDON_ID}/export-html-done`,
+  /** The answer to `SNAPSHOT`: the markup, its size and what it leaves out, or why there is none */
+  SNAPSHOT_DONE: `${ADDON_ID}/snapshot-done`,
   /** A node was dragged on the canvas to a new place (ids and a position; the manager decides whether it can be done) */
   DESIGN_MOVE: `${ADDON_ID}/design-move`,
   /**
@@ -479,6 +483,15 @@ export interface ExportHtmlRequest {
 
 export type ExportHtmlDone =
   { requestId: string; ok: true; html: string } | { requestId: string; ok: false; error: string };
+
+export interface SnapshotRequest {
+  requestId: string;
+  storyId: string;
+}
+
+export type SnapshotDone =
+  | { requestId: string; ok: true; html: string; width: number; height: number; notes: string[] }
+  | { requestId: string; ok: false; error: string };
 
 export interface ContrastRequest {
   requestId: string;

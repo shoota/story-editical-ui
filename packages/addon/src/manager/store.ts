@@ -36,6 +36,7 @@ import {
   normalizeMedia,
   parseMediaReport,
 } from '../shared/media.ts';
+import { parseSnapshot, type Snapshot } from '../shared/snapshot.ts';
 import { parseTokenLintReport, type TokenLintReport } from '../shared/tokenlint.ts';
 import { defaultFeatures, type Features, resolveFeatures } from '../shared/features.ts';
 import { type ClassCatalog, cleanElementClasses, parseClassCatalog } from '../shared/classes.ts';
@@ -116,6 +117,8 @@ import {
   type ExportHtmlDone,
   type ExportHtmlRequest,
   MAX_EXPORT_HTML,
+  type SnapshotDone,
+  type SnapshotRequest,
   MAX_EXPORT_STORIES,
   type OverridesStatus,
   type ServerInfo,
@@ -1085,6 +1088,40 @@ export function requestHtml(storyId: string, timeoutMs = 10_000) {
     }, timeoutMs);
     channel.on(EVENTS.EXPORT_HTML_DONE, onAnswer);
     channel.emit(EVENTS.EXPORT_HTML, { requestId, storyId } satisfies ExportHtmlRequest);
+  });
+}
+
+/**
+ * The markup of what a story renders now with its styles written on it, from the preview (feature
+ * `htmlSnapshot`). Nothing is asked while the feature is off. The answer is checked here, and it is
+ * text from then on: the preview is page code
+ */
+export function requestSnapshot(storyId: string, timeoutMs = 20_000) {
+  if (!state.featuresKnown || !state.features.htmlSnapshot) {
+    return Promise.reject(new Error('Snapshots are turned off (addon option "features")'));
+  }
+  const channel = addons.getChannel();
+  const requestId = createId();
+  return new Promise<Snapshot>((resolve, reject) => {
+    const done = () => {
+      clearTimeout(timer);
+      channel.off(EVENTS.SNAPSHOT_DONE, onAnswer);
+    };
+    const onAnswer = (message: SnapshotDone) => {
+      if (message?.requestId !== requestId) return;
+      done();
+      try {
+        resolve(parseSnapshot(message));
+      } catch (error) {
+        reject(error);
+      }
+    };
+    const timer = setTimeout(() => {
+      done();
+      reject(new Error('No answer from the preview'));
+    }, timeoutMs);
+    channel.on(EVENTS.SNAPSHOT_DONE, onAnswer);
+    channel.emit(EVENTS.SNAPSHOT, { requestId, storyId } satisfies SnapshotRequest);
   });
 }
 
