@@ -92,6 +92,11 @@ export const FEATURE_DEFS = {
     summary:
       "Show the story at several widths side by side, with the breakpoints the page's @media and @container rules switch at",
   },
+  htmlSnapshot: {
+    core: false,
+    summary:
+      'Copy the canvas as static HTML with the computed styles written on each element, so that it looks the same with none of the stylesheets, or as a PNG',
+  },
 } as const satisfies Record<string, { core: boolean; summary: string }>;
 
 export type FeatureId = keyof typeof FEATURE_DEFS;

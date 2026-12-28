@@ -25,6 +25,8 @@ const config: StorybookConfig = {
           contentStress: true,
           // Describes the tokens of the stylesheets with what `design/radix.tokens.json` says (this folder's)
           tokensJson: true,
+          // Copy the canvas as HTML with the computed styles written on it, or as a PNG
+          htmlSnapshot: true,
         },
         tokensFile: 'design/radix.tokens.json',
       },

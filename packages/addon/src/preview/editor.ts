@@ -15,6 +15,8 @@ import {
   EVENTS,
   type ExportHtmlDone,
   type ExportHtmlRequest,
+  type SnapshotDone,
+  type SnapshotRequest,
   type OverridesStatus,
   ROOT_ATTR,
   type ThemesDone,
@@ -39,6 +41,7 @@ import {
 } from './apply.ts';
 import { describe, labelFor, selectorFor, targetFor } from './describe.ts';
 import { htmlOf } from './export-html.ts';
+import { snapshotOf } from './snapshot.ts';
 import { type InlineEditor, openInlineEditor } from './inline-text.ts';
 import { createOverlay, type HandleName, isOwnUi } from './overlay.ts';
 import { watchClasses } from './classes.ts';
@@ -768,6 +771,24 @@ export function setupEditor(channel: Channel) {
       ('html' in result
         ? { requestId, ok: true, html: result.html }
         : { requestId, ok: false, error: result.error }) satisfies ExportHtmlDone,
+    );
+  });
+  // The markup of the story with its styles written on it: read when asked, and nothing is kept
+  channel.on(EVENTS.SNAPSHOT, (request: SnapshotRequest) => {
+    const requestId = typeof request?.requestId === 'string' ? request.requestId.slice(0, 80) : '';
+    if (!requestId) return;
+    const mount = typeof request.storyId === 'string' ? mountFor(request.storyId) : undefined;
+    let result: ReturnType<typeof snapshotOf>;
+    try {
+      result = mount ? snapshotOf(mount.root) : { error: 'That story is not on the page' };
+    } catch {
+      result = { error: 'The page could not be read' };
+    }
+    channel.emit(
+      EVENTS.SNAPSHOT_DONE,
+      ('html' in result
+        ? { requestId, ok: true, ...result }
+        : { requestId, ok: false, error: result.error }) satisfies SnapshotDone,
     );
   });
   // Reading the stylesheets starts the first time the manager asks for a catalog, and only for the

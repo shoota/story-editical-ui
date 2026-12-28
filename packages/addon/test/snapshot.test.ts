@@ -1,0 +1,722 @@
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import { defaultFeatures, resolveFeatures } from '../src/shared/features.ts';
+import {
+  cleanCssValue,
+  emptyCounts,
+  keepAttribute,
+  KEPT_AS_BOX_TAGS,
+  MAX_SNAPSHOT_HTML,
+  MAX_SNAPSHOT_NOTE_CHARS,
+  MAX_SNAPSHOT_NOTES,
+  MAX_SNAPSHOT_PIXELS,
+  MAX_SNAPSHOT_SIDE,
+  NOT_COPIED_TAGS,
+  parseSnapshot,
+  pngSize,
+  pseudoContent,
+  safeUrl,
+  SNAPSHOT_AS_STYLED,
+  SNAPSHOT_CURRENT_COLOR,
+  SNAPSHOT_PROPERTIES,
+  snapshotNotes,
+  svgImageSource,
+} from '../src/shared/snapshot.ts';
+
+const PAGE = 'http://localhost:6006/iframe.html?id=a--b&viewMode=story';
+const PNG = 'data:image/png;base64,iVBORw0KGgo=';
+
+describe('the properties that are copied', () => {
+  const names = SNAPSHOT_PROPERTIES.map((p) => p.name);
+
+  test('each is named once, in lower case with dashes', () => {
+    assert.equal(new Set(names).size, names.length);
+    for (const name of names) assert.match(name, /^[a-z]+(?:-[a-z]+)*$/);
+  });
+
+  test('what is read as the style has it, and what is the color, are among them', () => {
+    for (const name of SNAPSHOT_AS_STYLED) assert.ok(names.includes(name), name);
+    for (const name of SNAPSHOT_CURRENT_COLOR) assert.ok(names.includes(name), name);
+  });
+
+  test('what a child takes from its parent is the text and the color, not the box', () => {
+    const inherited = new Set(SNAPSHOT_PROPERTIES.filter((p) => p.inherited).map((p) => p.name));
+    for (const name of [
+      'color',
+      'font-family',
+      'font-size',
+      'line-height',
+      'text-align',
+      'visibility',
+      'white-space',
+      'fill',
+    ]) {
+      assert.ok(inherited.has(name), name);
+    }
+    // Wrong the other way costs a style that was not needed; wrong this way loses one that was
+    for (const name of [
+      'width',
+      'height',
+      'display',
+      'margin-top',
+      'padding-top',
+      'background-color',
+      'border-top-color',
+      'opacity',
+      'transform',
+      'text-decoration-line',
+      'vertical-align',
+      'overflow-x',
+    ]) {
+      assert.ok(!inherited.has(name), name);
+    }
+  });
+
+  test('no shorthand is written next to the longhands it sets', () => {
+    for (const shorthand of [
+      'margin',
+      'padding',
+      'border',
+      'border-color',
+      'border-width',
+      'border-radius',
+      'background',
+      'font',
+      'flex',
+      'grid',
+      'gap',
+      'inset',
+      'outline',
+      'overflow',
+      'list-style',
+      'text-decoration',
+      'columns',
+      'mask',
+      'place-items',
+    ]) {
+      assert.ok(!SNAPSHOT_PROPERTIES.some((p) => p.name === shorthand), shorthand);
+    }
+  });
+
+  test('the sizes are read as the style has them, not as the layout used them', () => {
+    for (const name of [
+      'width',
+      'height',
+      'margin-left',
+      'grid-template-columns',
+      'transform-origin',
+      'line-height',
+      'top',
+    ]) {
+      assert.ok(SNAPSHOT_AS_STYLED.has(name), name);
+    }
+  });
+
+  test('the elements that are not copied include the ones that run, load and style', () => {
+    for (const tag of ['script', 'style', 'link', 'meta', 'base', 'noscript', 'template']) {
+      assert.ok(NOT_COPIED_TAGS.has(tag), tag);
+    }
+    for (const tag of ['iframe', 'object', 'embed', 'video', 'audio']) {
+      assert.ok(KEPT_AS_BOX_TAGS.has(tag), tag);
+      assert.ok(!NOT_COPIED_TAGS.has(tag), tag);
+    }
+  });
+});
+
+describe('which address a snapshot keeps', () => {
+  test('http and https, as an address', () => {
+    assert.equal(
+      safeUrl('https://example.com/a?b=1#c', 'link', PAGE),
+      'https://example.com/a?b=1#c',
+    );
+    assert.equal(
+      safeUrl('http://127.0.0.1:6099/pic.png', 'image', PAGE),
+      'http://127.0.0.1:6099/pic.png',
+    );
+  });
+
+  test('a relative address is made whole from the page it was taken on', () => {
+    assert.equal(safeUrl('/img/a.png', 'image', PAGE), 'http://localhost:6006/img/a.png');
+    assert.equal(safeUrl('a.png', 'image', PAGE), 'http://localhost:6006/a.png');
+  });
+
+  test('a place in the page itself is kept as that place', () => {
+    assert.equal(safeUrl('#grad', 'image', PAGE), '#grad');
+    assert.equal(safeUrl(`${PAGE}#grad`, 'image', PAGE), '#grad');
+    assert.equal(
+      safeUrl('http://localhost:6006/iframe.html?id=a--b&viewMode=story#x', 'link', PAGE),
+      '#x',
+    );
+    // Another page, or the same page with another query, is another address
+    assert.equal(
+      safeUrl('http://localhost:6006/iframe.html?id=other#x', 'link', PAGE),
+      'http://localhost:6006/iframe.html?id=other#x',
+    );
+  });
+
+  test('a link may be mailto or tel, an image may not', () => {
+    assert.equal(safeUrl('mailto:a@example.com', 'link', PAGE), 'mailto:a@example.com');
+    assert.equal(safeUrl('tel:+81312345678', 'link', PAGE), 'tel:+81312345678');
+    assert.equal(safeUrl('mailto:a@example.com', 'image', PAGE), undefined);
+  });
+
+  test('an image may be a data URL of an image, a link may not be a data URL', () => {
+    assert.equal(safeUrl(PNG, 'image', PAGE), PNG);
+    assert.equal(
+      safeUrl('data:image/svg+xml;utf8,<svg/>', 'image', PAGE),
+      'data:image/svg+xml;utf8,<svg/>',
+    );
+    assert.equal(safeUrl(PNG, 'link', PAGE), undefined);
+    assert.equal(safeUrl('data:text/html,<b>x</b>', 'image', PAGE), undefined);
+    assert.equal(safeUrl('data:text/html;base64,PGI+eDwvYj4=', 'link', PAGE), undefined);
+    assert.equal(safeUrl('data:image/png', 'image', PAGE), undefined);
+    assert.equal(safeUrl('data:imagepng;base64,AAAA', 'image', PAGE), undefined);
+  });
+
+  test('nothing that runs, reads a file, or is a name is kept', () => {
+    for (const raw of [
+      'javascript:alert(1)',
+      ' JavaScript:alert(1)',
+      'java\nscript:alert(1)',
+      'vbscript:x',
+      'blob:http://localhost:6006/1',
+      'file:///etc/hosts',
+      'about:blank',
+      'ftp://example.com/a',
+      'chrome://settings',
+      '',
+      '   ',
+    ]) {
+      for (const kind of ['link', 'image'] as const) {
+        assert.equal(safeUrl(raw, kind, PAGE), undefined, JSON.stringify(raw) + kind);
+      }
+    }
+  });
+
+  test('a base that is not an address keeps nothing relative', () => {
+    assert.equal(safeUrl('a.png', 'image', 'not a url'), undefined);
+    assert.equal(safeUrl('https://example.com/a.png', 'image', 'not a url'), undefined);
+  });
+
+  test('an address that is much too long is not kept', () => {
+    assert.equal(safeUrl(`https://example.com/${'a'.repeat(2_000_001)}`, 'link', PAGE), undefined);
+  });
+});
+
+describe('what a value may carry', () => {
+  test('a value with no address is as it was', () => {
+    assert.deepEqual(cleanCssValue('rgb(0, 0, 0)', PAGE), { value: 'rgb(0, 0, 0)', external: 0 });
+    assert.deepEqual(cleanCssValue('calc(10px + 50%)', PAGE), {
+      value: 'calc(10px + 50%)',
+      external: 0,
+    });
+    assert.deepEqual(cleanCssValue('linear-gradient(red, blue)', PAGE), {
+      value: 'linear-gradient(red, blue)',
+      external: 0,
+    });
+  });
+
+  test('an address that is kept is written in double quotes, and an http one is counted', () => {
+    assert.deepEqual(cleanCssValue('url(http://127.0.0.1:6099/bg.png)', PAGE), {
+      value: 'url("http://127.0.0.1:6099/bg.png")',
+      external: 1,
+    });
+    assert.deepEqual(cleanCssValue('url(\'/a.png\'), url("/b.png")', PAGE), {
+      value: 'url("http://localhost:6006/a.png"), url("http://localhost:6006/b.png")',
+      external: 2,
+    });
+    assert.deepEqual(cleanCssValue(`url("${PNG}")`, PAGE), { value: `url("${PNG}")`, external: 0 });
+  });
+
+  test('a place in the page is written as a place', () => {
+    assert.deepEqual(cleanCssValue(`url("${PAGE}#grad")`, PAGE), {
+      value: 'url("#grad")',
+      external: 0,
+    });
+    assert.deepEqual(cleanCssValue('url(#clip)', PAGE), { value: 'url("#clip")', external: 0 });
+  });
+
+  test('one address that is not kept drops the whole value', () => {
+    assert.deepEqual(cleanCssValue('url(javascript:alert(1))', PAGE), {
+      dropped: 'address',
+      external: 0,
+    });
+    assert.deepEqual(cleanCssValue('url("javascript:alert(1)")', PAGE), {
+      dropped: 'address',
+      external: 0,
+    });
+    assert.deepEqual(cleanCssValue("url(  'JAVASCRIPT:alert(1)' )", PAGE), {
+      dropped: 'address',
+      external: 0,
+    });
+    assert.deepEqual(cleanCssValue('url(blob:http://localhost:6006/1)', PAGE), {
+      dropped: 'address',
+      external: 0,
+    });
+    assert.deepEqual(cleanCssValue('url(http://a.example/a.png), url(file:///etc/hosts)', PAGE), {
+      dropped: 'address',
+      external: 0,
+    });
+  });
+
+  test('an address written with escapes is read as the browser reads it', () => {
+    assert.deepEqual(cleanCssValue('url("java\\73 cript:alert(1)")', PAGE), {
+      dropped: 'address',
+      external: 0,
+    });
+    assert.deepEqual(cleanCssValue('url("\\68 ttp://a.example/x.png")', PAGE), {
+      value: 'url("http://a.example/x.png")',
+      external: 1,
+    });
+  });
+
+  test('what would break out of the quotes is written out of the way', () => {
+    const kept = cleanCssValue('url("http://a.example/a%22b(c)d e")', PAGE);
+    assert.ok(kept.value !== undefined);
+    assert.match(kept.value, /^url\("[^"\\<>() ]*"\)$/);
+  });
+
+  test('a function that loads another way is not written', () => {
+    for (const value of [
+      'image-set("a.png" 1x)',
+      '-webkit-image-set(url(a.png) 1x)',
+      'src("a.png")',
+      'element(#id)',
+      'paint(worklet)',
+      'cross-fade(url(a.png), url(b.png), 50%)',
+      'image("a.png")',
+    ]) {
+      assert.equal(cleanCssValue(value, PAGE).dropped, 'function', value);
+    }
+    // A name that only looks like one
+    assert.equal(cleanCssValue('translateX(3px)', PAGE).value, 'translateX(3px)');
+    assert.equal(
+      cleanCssValue('radial-gradient(red, blue)', PAGE).value,
+      'radial-gradient(red, blue)',
+    );
+  });
+
+  test('what has no place in a value is not written', () => {
+    for (const value of [
+      'expression(alert(1))',
+      '"javascript:alert(1)"',
+      '@import "x.css"',
+      '</script><script>',
+    ]) {
+      assert.equal(cleanCssValue(value, PAGE).dropped, 'function', value);
+    }
+  });
+});
+
+describe('which attributes are kept', () => {
+  test('of an HTML element: the ones that say what it is and what it holds', () => {
+    for (const name of [
+      'id',
+      'title',
+      'alt',
+      'type',
+      'name',
+      'value',
+      'checked',
+      'placeholder',
+      'for',
+      'colspan',
+      'rowspan',
+      'width',
+      'height',
+      'role',
+      'aria-label',
+      'aria-hidden',
+      'open',
+      'selected',
+      'disabled',
+      'target',
+      'rel',
+      'lang',
+      'dir',
+    ]) {
+      assert.equal(keepAttribute(name, false), true, name);
+    }
+  });
+
+  test('of an HTML element: not what runs, styles, loads, or belongs to the editor or the framework', () => {
+    for (const name of [
+      'style',
+      'class',
+      'onclick',
+      'onerror',
+      'onload',
+      'ONCLICK',
+      'src',
+      'srcset',
+      'srcdoc',
+      'href',
+      'action',
+      'formaction',
+      'data',
+      'poster',
+      'background',
+      'contenteditable',
+      'tabindex',
+      'draggable',
+      'data-se-node',
+      'data-testid',
+      'is',
+      'slot',
+      'part',
+      'http-equiv',
+      'content',
+      'integrity',
+      'nonce',
+      'ping',
+      'xmlns',
+      'aria-',
+      'aria',
+    ]) {
+      assert.equal(keepAttribute(name, false), false, name);
+    }
+  });
+
+  test('of an SVG element: what draws it, not what runs, styles or loads', () => {
+    for (const name of [
+      'viewBox',
+      'd',
+      'x',
+      'y',
+      'cx',
+      'r',
+      'width',
+      'height',
+      'points',
+      'transform',
+      'offset',
+      'gradientUnits',
+      'stdDeviation',
+      'fill',
+      'stroke-width',
+      'id',
+      'role',
+      'aria-label',
+      'preserveAspectRatio',
+    ]) {
+      assert.equal(keepAttribute(name, true), true, name);
+    }
+    for (const name of [
+      'onload',
+      'onclick',
+      'onfocusin',
+      'ONLOAD',
+      'style',
+      'class',
+      'href',
+      'xlink:href',
+      'src',
+      'srcdoc',
+      'data',
+      'xmlns',
+      'xmlns:xlink',
+      'xml:base',
+      'slot',
+      'is',
+      '1x',
+      'a b',
+      'a"b',
+      'x:y',
+    ]) {
+      assert.equal(keepAttribute(name, true), false, name);
+    }
+  });
+});
+
+describe('what a pseudo-element says', () => {
+  test('no box', () => {
+    for (const content of ['none', 'normal', '', '  ']) {
+      assert.deepEqual(pseudoContent(content), { kind: 'none' }, content);
+    }
+  });
+
+  test('a string, with what the browser escapes', () => {
+    assert.deepEqual(pseudoContent('""'), { kind: 'text', text: '' });
+    assert.deepEqual(pseudoContent('"abc"'), { kind: 'text', text: 'abc' });
+    assert.deepEqual(pseudoContent('"\\2192  "'), { kind: 'text', text: '\u2192 ' });
+    assert.deepEqual(pseudoContent('"\\2192 x"'), { kind: 'text', text: '\u2192x' });
+    assert.deepEqual(pseudoContent('"a\\"b"'), { kind: 'text', text: 'a"b' });
+    assert.deepEqual(pseudoContent('"a\\\\b"'), { kind: 'text', text: 'a\\b' });
+    assert.deepEqual(pseudoContent('"\\a"'), { kind: 'text', text: '\n' });
+    assert.deepEqual(pseudoContent('"\\1F600"'), { kind: 'text', text: '\u{1F600}' });
+    // A code that is no character
+    assert.deepEqual(pseudoContent('"\\0"'), { kind: 'text', text: '\ufffd' });
+    assert.deepEqual(pseudoContent('"\\D800"'), { kind: 'text', text: '\ufffd' });
+    assert.deepEqual(pseudoContent('"\\110000"'), { kind: 'text', text: '\ufffd' });
+  });
+
+  test('strings in a row are one text', () => {
+    assert.deepEqual(pseudoContent('"a" "b"'), { kind: 'text', text: 'ab' });
+    assert.deepEqual(pseudoContent('"a"  "b"   "c"'), { kind: 'text', text: 'abc' });
+  });
+
+  test('anything else is not text', () => {
+    for (const content of [
+      'attr(data-x)',
+      'counter(n)',
+      'counter(n) ". "',
+      'url(a.png)',
+      'open-quote',
+      '"a" attr(x)',
+      'attr(x) "a"',
+      '"a" / "alt"',
+      '"unfinished',
+      '"a\\',
+    ]) {
+      assert.deepEqual(pseudoContent(content), { kind: 'other' }, content);
+    }
+  });
+});
+
+describe('the size of a PNG', () => {
+  test('twice the px when that fits', () => {
+    assert.deepEqual(pngSize(688, 960), { width: 1376, height: 1920, scale: 2 });
+    assert.deepEqual(pngSize(1, 1), { width: 2, height: 2, scale: 2 });
+  });
+
+  test('one for one when twice is too much', () => {
+    // 2000 x 2000 is 4,000,000 px, and twice is 16,000,000 + (a pixel more than the most)
+    assert.deepEqual(pngSize(2001, 2000), { width: 2001, height: 2000, scale: 1 });
+    assert.deepEqual(pngSize(2000, 2000), { width: 4000, height: 4000, scale: 2 });
+    // Twice would be longer on a side than is allowed
+    assert.deepEqual(pngSize(4001, 100), { width: 4001, height: 100, scale: 1 });
+    assert.deepEqual(pngSize(4000, 100), { width: 8000, height: 200, scale: 2 });
+  });
+
+  test('not at all when it is too long or has too many pixels', () => {
+    assert.match(
+      (pngSize(MAX_SNAPSHOT_SIDE + 1, 10) as { error: string }).error,
+      /8000 px on a side/,
+    );
+    assert.match(
+      (pngSize(10, MAX_SNAPSHOT_SIDE + 1) as { error: string }).error,
+      /8000 px on a side/,
+    );
+    assert.deepEqual(pngSize(MAX_SNAPSHOT_SIDE, 10), { width: 8000, height: 10, scale: 1 });
+    assert.match((pngSize(5000, 3201) as { error: string }).error, /pixels/);
+    assert.deepEqual(pngSize(5000, 3200), { width: 5000, height: 3200, scale: 1 });
+    assert.equal(5000 * 3200, MAX_SNAPSHOT_PIXELS);
+  });
+
+  test('not at all when there is no size', () => {
+    for (const [width, height] of [
+      [0, 10],
+      [10, 0],
+      [-1, 10],
+      [1.5, 10],
+      [10, Number.NaN],
+      [Number.POSITIVE_INFINITY, 10],
+    ]) {
+      assert.ok('error' in (pngSize(width, height) as object), `${width}x${height}`);
+    }
+  });
+});
+
+describe('the image that draws the markup', () => {
+  const decode = (source: string) => decodeURIComponent(source.slice(source.indexOf(',') + 1));
+
+  test('is an SVG data URL with the markup in a foreignObject, at the pixels of the size', () => {
+    const source = svgImageSource('<div xmlns="http://www.w3.org/1999/xhtml">x</div>', 688, 960, {
+      width: 1376,
+      height: 1920,
+      scale: 2,
+    });
+    assert.match(source, /^data:image\/svg\+xml;charset=utf-8,/);
+    const svg = decode(source);
+    assert.match(svg, /^<svg [^>]*width="1376" height="1920" viewBox="0 0 688 960">/);
+    assert.match(
+      svg,
+      /<foreignObject x="0" y="0" width="688" height="960"><div xmlns="http:\/\/www\.w3\.org\/1999\/xhtml">x<\/div><\/foreignObject><\/svg>$/,
+    );
+  });
+
+  test('has nothing of its own that runs or loads', () => {
+    const svg = decode(svgImageSource('<p>x</p>', 10, 10, { width: 10, height: 10, scale: 1 }));
+    assert.doesNotMatch(svg, /<script|onload|href=|src=|<image|<use|@import/i);
+  });
+
+  test('the markup cannot end the data URL, whatever is in it', () => {
+    const source = svgImageSource('<p>"#%\'</p>', 10, 10, { width: 10, height: 10, scale: 1 });
+    assert.doesNotMatch(source.slice(source.indexOf(',') + 1), /[<>"# ]/);
+  });
+});
+
+describe('the notes', () => {
+  test('there are none when nothing was left out', () => {
+    assert.deepEqual(snapshotNotes(emptyCounts()), []);
+  });
+
+  test('each says what it counts', () => {
+    const counts = emptyCounts();
+    counts.boxes = { video: 1, iframe: 2 };
+    counts.canvases = 3;
+    counts.scrolled = 4;
+    counts.fonts = ['Inter', 'Fira Code'];
+    counts.addresses = 5;
+    counts.unsafe = 6;
+    counts.pseudoOther = 7;
+    counts.missingUse = 8;
+    counts.unknownProperties = ['mask-image'];
+    assert.deepEqual(snapshotNotes(counts), [
+      'Left as empty boxes of their size: 2 <iframe>, 1 <video>',
+      'Canvases not copied (too large, or the browser would not give the pixels): 3',
+      'Scrolled containers are copied from the top: 4',
+      'Web fonts are used by name, not included: Inter, Fira Code',
+      'Images and backgrounds kept as an address, not included (a PNG leaves them out): 5',
+      'Values left out for an address that is not http, https or an image in the page itself: 6',
+      'Generated content that is not a string (an attribute, a counter, an image) is not copied: 7',
+      'SVG references that point outside the copy: 8',
+      'Properties this browser does not know: mask-image',
+    ]);
+  });
+
+  test('a note is only there for what happened', () => {
+    const counts = emptyCounts();
+    counts.scrolled = 1;
+    assert.deepEqual(snapshotNotes(counts), ['Scrolled containers are copied from the top: 1']);
+  });
+
+  test('a list of names is cut', () => {
+    const counts = emptyCounts();
+    counts.fonts = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+    assert.deepEqual(snapshotNotes(counts), [
+      'Web fonts are used by name, not included: a, b, c, d, e, f, ...',
+    ]);
+    counts.fonts = ['a', 'b', 'c', 'd', 'e', 'f'];
+    assert.deepEqual(snapshotNotes(counts), [
+      'Web fonts are used by name, not included: a, b, c, d, e, f',
+    ]);
+  });
+
+  test('a note is of a length, and there are not many', () => {
+    const counts = emptyCounts();
+    counts.fonts = ['x'.repeat(100), 'y'.repeat(100), 'z'.repeat(100)];
+    const [note] = snapshotNotes(counts);
+    assert.equal(note.length, MAX_SNAPSHOT_NOTE_CHARS);
+    assert.ok(MAX_SNAPSHOT_NOTES >= 9, 'every kind of note has room');
+  });
+});
+
+describe('the answer of the preview', () => {
+  const answer = (patch: Record<string, unknown> = {}) => ({
+    ok: true,
+    requestId: 'r1',
+    html: '<div>x</div>',
+    width: 688,
+    height: 960,
+    notes: ['a note'],
+    ...patch,
+  });
+
+  test('is read when it is what it should be', () => {
+    assert.deepEqual(parseSnapshot(answer()), {
+      html: '<div>x</div>',
+      width: 688,
+      height: 960,
+      notes: ['a note'],
+    });
+    assert.equal(parseSnapshot(answer({ html: '' })).html, '');
+    assert.equal(
+      parseSnapshot(answer({ html: 'x'.repeat(MAX_SNAPSHOT_HTML) })).html.length,
+      MAX_SNAPSHOT_HTML,
+    );
+  });
+
+  test('says why there is none, as text of a length', () => {
+    assert.throws(
+      () => parseSnapshot({ ok: false, error: 'The page is too large to copy' }),
+      /^Error: The page is too large to copy$/,
+    );
+    assert.throws(
+      () => parseSnapshot({ ok: false, error: 'e'.repeat(500) }),
+      (error: Error) => error.message === 'e'.repeat(200),
+    );
+  });
+
+  test('is refused when it is not', () => {
+    const refused = /^Error: The answer could not be read$/;
+    for (const bad of [
+      null,
+      undefined,
+      'html',
+      42,
+      [],
+      {},
+      { ok: false },
+      { ok: false, error: 3 },
+      answer({ ok: 'yes' }),
+      answer({ html: 7 }),
+      answer({ html: 'x'.repeat(MAX_SNAPSHOT_HTML + 1) }),
+      answer({ width: '688' }),
+      answer({ width: 0 }),
+      answer({ width: -1 }),
+      answer({ width: 1.5 }),
+      answer({ width: Number.NaN }),
+      answer({ width: 1_000_001 }),
+      answer({ height: 0 }),
+      answer({ height: 2.5 }),
+      answer({ height: 1_000_001 }),
+      answer({ notes: 'a note' }),
+      answer({ notes: undefined }),
+    ]) {
+      assert.throws(() => parseSnapshot(bad), refused, JSON.stringify(bad)?.slice(0, 60));
+    }
+  });
+
+  test('keeps the notes that are text, a few of them, cut', () => {
+    const notes = parseSnapshot(
+      answer({
+        notes: [
+          1,
+          'a',
+          null,
+          'b'.repeat(1000),
+          {},
+          ...Array.from({ length: 30 }, (_, i) => `n${i}`),
+        ],
+      }),
+    ).notes;
+    assert.equal(notes.length, MAX_SNAPSHOT_NOTES);
+    assert.equal(notes[0], 'a');
+    assert.equal(notes[1].length, MAX_SNAPSHOT_NOTE_CHARS);
+  });
+
+  test('has only what it names (nothing of the message is passed on)', () => {
+    assert.deepEqual(
+      Object.keys(parseSnapshot(answer({ extra: '<script>', __proto__: { x: 1 } }))).sort(),
+      ['height', 'html', 'notes', 'width'],
+    );
+  });
+});
+
+describe('the feature switch', () => {
+  test('is off until the option turns it on', () => {
+    assert.equal(defaultFeatures().htmlSnapshot, false);
+    assert.equal(resolveFeatures(undefined).features.htmlSnapshot, false);
+    assert.equal(resolveFeatures({}).features.htmlSnapshot, false);
+    assert.equal(resolveFeatures({ htmlSnapshot: true }).features.htmlSnapshot, true);
+    assert.deepEqual(resolveFeatures({ htmlSnapshot: true }).warnings, []);
+  });
+
+  test('is true or false, and nothing else', () => {
+    const { features, warnings } = resolveFeatures({ htmlSnapshot: 'yes' });
+    assert.equal(features.htmlSnapshot, false);
+    assert.deepEqual(warnings, ['Feature "htmlSnapshot" must be true or false']);
+  });
+
+  test('does not turn anything else on', () => {
+    const on = resolveFeatures({ htmlSnapshot: true }).features;
+    const off = resolveFeatures({}).features;
+    assert.deepEqual(
+      Object.keys(on).filter(
+        (name) => on[name as keyof typeof on] !== off[name as keyof typeof off],
+      ),
+      ['htmlSnapshot'],
+    );
+  });
+});
