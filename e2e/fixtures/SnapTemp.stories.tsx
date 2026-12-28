@@ -55,6 +55,8 @@ const css = `
 .snap .small { font-size: 14px; }
 .snap .small h2 { font-size: 1.5rem; margin: 0 0 4px; }
 .snap .bar::after { content: ""; display: block; height: 2px; background: #c33; }
+.snap .nopseudo::before { content: "PSEUDO-HIDDEN"; display: none; }
+#storybook-root { margin: 5px 7px; }
 .snap input.flat { margin: 0; }
 .snap .scroller { height: 48px; overflow: auto; border: 1px solid #889; margin-bottom: 8px; }
 .snap .bg-data { height: 20px; background: url(${GREEN}) repeat; margin-bottom: 8px; }
@@ -81,7 +83,23 @@ export const Rich = {
     const scroller = useRef<HTMLDivElement>(null);
     const typed = useRef<HTMLInputElement>(null);
     const canvas = useRef<HTMLCanvasElement>(null);
+    const noise = useRef<HTMLCanvasElement>(null);
     useEffect(() => {
+      // A picture that does not compress: its data URL is longer than a snapshot keeps
+      const noisy = noise.current?.getContext('2d');
+      if (noisy) {
+        const image = noisy.createImageData(300, 300);
+        let seed = 12345;
+        for (let i = 0; i < image.data.length; i++) {
+          seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
+          image.data[i] = i % 4 === 3 ? 255 : (seed >> 16) & 255;
+        }
+        noisy.putImageData(image, 0, 0);
+      }
+      // A web font that is loaded and that nothing in the page uses
+      const unused = new FontFace('SnapUnusedFont', 'local("Arial")');
+      document.fonts.add(unused);
+      void unused.load();
       if (scroller.current) scroller.current.scrollTop = 30;
       // What a person typed is not in the markup the page was written with
       if (typed.current) typed.current.value = 'typed by a person';
@@ -141,12 +159,20 @@ export const Rich = {
         </p>
         <p className="counter">Before with a counter</p>
         <p className="bar">With a bar that is as wide as the box</p>
+        <p className="nopseudo">Before that is not drawn</p>
         <p>
           <a className="plain" href="#here">
             a link that looks like text
           </a>{' '}
           <a href="#here">a link that looks like a link</a>
         </p>
+        <p>
+          <a href="mailto:snap@example.com">mail link</a> <a href="tel:+15550100">phone link</a>{' '}
+          <a href="/snap-relative/page">relative link</a>
+          <span style={{ display: 'none' }}>HIDDEN-TEXT-THAT-IS-NOT-DRAWN</span>
+          <span hidden>HIDDEN-BY-ATTRIBUTE</span>
+        </p>
+        <pre className="lead">{'\nfirst line after a break\nsecond line'}</pre>
         <div className="small">
           <h2>A heading of 24px in text of 14px</h2>
         </div>
@@ -159,11 +185,19 @@ export const Rich = {
           </select>{' '}
           <input type="password" defaultValue="secret-value" aria-label="password" />
         </p>
-        <textarea defaultValue={'line one\nline two'} rows={2} aria-label="notes" />
+        <textarea defaultValue={'\nline one\nline two'} rows={3} aria-label="notes" />
         <div ref={scroller} className="scroller">
           <div style={{ height: 120 }}>Scrolled content: top, then a long way down</div>
         </div>
-        <canvas ref={canvas} width={40} height={20} />
+        <canvas ref={canvas} id="snapcanvas" width={40} height={20} />
+        <canvas
+          ref={noise}
+          id="snapnoise"
+          width={300}
+          height={300}
+          style={{ width: 30, height: 30 }}
+        />
+        <canvas id="snapbigcanvas" width={2500} height={2000} style={{ width: 50, height: 40 }} />
         <svg width="140" height="40" viewBox="0 0 140 40">
           <defs>
             <linearGradient id="snapg">
@@ -177,10 +211,18 @@ export const Rich = {
           <rect x="0" y="0" width="80" height="40" fill="url(#snapg)" />
           <use href="#snapsym" x="90" y="0" width="20" height="20" />
           <use href="#snapoutside" x="115" y="0" width="20" height="20" />
+          <image href="http://127.0.0.1:6099/svgimg.png" x="80" y="20" width="10" height="10" />
         </svg>
         <p>
           <img src={RED} width={16} height={16} alt="red" />{' '}
-          <img src="http://127.0.0.1:6099/pic.png" width={16} height={16} alt="far" />
+          <img src="http://127.0.0.1:6099/pic.png" width={16} height={16} alt="far" />{' '}
+          <img
+            src="http://127.0.0.1:6099/low.png"
+            srcSet="http://127.0.0.1:6099/high.png 1x, http://127.0.0.1:6099/high2.png 2x"
+            width={16}
+            height={16}
+            alt="set"
+          />
         </p>
         <div className="bg-data" />
         <div className="bg-far" />
@@ -276,6 +318,25 @@ export const Hostile = {
       >
         quoted
       </div>
+      <p>
+        <input type="file" aria-label="a file" />{' '}
+        <input type="text" aria-label="long value" defaultValue={'x'.repeat(12_000)} />{' '}
+        <textarea aria-label="typed notes" defaultValue="written in the markup" />
+      </p>
+      <map name="snapmap">
+        <area
+          shape="rect"
+          coords="0,0,10,10"
+          href="http://127.0.0.1:6099/area"
+          alt="area"
+          style={{ display: 'block', width: 10, height: 10 }}
+        />
+      </map>
+      <img src="data:text/html,<b>x</b>" alt="unsafe source" width={10} height={10} />
+      <svg width="30" height="10">
+        <rect width="10" height="10" fill="url(javascript:window.__pwn='fill')" />
+        <rect x="12" width="10" height="10" fill="url(http://127.0.0.1:6099/paint.svg#p)" />
+      </svg>
       <a href="#">just a hash</a>{' '}
       <span data-testid="snap-odd">{'half\uD83D pair and form\fdeed'}</span>
       <img src="x" alt="broken" onError={() => ((window as any).__pwn = 'onerror')} />
@@ -334,6 +395,56 @@ export const TooBig = {
       {Array.from({ length: 4100 }, (_, i) => (
         <i key={i} />
       ))}
+    </div>
+  ),
+};
+
+// A page whose pseudo-elements, with its elements, are more than a snapshot reads
+export const Pseudos = {
+  render: () => (
+    <div data-testid="snap-pseudos">
+      <style>{'.sp::before { content: "x"; } .sp::after { content: "y"; }'}</style>
+      {Array.from({ length: 2500 }, (_, i) => (
+        <i key={i} className="sp" />
+      ))}
+    </div>
+  ),
+};
+
+// A component that has not loaded: the editor puts a placeholder in its place
+export const Placeholder = {
+  render: () => (
+    <div data-testid="snap-placeholder">
+      <div data-se-placeholder="">not loaded</div>
+    </div>
+  ),
+};
+
+// Nothing set behind the page: what the copy is drawn on is white
+export const Plain = {
+  render: () => <p data-testid="snap-plain">no background of its own</p>,
+};
+
+// A background that the page has behind the canvas
+function Backdrop() {
+  useEffect(() => {
+    const previous = document.body.style.background;
+    document.body.style.background = 'rgb(10, 20, 30)';
+    return () => {
+      document.body.style.background = previous;
+    };
+  }, []);
+  return <p data-testid="snap-backdrop">on a dark page</p>;
+}
+
+export const Backed = { render: () => <Backdrop /> };
+
+// A page of a size that is not whole px (the page is as high as it is long, here more than the window)
+export const Tiny = {
+  render: () => (
+    <div data-testid="snap-tiny">
+      <style>{'#storybook-root { width: 100.5px; margin: 0; }'}</style>
+      <div style={{ height: 1200.25 }}>x</div>
     </div>
   ),
 };

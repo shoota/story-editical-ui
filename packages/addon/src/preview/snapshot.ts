@@ -312,6 +312,7 @@ function copyAttributes(el: Element, copy: Element, s: State, svg: boolean, root
           s.counts.unsafe++;
           continue;
         }
+        s.counts.addresses += cleaned.external;
         value = cleaned.value;
       }
     }

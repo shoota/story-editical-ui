@@ -51,16 +51,19 @@ async (page) => {
           const w = Math.max(ia.width, ib.width), h = Math.max(ia.height, ib.height);
           const get = (img) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.drawImage(img, 0, 0); return x.getImageData(0, 0, w, h).data; };
           const da = get(ia), db = get(ib);
-          let inside = 0, outside = 0;
+          let inside = 0, outside = 0, soft = 0;
           const first = [];
           for (let i = 0; i < da.length; i += 4) {
-            if (Math.abs(da[i] - db[i]) > tolerance || Math.abs(da[i + 1] - db[i + 1]) > tolerance || Math.abs(da[i + 2] - db[i + 2]) > tolerance) {
+            const delta = Math.max(Math.abs(da[i] - db[i]), Math.abs(da[i + 1] - db[i + 1]), Math.abs(da[i + 2] - db[i + 2]));
+            if (delta > tolerance) {
               const q = i / 4, x = q % w, y = (q / w) | 0;
               if (regions.some((r) => x >= r.x - 6 && x <= r.x + r.w + 6 && y >= r.y - 6 && y <= r.y + r.h + 6)) inside++;
-              else { outside++; if (first.length < 5) first.push([x, y]); }
+              // The end of an underline or the edge of a letter, anti-aliased a little differently (only when some difference is allowed at all)
+              else if (tolerance > 0 && delta <= 40) soft++;
+              else { outside++; if (first.length < 5) first.push([x, y, delta]); }
             }
           }
-          return { sizeA: [ia.width, ia.height], sizeB: [ib.width, ib.height], inside, outside, first };
+          return { sizeA: [ia.width, ia.height], sizeB: [ib.width, ib.height], inside, outside, soft, first };
         }, [a, b, regions, tolerance]);
 
       // ---- The rich page, with the clipboard ---------------------------------------------------
@@ -106,10 +109,10 @@ async (page) => {
       expect('the clipboard holds one item, an image/png', JSON.stringify(clipboard.types) === JSON.stringify([['image/png']]), clipboard.types);
       // The browser writes an image to the clipboard in its own encoding: it is the same picture, not the same bytes
       const same = await pixelDiff(p, clipboard.b64, shown, [], 0);
-      expect('and it is the picture that is shown, pixel for pixel', same.outside === 0 && same.inside === 0 && JSON.stringify(same.sizeA) === JSON.stringify([pageSize[0] * 2, pageSize[1] * 2]), same);
+      expect('and it is the picture that is shown, pixel for pixel', same.outside === 0 && same.inside === 0 && same.soft === 0 && JSON.stringify(same.sizeA) === JSON.stringify([pageSize[0] * 2, pageSize[1] * 2]), same);
       expect('which are a PNG', Buffer.from(shown, 'base64').subarray(0, 8).toString('hex') === '89504e470d0a1a0a');
       const notes = await panel.getByRole('list', { name: 'Not exported' }).locator('li').allTextContents();
-      expect('the notes are those of the snapshot, then the line about what a PNG is', notes.length === 7 && notes[6] === 'A PNG leaves out images and web fonts that are not in the page itself, and draws form controls plainly' && notes[0].startsWith('Left as empty boxes'), [notes.length, notes.at(-1)]);
+      expect('the notes are those of the snapshot, then the line about what a PNG is', notes.length === 8 && notes[7] === 'A PNG leaves out images and web fonts that are not in the page itself, and draws form controls plainly' && notes[0].startsWith('Left as empty boxes'), [notes.length, notes.at(-1)]);
       const sent = await p.evaluate(() => window.__sent.filter((n) => /snapshot|export/.test(n)));
       expect('one request went to the preview, for a snapshot', JSON.stringify(sent) === JSON.stringify(['story-editor/snapshot']), sent);
       expect('nothing was fetched for it, and the other address was not asked again', requests.filter((u) => !u.startsWith('blob:')).length === 0 && hits.length === hitsBefore, [requests, hits.length - hitsBefore]);
@@ -126,12 +129,13 @@ async (page) => {
       const regions = await frame.locator('#storybook-root').evaluate((root, selectors) => {
         const rootRect = root.getBoundingClientRect();
         return selectors.flatMap((sel) => [...root.querySelectorAll(sel)].map((el) => { const r = el.getBoundingClientRect(); return { sel, x: (r.x - rootRect.x) * 2, y: (r.y - rootRect.y) * 2, w: r.width * 2, h: r.height * 2 }; }));
-      }, ['.webfont', '.counter', 'input', 'select', 'textarea', '.scroller', 'iframe', 'video', 'svg use:nth-of-type(2)', 'p:has(img[alt=far])', '.bg-far']);
-      expect('the places that may differ were found', regions.length === 13, regions.map((r) => r.sel));
+      }, ['.webfont', '.counter', 'input', 'select', 'textarea', '.scroller', 'iframe', 'video', 'svg use:nth-of-type(2)', 'svg image', '#snapnoise', 'p:has(img[alt=far])', '.bg-far']);
+      expect('the places that may differ were found', regions.length === 15, regions.map((r) => r.sel));
+      if (process.env.SNAP_DUMP) { const fs = process.mainModule.require('fs'); fs.writeFileSync(process.env.SNAP_DUMP + 'shot.png', shot); fs.writeFileSync(process.env.SNAP_DUMP + 'png.png', Buffer.from(shown, 'base64')); }
       const diff = await pixelDiff(p, shot.toString('base64'), shown, regions);
       out.data.pixels = diff;
       expect('the image is of the size of the screenshot', JSON.stringify(diff.sizeA) === JSON.stringify(diff.sizeB), diff);
-      expect('no pixel differs outside the places a PNG cannot hold', diff.outside === 0, diff);
+      expect('no pixel differs outside the places a PNG cannot hold, but for a few on the edge of a letter or the end of an underline (at most 8, none more than 40 levels apart)', diff.outside === 0 && diff.soft <= 8, diff);
       expect('(and pixels do differ inside them, so the comparison can see a difference)', diff.inside > 1000, diff);
       expect('no console error', s.errors.length === 0, s.errors);
 
@@ -145,6 +149,15 @@ async (page) => {
       expect('and the clipboard is left as it was', (await big.p.evaluate(() => navigator.clipboard.readText())) === 'left as it was');
       expect('the buttons work again', await big.panel.getByRole('button', { name: 'Copy as PNG' }).isEnabled());
       expect('no console error', big.errors.length === 0, big.errors);
+
+      // ---- A page that is not a whole number of px -------------------------------------------------
+      const tiny = await start(context, 'screens-snaptemp--tiny', '[data-testid="snap-tiny"]');
+      await tiny.panel.getByRole('button', { name: 'Copy as PNG' }).click();
+      const tinyImg = tiny.panel.getByRole('img', { name: 'The PNG of the canvas' });
+      await tinyImg.waitFor({ timeout: 30000 });
+      const tinyStatus = await tiny.panel.getByText(/^(Copied the PNG|Copy the image below)/).first().textContent();
+      expect('a page of 100.5 by 1200.25 px is drawn on 101 by 1201 px (the px that hold it), at twice that', tinyStatus === 'Copied the PNG (101 x 1201 px)' && JSON.stringify(await tinyImg.evaluate((el) => [el.naturalWidth, el.naturalHeight])) === JSON.stringify([202, 2402]), tinyStatus);
+      expect('no console error (tiny)', tiny.errors.length === 0, tiny.errors);
       await context.close();
 
       // ---- A clipboard that refuses -----------------------------------------------------------

@@ -99,17 +99,40 @@ async (page) => {
       await p.evaluate(() => (window.__pwn = 'reset'));
       const hitsBefore = [...hits];
       out.data.hitsBefore = hitsBefore;
+      // What a person did to the page: chose a file, typed in a field that was written with another text
+      await frame.locator('input[type=file]').setInputFiles({ name: 'secret-file.txt', mimeType: 'text/plain', buffer: Buffer.from('x') });
+      await frame.locator('textarea[aria-label="typed notes"]').fill('typed by a person');
       await panel.getByRole('button', { name: 'Copy as styled HTML' }).click();
       const markup = await exported();
       out.data.hostileChars = markup.length;
       const seen = await inspect(markup);
       out.data.tags = seen.tags;
       expect('the copy has no handler, no style or link element, no object, embed, iframe or script, no way to load but an address that is http, https or an image', seen.bad.length === 0 && seen.active === 0, seen);
-      const DRAWN = ['a', 'div', 'form', 'img', 'input', 'rect', 'span', 'svg', 'text'];
+      const DRAWN = ['a', 'area', 'div', 'form', 'img', 'input', 'map', 'p', 'rect', 'span', 'svg', 'text', 'textarea'];
       expect('and only elements that draw something: the story had a script, a style, a link, a meta, an object and an embed as well', JSON.stringify(seen.tags) === JSON.stringify(DRAWN), seen.tags);
       expect('the links that are not fine have no address, the fine one has', !/javascript:/i.test(markup) && !/data:text/i.test(markup) && /href="https:\/\/example\.com\/fine"/.test(markup));
       expect('the object and the embed are boxes that say what they were', /data-snapshot-omitted="object"/.test(markup) && /data-snapshot-omitted="embed"/.test(markup));
       expect('the copy has no editable text', !/contenteditable/i.test(markup));
+      const parts = await p.evaluate((markup) => {
+        const doc = new DOMParser().parseFromString(`<!doctype html><body>${markup}`, 'text/html');
+        return {
+          file: doc.querySelector('input[type=file]')?.getAttribute('value') ?? null,
+          fileKept: doc.querySelector('input[type=file]') !== null,
+          long: doc.querySelector('input[aria-label="long value"]')?.getAttribute('value')?.length ?? null,
+          typed: doc.querySelector('textarea')?.textContent ?? null,
+          area: doc.querySelector('area')?.getAttribute('href') ?? null,
+          unsafeImg: doc.querySelector('img[alt="unsafe source"]')?.hasAttribute('src') ?? null,
+          imageInput: doc.querySelector('input[type=image]')?.hasAttribute('src') ?? null,
+          fills: [...doc.querySelectorAll('svg rect')].map((r) => r.getAttribute('fill')),
+        };
+      }, markup);
+      out.data.parts = parts;
+      expect('a file that was chosen is an input with no value (a path is not left in the copy)', parts.fileKept && parts.file === null && !/secret-file/.test(markup), parts);
+      expect('a long value is cut at 10,000 characters', parts.long === 10000, parts.long);
+      expect('what a person typed in a text area is its text, not the text it was written with', parts.typed === 'typed by a person' && !/written in the markup/.test(markup), parts.typed);
+      expect('an area keeps its address (an area is drawn when the page says so)', parts.area === 'http://127.0.0.1:6099/area', parts.area);
+      expect('an image whose source is not an address that may be kept has no source, and an input that is an image has none', parts.unsafeImg === false && parts.imageInput === false, [parts.unsafeImg, parts.imageInput]);
+      expect('an SVG attribute that has a url( is rewritten as one is anywhere: the address that is kept is written as a string, the one that is not is not written', JSON.stringify(parts.fills.slice(-2)) === JSON.stringify([null, 'url("http://127.0.0.1:6099/paint.svg#p")']), parts.fills);
       // Elements that markup cannot make, and what a serializer would write out as it was given
       expect('raw text is not in the copy (a text with markup in it would end the element that holds it)', !/<\/xmp|xmp\.png|noembed\.png|<xmp|<noembed/i.test(markup), markup.match(/.{20}xmp.{20}/i)?.[0]);
       expect('an element written with capitals is looked up as it is parsed: not copied', !/SCRIPT|STYLE|upper\.css/.test(markup), markup.match(/.{20}(?:SCRIPT|STYLE).{20}/)?.[0]);
@@ -123,7 +146,8 @@ async (page) => {
       out.data.notes = notes;
       // The two links with no address that can be kept and the svg's, the SVG fill written with an escape
       // (as an attribute, and as the url the browser made of it), and the font family that has a url( in a string
-      expect('six values were left out, for their address', notes.includes('Values left out for an address that is not http, https or an image in the page itself: 6'), notes);
+      expect('eight values were left out, for their address', notes.includes('Values left out for an address that is not http, https or an image in the page itself: 8'), notes);
+      expect('and the addresses that were kept are counted (the broken image, the background that names the evil image, and the SVG fill, as an attribute and as a style): 4', notes.includes('Images and backgrounds kept as an address, not included (a PNG leaves them out): 4'), notes);
       expect('and the one SVG animation is said', notes.includes('SVG animations are not copied: 1'), notes);
       expect('nothing ran for the copy: neither the preview nor the manager had a handler called', (await pwn()) === 'reset' && (await pwnPreview()) === 'reset', [await pwn(), await pwnPreview()]);
       expect('nothing was fetched for it', hits.length === hitsBefore.length, hits.slice(hitsBefore.length));
@@ -208,6 +232,31 @@ async (page) => {
       await forge('');
       await panel.getByRole('button', { name: 'Copy as styled HTML' }).click();
       expect('and the real answer is shown after that', (await exported()).includes('data-snapshot-host'));
+      // Requests that the manager does not send, put on the channel by a page: the preview answers what it can
+      const asked = await p.evaluate(async () => {
+        const channel = window.__STORYBOOK_ADDONS_CHANNEL__;
+        const got = [];
+        const keep = (m) => got.push({ id: m?.requestId, ok: m?.ok, error: m?.error });
+        channel.on('story-editor/snapshot-done', keep);
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const story = 'screens-snaptemp--rich';
+        channel.emit('story-editor/snapshot', { storyId: story });
+        channel.emit('story-editor/snapshot', { requestId: '', storyId: story });
+        await wait(2500);
+        const none = got.length;
+        channel.emit('story-editor/snapshot', { requestId: 'r'.repeat(200), storyId: story });
+        await wait(3000);
+        const long = got.filter((a) => a.id && a.id.startsWith('rrrr'));
+        channel.emit('story-editor/snapshot', { requestId: 'nowhere', storyId: 'no--such-story' });
+        await wait(1500);
+        const missing = got.find((a) => a.id === 'nowhere');
+        channel.off('story-editor/snapshot-done', keep);
+        return { none, long: long.map((a) => [a.id.length, a.ok]), missing };
+      });
+      out.data.asked = asked;
+      expect('a request with no id, or an empty one, is not answered', asked.none === 0, asked);
+      expect('an id that is longer than 80 characters is answered with the first 80', JSON.stringify(asked.long) === JSON.stringify([[80, true]]), asked.long);
+      expect('a request for a story that is not on the page is answered with that', asked.missing?.ok === false && asked.missing?.error === 'That story is not on the page', asked.missing);
       // What the hostile story does to itself when it is drawn: a broken image, and an SVG fill that names a javascript: address
       expect('no console error but the ones the hostile story makes by itself', errors.every((e) => /status of 404|net::ERR_FAILED|SVG document at 'javascript:window\.__pwn=1'/.test(e)), errors);
     })();
