@@ -120,10 +120,32 @@ describe('the properties that are copied', () => {
   });
 
   test('the elements that are not copied include the ones that run, load and style', () => {
-    for (const tag of ['script', 'style', 'link', 'meta', 'base', 'noscript', 'template']) {
+    for (const tag of [
+      'script',
+      'style',
+      'link',
+      'meta',
+      'base',
+      'noscript',
+      'template',
+      'head',
+      'title',
+      'source',
+      'track',
+      'param',
+    ]) {
       assert.ok(NOT_COPIED_TAGS.has(tag), tag);
     }
-    for (const tag of ['iframe', 'object', 'embed', 'video', 'audio']) {
+    for (const tag of [
+      'iframe',
+      'frame',
+      'object',
+      'embed',
+      'video',
+      'audio',
+      'portal',
+      'fencedframe',
+    ]) {
       assert.ok(KEPT_AS_BOX_TAGS.has(tag), tag);
       assert.ok(!NOT_COPIED_TAGS.has(tag), tag);
     }
@@ -207,6 +229,27 @@ describe('which address a snapshot keeps', () => {
       safeUrl('http://localhost:6006/iframe.html?id=other#x', 'link', PAGE),
       'http://localhost:6006/iframe.html?id=other#x',
     );
+  });
+
+  test('a place in the page is a place in it whatever hash the page has', () => {
+    const base = 'http://localhost:6006/iframe.html?id=a--b#already';
+    assert.equal(safeUrl('#top', 'link', base), '#top');
+    assert.equal(safeUrl('http://localhost:6006/iframe.html?id=a--b#top', 'link', base), '#top');
+    // Another page with the same hash is another page
+    assert.equal(
+      safeUrl('http://localhost:6006/other.html#top', 'link', base),
+      'http://localhost:6006/other.html#top',
+    );
+  });
+
+  test('an image is a data URL of an image from its start, not one that is named in it', () => {
+    assert.equal(safeUrl('data:text/html,<b>x</b>#data:image/png;x', 'image', PAGE), undefined);
+    assert.equal(safeUrl('data:text/html;data:image/png;base64,AAAA', 'image', PAGE), undefined);
+    assert.equal(
+      safeUrl('data:image/png;base64,AAAA', 'image', PAGE),
+      'data:image/png;base64,AAAA',
+    );
+    assert.equal(safeUrl('data:image/png', 'image', PAGE), undefined);
   });
 
   test('a hash and nothing else is a place in the page, not the page itself', () => {
@@ -417,6 +460,57 @@ describe('what a value may carry: strings, escapes, and an address that is not c
     assert.ok(kept.value === undefined || !kept.value.includes('undefined'));
   });
 
+  test('what could end a url( is written out of the way, in a data URL that is kept as it is', () => {
+    const value = cleanCssValue(
+      'url("data:image/svg+xml,<svg xmlns=\\"http://x\\" a=\\\'b\\\' c=d\\\\e></svg>")',
+      PAGE,
+    ).value as string;
+    const inner = value.slice('url("'.length, -'")'.length);
+    assert.ok(value.startsWith('url("data:image/svg+xml,') && value.endsWith('")'), value);
+    assert.doesNotMatch(inner, /["'\\\s()<>]/, inner);
+  });
+
+  test('a url or a function written in capitals is read as it is by a style sheet', () => {
+    assert.deepEqual(cleanCssValue('URL(http://x/a.png)', PAGE), {
+      value: 'url("http://x/a.png")',
+      external: 1,
+    });
+    assert.equal(cleanCssValue('IMAGE-SET(url(http://x/a.png) 1x)', PAGE).dropped, 'function');
+    assert.equal(cleanCssValue('Element(#a)', PAGE).dropped, 'function');
+    assert.equal(cleanCssValue('JavaScript:alert(1)', PAGE).dropped, 'function');
+    assert.equal(cleanCssValue('<SCRIPT>', PAGE).dropped, 'function');
+  });
+
+  test('each thing that has no place in a value is not written', () => {
+    for (const value of [
+      'javascript:alert(1)',
+      'vbscript:x',
+      'expression(alert(1))',
+      '@import "x"',
+      '<script>',
+      '</script>',
+    ]) {
+      assert.equal(cleanCssValue(value, PAGE).dropped, 'function', value);
+    }
+    for (const value of [
+      'image-set(a 1x)',
+      'src(a)',
+      'element(#a)',
+      'paint(a)',
+      'cross-fade(a, b)',
+      'image(a)',
+      '-webkit-image-set(a 1x)',
+    ]) {
+      assert.equal(cleanCssValue(value, PAGE).dropped, 'function', value);
+    }
+  });
+
+  test('a code of zero is not a character, and what is made of it is not a null', () => {
+    const value = cleanCssValue('url(\\0)', PAGE).value as string;
+    assert.ok(!value.includes('%00'), value);
+    assert.ok(value.includes('%EF%BF%BD'), value);
+  });
+
   test('every address in a value is read, and each is kept or the value is not', () => {
     const two = cleanCssValue('url(http://a/x.png), url(http://b/y.png)', PAGE);
     assert.equal(two.external, 2);
@@ -457,6 +551,16 @@ describe('which attributes are kept', () => {
     ]) {
       assert.equal(keepAttribute(name, false), true, name);
     }
+  });
+
+  test('of an HTML element: an aria attribute is a name of lower case letters and dashes', () => {
+    assert.equal(keepAttribute('aria-label', false), true);
+    assert.equal(keepAttribute('aria-labelledby', false), true);
+    assert.equal(keepAttribute('aria-hidden', false), true);
+    assert.equal(keepAttribute('aria-label2', false), false);
+    assert.equal(keepAttribute('aria-x"y', false), false);
+    assert.equal(keepAttribute('aria-', false), false);
+    assert.equal(keepAttribute('aria', false), false);
   });
 
   test('of an HTML element: not what runs, styles, loads, or belongs to the editor or the framework', () => {
@@ -536,6 +640,7 @@ describe('which attributes are kept', () => {
       'xmlns',
       'xmlns:xlink',
       'xml:base',
+      'xlinkshow',
       'slot',
       'is',
       '1x',
@@ -570,6 +675,10 @@ describe('what a pseudo-element says', () => {
     assert.deepEqual(pseudoContent('"\\110000"'), { kind: 'text', text: '\ufffd' });
   });
 
+  test('a line break after a backslash is nothing', () => {
+    assert.deepEqual(pseudoContent('"a\\\nb"'), { kind: 'text', text: 'ab' });
+  });
+
   test('strings in a row are one text', () => {
     assert.deepEqual(pseudoContent('"a" "b"'), { kind: 'text', text: 'ab' });
     assert.deepEqual(pseudoContent('"a"  "b"   "c"'), { kind: 'text', text: 'abc' });
@@ -597,6 +706,11 @@ describe('the size of a PNG', () => {
   test('twice the px when that fits', () => {
     assert.deepEqual(pngSize(688, 960), { width: 1376, height: 1920, scale: 2 });
     assert.deepEqual(pngSize(1, 1), { width: 2, height: 2, scale: 2 });
+  });
+
+  test('one for one when twice would be too long on the height', () => {
+    assert.deepEqual(pngSize(100, 4001), { width: 100, height: 4001, scale: 1 });
+    assert.deepEqual(pngSize(100, 4000), { width: 200, height: 8000, scale: 2 });
   });
 
   test('one for one when twice is too much', () => {
@@ -724,6 +838,36 @@ describe('the notes', () => {
       'Generated content that is not a string (an attribute, a counter, an image) is not copied: 7',
       'SVG references that point outside the copy: 8',
       'Properties this browser does not know: mask-image',
+    ]);
+  });
+
+  test('each note is there for one of what it counts', () => {
+    const one: Array<[(c: ReturnType<typeof emptyCounts>) => void, RegExp]> = [
+      [(c) => (c.boxes = { video: 1 }), /^Left as empty boxes of their size: 1 <video>$/],
+      [(c) => (c.canvases = 1), /^Canvases not copied.*: 1$/],
+      [(c) => (c.scrolled = 1), /^Scrolled containers.*: 1$/],
+      [(c) => (c.animations = 1), /^SVG animations are not copied: 1$/],
+      [(c) => (c.fonts = ['Inter']), /^Web fonts are used by name, not included: Inter$/],
+      [(c) => (c.addresses = 1), /^Images and backgrounds kept as an address.*: 1$/],
+      [(c) => (c.unsafe = 1), /^Values left out for an address.*: 1$/],
+      [(c) => (c.pseudoOther = 1), /^Generated content that is not a string.*: 1$/],
+      [(c) => (c.missingUse = 1), /^SVG references that point outside the copy: 1$/],
+      [(c) => (c.unknownProperties = ['mask']), /^Properties this browser does not know: mask$/],
+    ];
+    for (const [set, pattern] of one) {
+      const counts = emptyCounts();
+      set(counts);
+      const notes = snapshotNotes(counts);
+      assert.equal(notes.length, 1, String(pattern));
+      assert.match(notes[0], pattern);
+    }
+  });
+
+  test('a list of properties that the browser does not know is cut', () => {
+    const counts = emptyCounts();
+    counts.unknownProperties = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+    assert.deepEqual(snapshotNotes(counts), [
+      'Properties this browser does not know: a, b, c, d, e, f',
     ]);
   });
 
