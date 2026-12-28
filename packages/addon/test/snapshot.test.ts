@@ -6,6 +6,9 @@ import {
   emptyCounts,
   keepAttribute,
   KEPT_AS_BOX_TAGS,
+  MAX_CANVAS_PIXELS,
+  MAX_PNG_ELEMENTS,
+  MAX_SNAPSHOT_ELEMENTS,
   MAX_SNAPSHOT_HTML,
   MAX_SNAPSHOT_NOTE_CHARS,
   MAX_SNAPSHOT_NOTES,
@@ -13,13 +16,17 @@ import {
   MAX_SNAPSHOT_SIDE,
   NOT_COPIED_TAGS,
   parseSnapshot,
+  PNG_NOTE,
+  type PngSize,
   pngSize,
   pseudoContent,
   safeUrl,
   SNAPSHOT_AS_STYLED,
   SNAPSHOT_CURRENT_COLOR,
+  SNAPSHOT_OWN_COLOR,
   SNAPSHOT_PROPERTIES,
   snapshotNotes,
+  SVG_ANIMATION_TAGS,
   svgImageSource,
 } from '../src/shared/snapshot.ts';
 
@@ -121,6 +128,54 @@ describe('the properties that are copied', () => {
       assert.ok(!NOT_COPIED_TAGS.has(tag), tag);
     }
   });
+
+  test('so are the ones that are written out as raw text, which text with markup in it would end', () => {
+    for (const tag of ['xmp', 'noembed', 'noframes', 'plaintext']) {
+      assert.ok(NOT_COPIED_TAGS.has(tag), tag);
+    }
+  });
+
+  test('so are the ones of an SVG that animate another element (its address among the rest)', () => {
+    for (const tag of ['animate', 'set', 'animatetransform', 'animatemotion', 'discard']) {
+      assert.ok(SVG_ANIMATION_TAGS.has(tag), tag);
+    }
+  });
+
+  test('the names are lower case, because an element is looked up by its lower-cased name', () => {
+    for (const set of [NOT_COPIED_TAGS, KEPT_AS_BOX_TAGS, SVG_ANIMATION_TAGS]) {
+      for (const tag of set) assert.equal(tag, tag.toLowerCase());
+    }
+  });
+
+  test('the color that an element has unless the page says another is a property that is inherited', () => {
+    for (const name of SNAPSHOT_OWN_COLOR) {
+      assert.equal(SNAPSHOT_PROPERTIES.find((p) => p.name === name)?.inherited, true, name);
+    }
+  });
+
+  test('what the browser lays out as a box is among them, for what the page cannot be without', () => {
+    const names = new Set(SNAPSHOT_PROPERTIES.map((p) => p.name));
+    for (const name of [
+      'grid-template-areas',
+      '-webkit-line-clamp',
+      '-webkit-box-orient',
+      '-webkit-text-fill-color',
+      'stop-color',
+      'text-anchor',
+      'fill-rule',
+      'marker-start',
+      'line-break',
+      'background-attachment',
+      'border-image-source',
+    ]) {
+      assert.ok(names.has(name), name);
+    }
+  });
+
+  test('the limits are of a size that a page can be read in', () => {
+    assert.ok(MAX_PNG_ELEMENTS > MAX_SNAPSHOT_ELEMENTS);
+    assert.ok(MAX_CANVAS_PIXELS >= 1_000_000 && MAX_CANVAS_PIXELS <= 16_000_000);
+  });
 });
 
 describe('which address a snapshot keeps', () => {
@@ -152,6 +207,12 @@ describe('which address a snapshot keeps', () => {
       safeUrl('http://localhost:6006/iframe.html?id=other#x', 'link', PAGE),
       'http://localhost:6006/iframe.html?id=other#x',
     );
+  });
+
+  test('a hash and nothing else is a place in the page, not the page itself', () => {
+    assert.equal(safeUrl('#', 'link', PAGE), '#');
+    assert.equal(safeUrl(' # ', 'link', PAGE), '#');
+    assert.equal(safeUrl('#top', 'link', PAGE), '#top');
   });
 
   test('a link may be mailto or tel, an image may not', () => {
@@ -305,6 +366,65 @@ describe('what a value may carry', () => {
     ]) {
       assert.equal(cleanCssValue(value, PAGE).dropped, 'function', value);
     }
+  });
+});
+
+describe('what a value may carry: strings, escapes, and an address that is not closed', () => {
+  test('a string is a string: what is in it is not an address', () => {
+    assert.deepEqual(cleanCssValue('"Helvetica Neue", sans-serif', PAGE), {
+      value: '"Helvetica Neue", sans-serif',
+      external: 0,
+    });
+    assert.deepEqual(cleanCssValue("'a; b: c', serif", PAGE), {
+      value: "'a; b: c', serif",
+      external: 0,
+    });
+    assert.deepEqual(cleanCssValue('"\\201C" "\\201D"', PAGE).value, '"\\201C" "\\201D"');
+  });
+
+  test('a string with a url( in it is not written: the quote a rewritten address has would end it', () => {
+    const value = '"a url(http://x/;position:fixed;inset:0;z-index:9;background:red) b"';
+    assert.deepEqual(cleanCssValue(value, PAGE), { dropped: 'address', external: 0 });
+    assert.deepEqual(cleanCssValue(`'x URL(a)'`, PAGE), { dropped: 'address', external: 0 });
+    assert.deepEqual(cleanCssValue(`"x" url(http://x/) 'y url(z)'`, PAGE), {
+      dropped: 'address',
+      external: 0,
+    });
+  });
+
+  test('a string that is not closed is not a value', () => {
+    assert.equal(cleanCssValue('"abc', PAGE).dropped, 'function');
+    assert.equal(cleanCssValue('"abc\\"', PAGE).dropped, 'function');
+  });
+
+  test('a name written with an escape is not read as the function it spells', () => {
+    assert.equal(cleanCssValue('\\69mage-set(url(a) 1x)', PAGE).dropped, 'function');
+    assert.equal(cleanCssValue('\\75rl(http://x/)', PAGE).dropped, 'function');
+    assert.equal(cleanCssValue('image-set(url(http://x/) 1x)', PAGE).dropped, 'function');
+  });
+
+  test('an address that is not closed is not written', () => {
+    assert.equal(cleanCssValue('url(http://x/', PAGE).dropped, 'function');
+    assert.equal(cleanCssValue('url("http://x/"', PAGE).dropped, 'function');
+    assert.equal(cleanCssValue('url(', PAGE).dropped, 'function');
+  });
+
+  test('a code that is not a character is read as the browser reads it, and breaks nothing', () => {
+    assert.doesNotThrow(() => cleanCssValue('url(\\110000)', PAGE));
+    assert.doesNotThrow(() => cleanCssValue('url("\\D800 x")', PAGE));
+    assert.doesNotThrow(() => cleanCssValue('url(\\0)', PAGE));
+    const kept = cleanCssValue('url(\\110000)', PAGE);
+    assert.ok(kept.value === undefined || !kept.value.includes('undefined'));
+  });
+
+  test('every address in a value is read, and each is kept or the value is not', () => {
+    const two = cleanCssValue('url(http://a/x.png), url(http://b/y.png)', PAGE);
+    assert.equal(two.external, 2);
+    assert.equal(two.value, 'url("http://a/x.png"), url("http://b/y.png")');
+    assert.equal(
+      cleanCssValue('url(http://a/x.png), url(javascript:alert(1))', PAGE).dropped,
+      'address',
+    );
   });
 });
 
@@ -540,6 +660,36 @@ describe('the image that draws the markup', () => {
     assert.doesNotMatch(svg, /<script|onload|href=|src=|<image|<use|@import/i);
   });
 
+  test('what XML has no place for does not stop the image from being made', () => {
+    const size = pngSize(10, 10) as PngSize;
+    for (const text of [
+      '\ud83d',
+      'a\ud83dz',
+      '\ude00',
+      'form\ffeed',
+      'a\u0000b',
+      '\ufffe\uffff',
+      'v\u000bt',
+    ]) {
+      const source = svgImageSource(`<p>${text}</p>`, 10, 10, size);
+      const decoded = decodeURIComponent(source.slice(source.indexOf(',') + 1));
+      assert.doesNotMatch(decoded, /[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/, text);
+      assert.doesNotMatch(
+        decoded,
+        /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/,
+        text,
+      );
+      assert.match(decoded, /\ufffd/, text);
+    }
+  });
+
+  test('a pair of surrogates, a tab and a line break are as they were', () => {
+    const size = pngSize(10, 10) as PngSize;
+    const source = svgImageSource('<p>\ud83d\ude00\t\n\r</p>', 10, 10, size);
+    const decoded = decodeURIComponent(source.slice(source.indexOf(',') + 1));
+    assert.ok(decoded.includes('<p>\ud83d\ude00\t\n\r</p>'));
+  });
+
   test('the markup cannot end the data URL, whatever is in it', () => {
     const source = svgImageSource('<p>"#%\'</p>', 10, 10, { width: 10, height: 10, scale: 1 });
     assert.doesNotMatch(source.slice(source.indexOf(',') + 1), /[<>"# ]/);
@@ -556,6 +706,7 @@ describe('the notes', () => {
     counts.boxes = { video: 1, iframe: 2 };
     counts.canvases = 3;
     counts.scrolled = 4;
+    counts.animations = 9;
     counts.fonts = ['Inter', 'Fira Code'];
     counts.addresses = 5;
     counts.unsafe = 6;
@@ -566,6 +717,7 @@ describe('the notes', () => {
       'Left as empty boxes of their size: 2 <iframe>, 1 <video>',
       'Canvases not copied (too large, or the browser would not give the pixels): 3',
       'Scrolled containers are copied from the top: 4',
+      'SVG animations are not copied: 9',
       'Web fonts are used by name, not included: Inter, Fira Code',
       'Images and backgrounds kept as an address, not included (a PNG leaves them out): 5',
       'Values left out for an address that is not http, https or an image in the page itself: 6',
@@ -599,6 +751,22 @@ describe('the notes', () => {
     const [note] = snapshotNotes(counts);
     assert.equal(note.length, MAX_SNAPSHOT_NOTE_CHARS);
     assert.ok(MAX_SNAPSHOT_NOTES >= 9, 'every kind of note has room');
+  });
+});
+
+describe('what is said under every PNG', () => {
+  test('is one line of plain text that says what a PNG leaves out and what it draws plainly', () => {
+    assert.match(PNG_NOTE, /images/);
+    assert.match(PNG_NOTE, /web fonts/);
+    assert.match(PNG_NOTE, /form controls/);
+    assert.ok(PNG_NOTE.length <= MAX_SNAPSHOT_NOTE_CHARS);
+    assert.doesNotMatch(PNG_NOTE, /[<>\n]/);
+  });
+
+  test('is not one of the notes a snapshot has (it is added by whoever draws the PNG)', () => {
+    const counts = emptyCounts();
+    counts.addresses = 1;
+    assert.ok(!snapshotNotes(counts).includes(PNG_NOTE));
   });
 });
 
@@ -691,6 +859,20 @@ describe('the answer of the preview', () => {
       Object.keys(parseSnapshot(answer({ extra: '<script>', __proto__: { x: 1 } }))).sort(),
       ['height', 'html', 'notes', 'width'],
     );
+  });
+});
+
+describe('an answer that is read from text', () => {
+  test('has no member that is called __proto__ (it is an own key there, not the prototype)', () => {
+    const message = JSON.parse(
+      '{"ok":true,"html":"x","width":1,"height":1,"notes":[],"__proto__":{"polluted":1},"constructor":{"x":1}}',
+    );
+    assert.ok(Object.hasOwn(message, '__proto__'));
+    const result = parseSnapshot(message);
+    assert.deepEqual(Object.keys(result).sort(), ['height', 'html', 'notes', 'width']);
+    assert.equal(Object.getPrototypeOf(result), Object.prototype);
+    assert.equal((result as unknown as { polluted?: unknown }).polluted, undefined);
+    assert.equal(({} as { polluted?: unknown }).polluted, undefined);
   });
 });
 

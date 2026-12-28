@@ -16,6 +16,10 @@ export const MAX_SNAPSHOT_SIDE = 8_000;
 export const MAX_SNAPSHOT_PIXELS = 16_000_000;
 /** The longest address a canvas may be copied as (a data URL), in characters */
 export const MAX_CANVAS_URL = 300_000;
+/** The most pixels a canvas may have to be copied (its picture is made before its size is known) */
+export const MAX_CANVAS_PIXELS = 4_000_000;
+/** The most elements a PNG draws: what a snapshot has (with the boxes it adds for pseudo-elements) and some room */
+export const MAX_PNG_ELEMENTS = 3 * MAX_SNAPSHOT_ELEMENTS;
 export const MAX_SNAPSHOT_NOTES = 12;
 export const MAX_SNAPSHOT_NOTE_CHARS = 240;
 
@@ -74,6 +78,22 @@ const INHERITED = [
   'quotes',
   '-webkit-font-smoothing',
   'text-rendering',
+  'font-variant-ligatures',
+  'line-break',
+  'text-underline-position',
+  'text-decoration-skip-ink',
+  'image-rendering',
+  'print-color-adjust',
+  'fill-rule',
+  'clip-rule',
+  'text-anchor',
+  'marker-start',
+  'marker-mid',
+  'marker-end',
+  'paint-order',
+  'shape-rendering',
+  '-webkit-text-fill-color',
+  '-webkit-text-security',
 ] as const;
 
 /** Properties that are the element's own: what a parent has says nothing about them */
@@ -186,6 +206,32 @@ const OWN = [
   'appearance',
   'table-layout',
   'unicode-bidi',
+  'grid-template-areas',
+  '-webkit-line-clamp',
+  '-webkit-box-orient',
+  'isolation',
+  'background-attachment',
+  'background-blend-mode',
+  'border-image-source',
+  'border-image-slice',
+  'border-image-width',
+  'border-image-outset',
+  'border-image-repeat',
+  'mask-clip',
+  'mask-origin',
+  'mask-composite',
+  'mask-mode',
+  'transform-style',
+  'perspective',
+  'perspective-origin',
+  'backface-visibility',
+  'column-span',
+  'column-fill',
+  'stop-color',
+  'stop-opacity',
+  'flood-color',
+  'flood-opacity',
+  'dominant-baseline',
 ] as const;
 
 /**
@@ -202,6 +248,9 @@ export const SNAPSHOT_CURRENT_COLOR: ReadonlySet<string> = new Set([
   'column-rule-color',
   'text-decoration-color',
 ]);
+
+/** Properties that are the element's own `color` unless the page says another (they are inherited) */
+export const SNAPSHOT_OWN_COLOR: ReadonlySet<string> = new Set(['-webkit-text-fill-color']);
 
 export interface SnapshotProperty {
   name: string;
@@ -241,6 +290,7 @@ export const SNAPSHOT_AS_STYLED: ReadonlySet<string> = new Set([
   'grid-template-rows',
   'transform',
   'transform-origin',
+  'perspective-origin',
   'translate',
   'rotate',
   'scale',
@@ -267,6 +317,8 @@ const escapeUrl = (url: string) =>
 export function safeUrl(raw: string, kind: UrlKind, base: string): string | undefined {
   const text = raw.trim();
   if (!text || text.length > 2_000_000) return undefined;
+  // `new URL('#', base)` has no hash, so it would be read as the page itself
+  if (text === '#') return '#';
   let url: URL;
   try {
     url = new URL(text, base);
@@ -288,18 +340,23 @@ export function safeUrl(raw: string, kind: UrlKind, base: string): string | unde
   return undefined;
 }
 
-const URL_FUNCTION = /url\(\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^)"'\s]*)\s*\)/gi;
-const FUNCTIONS_THAT_FETCH = /(?:^|[^a-z0-9_])(?:image-set|src|element|paint|cross-fade|image)\(/i;
+const URL_TOKEN = /url\(\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^)"'\s]*)\s*\)/iy;
+// `url` is here for one that is not closed: a url that is closed was rewritten and is not in what is tested
+const FUNCTIONS_THAT_FETCH =
+  /(?:^|[^a-z0-9_])(?:url|image-set|src|element|paint|cross-fade|image)\(/i;
 const NEVER = /javascript:|vbscript:|expression\(|@import|<\/?script/i;
 
 const unquote = (token: string) => {
   const quoted = token[0] === '"' || token[0] === "'";
   const inner = quoted ? token.slice(1, -1) : token;
-  return inner.replace(/\\([0-9a-f]{1,6}\s?|[^0-9a-f])/gi, (_, escape: string) =>
-    /^[0-9a-f]/i.test(escape)
-      ? String.fromCodePoint(Number.parseInt(escape, 16) || 0xfffd)
-      : escape,
-  );
+  return inner.replace(/\\([0-9a-f]{1,6}\s?|[^0-9a-f])/gi, (_, escape: string) => {
+    if (!/^[0-9a-f]/i.test(escape)) return escape;
+    const code = Number.parseInt(escape, 16);
+    // What the browser makes of a code that is not a character
+    return code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff)
+      ? String.fromCodePoint(code)
+      : '\ufffd';
+  });
 };
 
 export interface CleanedValue {
@@ -314,28 +371,51 @@ export interface CleanedValue {
 /**
  * A computed value that is fit to be written on an element: every `url()` is an address that
  * `safeUrl` keeps, and there is no function that fetches by another way (`image-set()`, `src()`,
- * `element()`, `paint()`); a value that has anything else is not written
+ * `element()`, `paint()`); a value that has anything else is not written. The value is read the way
+ * a style sheet reads it: a string is a string (what is in it is not an address, and a quote that
+ * a rewritten `url()` would put in it would end it, so a string that holds `url(` is not written),
+ * and a name written with an escape is not read as the function it spells
  */
 export function cleanCssValue(value: string, base: string): CleanedValue {
   let external = 0;
-  let bad = false;
-  const replaced = value.replace(URL_FUNCTION, (_, token: string) => {
-    const kept = safeUrl(unquote(token), 'image', base);
-    if (kept === undefined) {
-      bad = true;
-      return '';
+  let out = '';
+  let index = 0;
+  while (index < value.length) {
+    const char = value[index];
+    if (char === '"' || char === "'") {
+      let end = index + 1;
+      while (end < value.length && value[end] !== char) end += value[end] === '\\' ? 2 : 1;
+      // A string that is not closed is not a value that a browser answers with
+      if (end >= value.length) return { dropped: 'function', external: 0 };
+      const text = value.slice(index, end + 1);
+      if (/url\(/i.test(text)) return { dropped: 'address', external: 0 };
+      out += text;
+      index = end + 1;
+      continue;
     }
-    if (/^https?:/i.test(kept)) external++;
-    return `url("${escapeUrl(kept)}")`;
-  });
-  if (bad) return { dropped: 'address', external: 0 };
+    if (char === '\\') return { dropped: 'function', external: 0 };
+    if (char === 'u' || char === 'U') {
+      URL_TOKEN.lastIndex = index;
+      const match = URL_TOKEN.exec(value);
+      if (match) {
+        const kept = safeUrl(unquote(match[1]), 'image', base);
+        if (kept === undefined) return { dropped: 'address', external: 0 };
+        if (/^https?:/i.test(kept)) external++;
+        out += `url("${escapeUrl(kept)}")`;
+        index = URL_TOKEN.lastIndex;
+        continue;
+      }
+    }
+    out += char;
+    index++;
+  }
   // What is left of the value, once the urls are out: a function that names a resource some other
-  // way, and what has no place in a value
-  const rest = replaced.replace(/url\("[^"]*"\)/g, '');
+  // way (or a url that is not closed), and what has no place in a value
+  const rest = out.replace(/url\("[^"]*"\)/g, '');
   if (NEVER.test(rest) || FUNCTIONS_THAT_FETCH.test(rest)) {
     return { dropped: 'function', external: 0 };
   }
-  return { value: replaced, external };
+  return { value: out, external };
 }
 
 // ---- Attributes ----------------------------------------------------------------------------------
@@ -396,7 +476,11 @@ export function keepAttribute(name: string, svg: boolean): boolean {
   return HTML_ATTRIBUTES.has(name) || /^aria-[a-z-]+$/.test(name);
 }
 
-/** The elements that are not copied, with their children: they run, load or style something */
+/**
+ * The elements that are not copied, with their children: they run, load or style something, or
+ * (`xmp`, `noembed`, `noframes`, `plaintext`) are written out as raw text, which a copy of text that
+ * has markup in it would then be. Names are lower case: an element is looked up by its lower-cased name
+ */
 export const NOT_COPIED_TAGS: ReadonlySet<string> = new Set([
   'script',
   'style',
@@ -410,6 +494,19 @@ export const NOT_COPIED_TAGS: ReadonlySet<string> = new Set([
   'source',
   'track',
   'param',
+  'xmp',
+  'noembed',
+  'noframes',
+  'plaintext',
+]);
+
+/** The elements of an SVG that animate another element's attributes (an `href` among them): not copied, and counted */
+export const SVG_ANIMATION_TAGS: ReadonlySet<string> = new Set([
+  'animate',
+  'set',
+  'animatetransform',
+  'animatemotion',
+  'discard',
 ]);
 
 /** The elements that load another document or media: their place is kept as an empty box */
@@ -512,6 +609,9 @@ export function pngSize(width: number, height: number): PngSize | { error: strin
   return { error: `The page is too large for a PNG (over ${MAX_SNAPSHOT_PIXELS} pixels)` };
 }
 
+const NOT_IN_XML =
+  /[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
+
 /** What a PNG leaves out or draws plainly, whatever the page has: said under every PNG */
 export const PNG_NOTE =
   'A PNG leaves out images and web fonts that are not in the page itself, and draws form controls plainly';
@@ -527,10 +627,13 @@ export function svgImageSource(
   height: number,
   size: PngSize,
 ): string {
+  // What XML has no place for (a control character, half of a surrogate pair) would make the image
+  // not load, or the address not be made
+  const clean = xhtml.replace(NOT_IN_XML, '\ufffd');
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${size.width}" height="${size.height}" ` +
     `viewBox="0 0 ${width} ${height}"><foreignObject x="0" y="0" width="${width}" height="${height}">` +
-    `${xhtml}</foreignObject></svg>`;
+    `${clean}</foreignObject></svg>`;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
@@ -544,6 +647,8 @@ export interface SnapshotCounts {
   canvases: number;
   /** Elements that were scrolled (they are copied from the top) */
   scrolled: number;
+  /** SVG elements that animate (they are not copied) */
+  animations: number;
   /** Families of web fonts the page loaded that the snapshot uses by name */
   fonts: string[];
   /** Addresses of images that are kept as addresses (http, https) */
@@ -562,6 +667,7 @@ export const emptyCounts = (): SnapshotCounts => ({
   boxes: {},
   canvases: 0,
   scrolled: 0,
+  animations: 0,
   fonts: [],
   addresses: 0,
   unsafe: 0,
@@ -586,6 +692,9 @@ export function snapshotNotes(counts: SnapshotCounts): string[] {
   }
   if (counts.scrolled > 0) {
     notes.push(`Scrolled containers are copied from the top: ${counts.scrolled}`);
+  }
+  if (counts.animations > 0) {
+    notes.push(`SVG animations are not copied: ${counts.animations}`);
   }
   if (counts.fonts.length > 0) {
     const names = counts.fonts.slice(0, 6).join(', ') + (counts.fonts.length > 6 ? ', ...' : '');

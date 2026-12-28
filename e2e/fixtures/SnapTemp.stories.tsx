@@ -14,12 +14,12 @@
 //
 // `Hostile` has what must not be in a copy: handlers, scripts, javascript: and data: links, a link
 // to a style sheet. `Big` has 1,500 rows (a time to measure), `TooBig` has more elements than a
-// snapshot reads.
+// snapshot reads, `Deep` is nested deeper than one reads, `Huge` is a text longer than may be copied.
 //
 // Used by e2e/flows/34-snapshot-*.js: copy this file into examples/radix-themes/src/screens/ before
 // a run and delete it afterwards. Another address is http://127.0.0.1:6099 (the flow serves it and
 // counts what asks for it).
-import { createElement, useEffect, useRef } from 'react';
+import { createElement, type ReactElement, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 
 export default { title: 'Screens/SnapTemp' };
@@ -50,6 +50,12 @@ const css = `
 .snap .after::after { content: ""; display: block; width: 24px; height: 4px; background: #33c; }
 .snap .attr::before { content: attr(data-x); color: #393; }
 .snap .counter::before { content: counter(snap) ". "; }
+.snap a.plain { text-decoration: none; color: inherit; }
+.snap td.top { vertical-align: baseline; }
+.snap .small { font-size: 14px; }
+.snap .small h2 { font-size: 1.5rem; margin: 0 0 4px; }
+.snap .bar::after { content: ""; display: block; height: 2px; background: #c33; }
+.snap input.flat { margin: 0; }
 .snap .scroller { height: 48px; overflow: auto; border: 1px solid #889; margin-bottom: 8px; }
 .snap .bg-data { height: 20px; background: url(${GREEN}) repeat; margin-bottom: 8px; }
 .snap .bg-far { height: 20px; background: url(http://127.0.0.1:6099/bg.png) repeat; margin-bottom: 8px; }
@@ -113,7 +119,7 @@ export const Rich = {
           </thead>
           <tbody>
             <tr>
-              <td>x</td>
+              <td className="top">x</td>
               <td>1</td>
               <td>2</td>
             </tr>
@@ -134,9 +140,19 @@ export const Rich = {
           Before with an attribute
         </p>
         <p className="counter">Before with a counter</p>
+        <p className="bar">With a bar that is as wide as the box</p>
+        <p>
+          <a className="plain" href="#here">
+            a link that looks like text
+          </a>{' '}
+          <a href="#here">a link that looks like a link</a>
+        </p>
+        <div className="small">
+          <h2>A heading of 24px in text of 14px</h2>
+        </div>
         <p>
           <input ref={typed} type="text" defaultValue="written in the markup" aria-label="text" />{' '}
-          <input type="checkbox" defaultChecked aria-label="check" />{' '}
+          <input className="flat" type="checkbox" defaultChecked aria-label="check" />{' '}
           <select defaultValue="b" aria-label="pick">
             <option value="a">A</option>
             <option value="b">B</option>
@@ -174,8 +190,14 @@ export const Rich = {
           <span slot="title">Card</span>,
           'Light text in the default slot',
         )}
-        <iframe title="inner" srcDoc="<p>inside</p>" width={120} height={40} />
-        <video width={100} height={50} />
+        <iframe
+          title="inner"
+          srcDoc="<p>inside</p>"
+          width={120}
+          height={40}
+          style={{ marginLeft: 30, verticalAlign: 'top' }}
+        />
+        <video width={100} height={50} style={{ borderRadius: 8, marginLeft: 12 }} />
         {createPortal(
           <div
             data-testid="snap-portal"
@@ -198,9 +220,64 @@ export const Rich = {
   },
 };
 
+// Elements that markup cannot make: other cases of a name, raw text, an SVG that animates a link
+function Made() {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const host = ref.current;
+    if (!host) return;
+    const html = 'http://www.w3.org/1999/xhtml';
+    const svgNs = 'http://www.w3.org/2000/svg';
+    const made: Element[] = [];
+    const add = (parent: Element, ns: string, name: string, text?: string) => {
+      const el = document.createElementNS(ns, name);
+      if (text) el.textContent = text;
+      parent.append(el);
+      made.push(el);
+      return el;
+    };
+    add(
+      host,
+      html,
+      'xmp',
+      '</xmp><img src="http://127.0.0.1:6099/xmp.png" onerror="window.__pwn=\'xmp\'">',
+    );
+    add(host, html, 'noembed', '</noembed><img src="http://127.0.0.1:6099/noembed.png">');
+    add(host, html, 'SCRIPT', "window.__pwn='SCRIPT'");
+    add(host, html, 'STYLE', '@import url(http://127.0.0.1:6099/upper.css);');
+    const svg = add(host, svgNs, 'svg');
+    svg.setAttribute('width', '40');
+    svg.setAttribute('height', '10');
+    add(svg, svgNs, 'Script', "window.__pwn='svgScript'");
+    const link = add(svg, svgNs, 'a');
+    link.setAttribute('href', '#here');
+    const animate = add(link, svgNs, 'animate');
+    animate.setAttribute('attributeName', 'href');
+    animate.setAttribute('values', "javascript:window.__pwn='animate'");
+    const rect = add(svg, svgNs, 'rect');
+    rect.setAttribute('width', '10');
+    rect.setAttribute('height', '10');
+    rect.setAttribute('fill', '\\75rl(javascript:window.__pwn=1)');
+    return () => made.forEach((el) => el.remove());
+  }, []);
+  return <div ref={ref} data-testid="snap-made" />;
+}
+
 export const Hostile = {
   render: () => (
     <div data-testid="snap-hostile" style={{ padding: 8, font: '14px system-ui' }}>
+      <Made />
+      <div
+        data-testid="snap-inject"
+        style={{
+          fontFamily:
+            '"a url(http://127.0.0.1:6099/inj;position:fixed;inset:0;z-index:9;background:red) b", sans-serif',
+        }}
+      >
+        quoted
+      </div>
+      <a href="#">just a hash</a>{' '}
+      <span data-testid="snap-odd">{'half\uD83D pair and form\fdeed'}</span>
       <img src="x" alt="broken" onError={() => ((window as any).__pwn = 'onerror')} />
       <a href="javascript:void((window.__pwn='href'))">javascript link</a>{' '}
       <a href="data:text/html,<b>x</b>">data link</a>{' '}
@@ -238,6 +315,17 @@ export const Big = {
       ))}
     </ul>
   ),
+};
+
+const nest = (depth: number): ReactElement =>
+  depth === 0 ? <b>bottom</b> : <div style={{ padding: 1 }}>{nest(depth - 1)}</div>;
+
+export const Deep = {
+  render: () => <div data-testid="snap-deep">{nest(230)}</div>,
+};
+
+export const Huge = {
+  render: () => <p data-testid="snap-huge">{'word '.repeat(220_000)}</p>,
 };
 
 export const TooBig = {

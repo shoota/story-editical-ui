@@ -105,14 +105,26 @@ async (page) => {
       const seen = await inspect(markup);
       out.data.tags = seen.tags;
       expect('the copy has no handler, no style or link element, no object, embed, iframe or script, no way to load but an address that is http, https or an image', seen.bad.length === 0 && seen.active === 0, seen);
-      const DRAWN = ['a', 'div', 'form', 'img', 'input', 'svg', 'text'];
+      const DRAWN = ['a', 'div', 'form', 'img', 'input', 'rect', 'span', 'svg', 'text'];
       expect('and only elements that draw something: the story had a script, a style, a link, a meta, an object and an embed as well', JSON.stringify(seen.tags) === JSON.stringify(DRAWN), seen.tags);
       expect('the links that are not fine have no address, the fine one has', !/javascript:/i.test(markup) && !/data:text/i.test(markup) && /href="https:\/\/example\.com\/fine"/.test(markup));
       expect('the object and the embed are boxes that say what they were', /data-snapshot-omitted="object"/.test(markup) && /data-snapshot-omitted="embed"/.test(markup));
       expect('the copy has no editable text', !/contenteditable/i.test(markup));
+      // Elements that markup cannot make, and what a serializer would write out as it was given
+      expect('raw text is not in the copy (a text with markup in it would end the element that holds it)', !/<\/xmp|xmp\.png|noembed\.png|<xmp|<noembed/i.test(markup), markup.match(/.{20}xmp.{20}/i)?.[0]);
+      expect('an element written with capitals is looked up as it is parsed: not copied', !/SCRIPT|STYLE|upper\.css/.test(markup), markup.match(/.{20}(?:SCRIPT|STYLE).{20}/)?.[0]);
+      expect('an SVG element with a capital is not copied either', !/svgScript/.test(markup));
+      expect('a link of an SVG that is animated is copied with no animation (nothing sets its address)', !/animate|values=|attributeName/i.test(markup) && /<a href="#here"/.test(markup), markup.match(/.{30}animate.{30}/i)?.[0]);
+      expect('an attribute with an escape in it is left out (a style would read it as what it spells)', !/\\75rl/.test(markup) && !/fill=/.test(markup.match(/<rect[^>]*>/)?.[0] ?? ''), markup.match(/<rect[^>]*>/)?.[0]);
+      expect('a string that has a url( in it is not written, so nothing in it can end its declaration', !/inset:0|z-index:9|inj/.test(markup), markup.match(/.{30}(?:inset:0|inj).{30}/)?.[0]);
+      expect('a link to a hash is a link to a place in the page', /<a href="#"[ >]/.test(markup), markup.match(/<a href="[^"]{0,30}/g));
+      expect('a text with half of a pair of surrogates and a form feed is there, as it was', markup.includes('half\ud83d pair and form\fdeed'));
       const notes = await panel.getByRole('list', { name: 'Not exported' }).locator('li').allTextContents();
       out.data.notes = notes;
-      expect('three values were left out, for their address', notes.includes('Values left out for an address that is not http, https or an image in the page itself: 3'), notes);
+      // The two links with no address that can be kept and the svg's, the SVG fill written with an escape
+      // (as an attribute, and as the url the browser made of it), and the font family that has a url( in a string
+      expect('six values were left out, for their address', notes.includes('Values left out for an address that is not http, https or an image in the page itself: 6'), notes);
+      expect('and the one SVG animation is said', notes.includes('SVG animations are not copied: 1'), notes);
       expect('nothing ran for the copy: neither the preview nor the manager had a handler called', (await pwn()) === 'reset' && (await pwnPreview()) === 'reset', [await pwn(), await pwnPreview()]);
       expect('nothing was fetched for it', hits.length === hitsBefore.length, hits.slice(hitsBefore.length));
       // The same, drawn as a PNG
@@ -196,7 +208,8 @@ async (page) => {
       await forge('');
       await panel.getByRole('button', { name: 'Copy as styled HTML' }).click();
       expect('and the real answer is shown after that', (await exported()).includes('data-snapshot-host'));
-      expect('no console error but the 404 of the hostile story\'s own broken image', errors.length <= 2 && errors.every((e) => /status of 404/.test(e)), errors);
+      // What the hostile story does to itself when it is drawn: a broken image, and an SVG fill that names a javascript: address
+      expect('no console error but the ones the hostile story makes by itself', errors.every((e) => /status of 404|net::ERR_FAILED|SVG document at 'javascript:window\.__pwn=1'/.test(e)), errors);
     })();
   } catch (error) {
     out.failed.push(`exception: ${String(error).slice(0, 600)}`);

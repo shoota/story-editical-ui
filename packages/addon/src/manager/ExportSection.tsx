@@ -16,6 +16,9 @@ interface Result {
 }
 
 /** `Screens/Welcome` as `Welcome`: a name the exported function can have */
+/** How long the picture waits for the clipboard once it is made (a browser may ask first, and not answer) */
+const CLIPBOARD_WAIT_MS = 3_000;
+
 const functionName = (title: string) => {
   const last = title.split('/').pop() ?? '';
   const name = last.replace(/[^A-Za-z0-9]+(.)?/g, (_, next: string | undefined) =>
@@ -111,13 +114,30 @@ export function ExportSection({
       const written =
         typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write
           ? navigator.clipboard
-              .write([new ClipboardItem({ 'image/png': made.then((m) => m.blob) })])
+              .write([
+                new ClipboardItem({
+                  'image/png': made.then((m) => {
+                    // Not the picture of a story that is no longer shown
+                    if (!alive.current) throw new Error('The story is no longer shown');
+                    return m.blob;
+                  }),
+                }),
+              ])
               .then(
                 () => true,
                 () => false,
               )
           : Promise.resolve(false);
-      const [{ snapshot, blob }, copied] = await Promise.all([made, written]);
+      const { snapshot, blob } = await made;
+      // A browser that asks before it lets the clipboard be written may never answer: the picture is shown
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const copied = await Promise.race([
+        written,
+        new Promise<boolean>((resolve) => {
+          timer = setTimeout(() => resolve(false), CLIPBOARD_WAIT_MS);
+        }),
+      ]);
+      clearTimeout(timer);
       if (!alive.current) return;
       pngUrl.current = URL.createObjectURL(blob);
       setResult({

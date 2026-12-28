@@ -1,7 +1,25 @@
-import { pngSize, type Snapshot, svgImageSource } from '../shared/snapshot.ts';
+import { MAX_PNG_ELEMENTS, pngSize, type Snapshot, svgImageSource } from '../shared/snapshot.ts';
 
 /** How long the browser may take to draw the image */
 const DRAW_MS = 15_000;
+
+const XHTML = 'http://www.w3.org/1999/xhtml';
+
+/**
+ * A link that has an address is blue and underlined because the browser's own rules say so for
+ * `:any-link`, and an image that is an SVG does not match it. What the copy leaves to those rules
+ * is written here, so that the picture has them
+ */
+function emulateLinks(top: Element) {
+  for (const link of [top, ...top.querySelectorAll('a[href], area[href]')]) {
+    if (link.namespaceURI !== XHTML || !link.matches('a[href], area[href]')) continue;
+    const style = link.getAttribute('style') ?? '';
+    let more = '';
+    if (!/(?:^|;)color:/.test(style)) more += 'color:rgb(0, 0, 238);';
+    if (!/(?:^|;)text-decoration-line:/.test(style)) more += 'text-decoration-line:underline;';
+    if (more) link.setAttribute('style', style + more);
+  }
+}
 
 /**
  * The PNG of a snapshot, drawn here from its text. The text is parsed into a document of its own
@@ -19,6 +37,11 @@ export async function renderPng(snapshot: Snapshot): Promise<Blob> {
   );
   const top = parsed.body.firstElementChild;
   if (!top) throw new Error('The snapshot has nothing to draw');
+  // The text is from the page, which can say anything: not more to lay out than a snapshot has
+  if (parsed.body.getElementsByTagName('*').length > MAX_PNG_ELEMENTS) {
+    throw new Error('The snapshot has too many elements to draw');
+  }
+  emulateLinks(top);
   const image = new Image();
   const loaded = new Promise<void>((resolve, reject) => {
     image.onload = () => resolve();

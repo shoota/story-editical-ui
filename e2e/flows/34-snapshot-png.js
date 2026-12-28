@@ -88,9 +88,11 @@ async (page) => {
       await img.waitFor({ timeout: 30000 });
       out.data.pngMs = Date.now() - started;
       const status = await panel.getByText(/^(Copied the PNG|Copy the image below)/).first().textContent();
-      expect('the status says it was copied, with the size of the page', status === 'Copied the PNG (688 x 960 px)', status);
+      const pageSize = await frame.locator('#storybook-root').evaluate((e) => { const r = e.getBoundingClientRect(); return [Math.ceil(r.width), Math.ceil(r.height)]; });
+      out.data.pageSize = pageSize;
+      expect('the status says it was copied, with the size of the page', status === `Copied the PNG (${pageSize[0]} x ${pageSize[1]} px)`, [status, pageSize]);
       const natural = await img.evaluate((el) => [el.naturalWidth, el.naturalHeight]);
-      expect('the image has twice the pixels of the page', JSON.stringify(natural) === JSON.stringify([1376, 1920]), natural);
+      expect('the image has twice the pixels of the page', JSON.stringify(natural) === JSON.stringify([pageSize[0] * 2, pageSize[1] * 2]), [natural, pageSize]);
       const shown = await img.evaluate(async (el) => { const r = await fetch(el.src); const bytes = new Uint8Array(await r.arrayBuffer()); let t = ''; for (const b of bytes) t += String.fromCharCode(b); return btoa(t); });
       const clipboard = await p.evaluate(async () => {
         const items = await navigator.clipboard.read();
@@ -104,7 +106,7 @@ async (page) => {
       expect('the clipboard holds one item, an image/png', JSON.stringify(clipboard.types) === JSON.stringify([['image/png']]), clipboard.types);
       // The browser writes an image to the clipboard in its own encoding: it is the same picture, not the same bytes
       const same = await pixelDiff(p, clipboard.b64, shown, [], 0);
-      expect('and it is the picture that is shown, pixel for pixel', same.outside === 0 && same.inside === 0 && JSON.stringify(same.sizeA) === JSON.stringify([1376, 1920]), same);
+      expect('and it is the picture that is shown, pixel for pixel', same.outside === 0 && same.inside === 0 && JSON.stringify(same.sizeA) === JSON.stringify([pageSize[0] * 2, pageSize[1] * 2]), same);
       expect('which are a PNG', Buffer.from(shown, 'base64').subarray(0, 8).toString('hex') === '89504e470d0a1a0a');
       const notes = await panel.getByRole('list', { name: 'Not exported' }).locator('li').allTextContents();
       expect('the notes are those of the snapshot, then the line about what a PNG is', notes.length === 7 && notes[6] === 'A PNG leaves out images and web fonts that are not in the page itself, and draws form controls plainly' && notes[0].startsWith('Left as empty boxes'), [notes.length, notes.at(-1)]);
@@ -115,7 +117,11 @@ async (page) => {
 
       // The pixels, against the screenshot of the canvas at the same scale
       await frame.locator('[data-testid="snap-portal"]').evaluate((e) => (e.style.visibility = 'hidden'));
-      const shot = await frame.locator('#storybook-root').screenshot();
+      // A picture of the page's own, not an element's: Playwright's picture of an element changes the page's default fonts
+      const rootClip = await frame.locator('#storybook-root').boundingBox();
+      await p.setViewportSize({ width: 1440, height: 1500 });
+      await p.waitForTimeout(600);
+      const shot = await p.screenshot({ clip: { x: Math.floor(rootClip.x), y: Math.floor(rootClip.y), width: Math.ceil(rootClip.width), height: Math.ceil(rootClip.height) } });
       await frame.locator('[data-testid="snap-portal"]').evaluate((e) => (e.style.visibility = ''));
       const regions = await frame.locator('#storybook-root').evaluate((root, selectors) => {
         const rootRect = root.getBoundingClientRect();

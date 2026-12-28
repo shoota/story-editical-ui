@@ -159,6 +159,8 @@ async (page) => {
       expect('the Story Editor panel has the two buttons of the feature (it is on)', (await panel.getByRole('button', { name: 'Copy as styled HTML' }).count()) === 1 && (await panel.getByRole('button', { name: 'Copy as PNG' }).count()) === 1);
       expect('and the plain "Copy as HTML" is still there', (await panel.getByRole('button', { name: 'Copy as HTML', exact: true }).count()) === 1);
 
+      // A person picks the other option: the markup still says the one it was written with
+      await frame.locator('select[aria-label=pick]').selectOption('a');
       // What the page does while it is copied: every change of its markup, and what the preview tells the manager
       await frame.locator('body').evaluate(() => {
         window.__mutations = [];
@@ -227,6 +229,14 @@ async (page) => {
         typed: document.querySelector('input[type=text]')?.getAttribute('value'),
         checked: document.querySelector('input[type=checkbox]')?.hasAttribute('checked'),
         option: document.querySelector('option[selected]')?.getAttribute('value'),
+        selectedCount: document.querySelectorAll('option[selected]').length,
+        afterHasWidth: [...document.querySelectorAll('[data-snapshot-pseudo=after]')].map((e) => /(?:^|;)width:/.test(e.getAttribute('style') ?? '')),
+        links: [...document.querySelectorAll('a[href="#here"]')].map((a) => ({ deco: getComputedStyle(a).textDecorationLine, color: getComputedStyle(a).color, parent: getComputedStyle(a.parentElement).color })),
+        heading: getComputedStyle(document.querySelector('h2')).fontSize,
+        cells: [...document.querySelectorAll('tbody td')].map((td) => getComputedStyle(td).verticalAlign),
+        checkboxMargin: getComputedStyle(document.querySelector('input[type=checkbox]')).margin,
+        iframeBox: (() => { const b = document.querySelector('[data-snapshot-omitted=iframe]'); const c = getComputedStyle(b); return [c.marginLeft, c.verticalAlign, c.position]; })(),
+        videoBox: (() => { const b = document.querySelector('[data-snapshot-omitted=video]'); const c = getComputedStyle(b); return [c.marginLeft, c.borderTopLeftRadius]; })(),
         textarea: document.querySelector('textarea')?.textContent,
         host: document.querySelector('[data-snapshot-host]')?.getAttribute('data-snapshot-host'),
         hostIsDiv: document.querySelector('[data-snapshot-host]')?.localName,
@@ -244,11 +254,17 @@ async (page) => {
       }));
       out.data.facts = facts;
       expect('what a person typed is the value of the input', facts.typed === 'typed by a person', facts.typed);
-      expect('the checked box is checked, and the chosen option is selected', facts.checked === true && facts.option === 'b', [facts.checked, facts.option]);
+      expect('the checked box is checked, and the option that was chosen is the one that is selected, and only it (the markup says another)', facts.checked === true && facts.option === 'a' && facts.selectedCount === 1, [facts.checked, facts.option, facts.selectedCount]);
+      expect('a link that the page makes look like text has no underline and its text\'s color; a link that it does not is underlined and has its own', facts.links.length === 2 && facts.links[0].deco === 'none' && facts.links[0].color === facts.links[0].parent && facts.links[1].deco === 'underline' && facts.links[1].color !== facts.links[1].parent, facts.links);
+      expect('a heading that is 24px in text of 14px is 24px', facts.heading === '24px', facts.heading);
+      expect('a cell that the page aligns to the baseline is, and the one that it does not is aligned as a cell is', JSON.stringify(facts.cells) === JSON.stringify(['baseline', 'middle', 'middle']), facts.cells);
+      expect('a checkbox that the page has no margin on has none', facts.checkboxMargin === '0px', facts.checkboxMargin);
+      expect('the box of the iframe keeps its margin and its alignment, and the box of the video its margin and its corners', JSON.stringify(facts.iframeBox) === JSON.stringify(['30px', 'top', 'static']) && JSON.stringify(facts.videoBox) === JSON.stringify(['12px', '8px']), [facts.iframeBox, facts.videoBox]);
+      expect('a bar that was as wide as its text has no width written, and the box that was given one has', JSON.stringify(facts.afterHasWidth) === JSON.stringify([true, false]), facts.afterHasWidth);
       expect('the text of the textarea is its value', facts.textarea === 'line one\nline two', facts.textarea);
       expect('the password is an input with no value', facts.passwordType === 'password' && facts.password === null, [facts.passwordType, facts.password]);
       expect('the element with a shadow root is a div that says what it was, and holds what the shadow and the slots drew', facts.host === 'snap-card' && facts.hostIsDiv === 'div' && facts.snapCard === 0 && /Card/.test(facts.shadowText) && /Light text in the default slot/.test(facts.shadowText), facts);
-      expect('the generated text is in spans: the string, and the one that came from an attribute', JSON.stringify(facts.before) === JSON.stringify(['\u2192', '[from an attribute] ']) && facts.after === 1, [facts.before, facts.after]);
+      expect('the generated text is in spans: the string, and the one that came from an attribute', JSON.stringify(facts.before) === JSON.stringify(['\u2192', '[from an attribute] ']) && facts.after === 2, [facts.before, facts.after]);
       expect('the pictures: the canvas as an image, the data image, the address', JSON.stringify(facts.images) === JSON.stringify(['data:image/png;base64,iVBORw0K|40', 'data:image/png;base64,iVBORw0K|16', 'http://127.0.0.1:6099/pic.png|16']), facts.images);
       expect('the gradient is a place in the copy', /fill:url\("#snapg"\)/.test(facts.rectStyle), facts.rectStyle);
       expect('the references are places in the copy', JSON.stringify(facts.useHrefs) === JSON.stringify(['#snapsym', '#snapoutside']), facts.useHrefs);
@@ -266,7 +282,14 @@ async (page) => {
 
       // Pixel by pixel, against the screenshot of the element
       await frame.locator('[data-testid="snap-portal"]').evaluate((e) => (e.style.visibility = 'hidden'));
-      const shotA = await frame.locator('#storybook-root').screenshot();
+      // A picture of the page's own, not an element's: Playwright's picture of an element changes the page's
+      // default fonts (the page's body goes from Times to the system's, a textarea from 182 px wide to 162)
+      const rootClip = await frame.locator('#storybook-root').boundingBox();
+      await p.setViewportSize({ width: 1440, height: 1500 });
+      await p.waitForTimeout(600);
+      const shotClip = { x: Math.floor(rootClip.x), y: Math.floor(rootClip.y), width: Math.ceil(rootClip.width), height: Math.ceil(rootClip.height) };
+      const shotA = await p.screenshot({ clip: shotClip });
+      await p.setViewportSize({ width: 1440, height: 1000 });
       await frame.locator('[data-testid="snap-portal"]').evaluate((e) => (e.style.visibility = ''));
       const shotB = await blank.locator('body > *').first().screenshot();
       const regions = await regionsOf(['.webfont', '.counter', 'input[type=password]', '.scroller', 'iframe', 'video', 'svg use:nth-of-type(2)']);
@@ -299,7 +322,8 @@ async (page) => {
       await p.waitForTimeout(500);
       expect('an element is selected (the panel shows its own controls)', (await panel.getByText('Text content', { exact: true }).count()) > 0);
       const inEdit = await takeStyled();
-      expect('with edit mode on and an element selected the copy is the same text', inEdit === rich, [inEdit.length, rich.length]);
+      const firstDiff = [...inEdit].findIndex((c, i) => c !== rich[i]);
+      expect('with edit mode on and an element selected the copy is the same text', inEdit === rich, [inEdit.length, rich.length, firstDiff, inEdit.slice(Math.max(0, firstDiff - 60), firstDiff + 80), rich.slice(Math.max(0, firstDiff - 60), firstDiff + 80)]);
       if ((await tool.getAttribute('aria-pressed')) === 'true') await tool.click();
       await p.waitForTimeout(500);
 
@@ -324,6 +348,18 @@ async (page) => {
       expect('a page of more elements than are read says so, and shows no text', (await panel.getByText('The page is too large to copy (over 4000 elements)').count()) === 1 && (await panel.getByLabel('Exported text').count()) === 0);
       expect('and no helper page is left', (await frame.locator('iframe[data-se-ui]').count()) === 0);
       expect('the buttons work again', (await panel.getByRole('button', { name: 'Copy as styled HTML' }).isEnabled()));
+
+      // ---- A page that is nested too deep, and one that has too much text -------------------------
+      await open('screens-snaptemp--deep', '[data-testid="snap-deep"]');
+      await panel.getByRole('button', { name: 'Copy as styled HTML' }).click();
+      await panel.getByText('The page is nested too deep to copy (over 200)').waitFor({ timeout: 20000 }).catch(() => {});
+      expect('a page nested deeper than is read says so, and shows no text', (await panel.getByText('The page is nested too deep to copy (over 200)').count()) === 1 && (await panel.getByLabel('Exported text').count()) === 0);
+      expect('and no helper page is left (deep)', (await frame.locator('iframe[data-se-ui]').count()) === 0);
+      await open('screens-snaptemp--huge', '[data-testid="snap-huge"]');
+      await panel.getByRole('button', { name: 'Copy as styled HTML' }).click();
+      await panel.getByText('The page is too large to copy (over 1000000 characters)').waitFor({ timeout: 30000 }).catch(() => {});
+      expect('a page whose markup is longer than may be copied says so, and shows no text', (await panel.getByText('The page is too large to copy (over 1000000 characters)').count()) === 1 && (await panel.getByLabel('Exported text').count()) === 0);
+      expect('and no helper page is left (huge)', (await frame.locator('iframe[data-se-ui]').count()) === 0);
 
       expect('no console error', errors.length === 0, errors);
     })();
