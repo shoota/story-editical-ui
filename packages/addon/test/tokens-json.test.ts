@@ -941,10 +941,11 @@ describe('tokens file: the server reads it', () => {
   });
 
   test('a read that comes in pieces still stops at one byte past the limit, and refuses', async () => {
-    // A handle that gives at most 64 KiB a time, as a slow disk or a network share may
+    // A handle that gives at most 50,000 bytes a time, as a slow disk or a network share may; the
+    // limit is a whole number of pieces, so that a read ends exactly at the limit with more to come
     const piecewise = (total: number) => ({
       read: async (buffer: Buffer, offset: number, length: number, position: number) => {
-        const bytesRead = Math.max(0, Math.min(length, 65536, total - position));
+        const bytesRead = Math.max(0, Math.min(length, 50_000, total - position));
         buffer.fill(0x20, offset, offset + bytesRead);
         return { bytesRead, buffer };
       },

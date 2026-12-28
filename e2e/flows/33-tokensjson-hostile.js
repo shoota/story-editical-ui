@@ -64,7 +64,7 @@ async (page) => {
         const status = (await popover.locator('[data-tokens-json]').allTextContents()).join(' | ');
         return { status, rows: await listing(), markup: await popover.locator('img, b, i, script, svg, iframe').count() };
       };
-      const REAL = 'tokens.json: 40 of 40 tokens are declared in the stylesheets.';
+      const REAL = 'design/radix.tokens.json: 40 of 40 tokens are declared in the stylesheets.';
       // The preview answers the next request for the file with what `make` returns (a function that
       // runs in the preview); the real answer is the one that says 40 of 40, so an answer with that
       // text means the real one came first, and the same question is asked again (up to four times)
@@ -206,7 +206,7 @@ async (page) => {
         await new Promise((r) => setTimeout(r, 2500));
         return answers.map((a) => ({ ok: a.ok, file: a.data?.file, tokens: a.data?.tokens?.length, first: a.data?.tokens?.[0]?.name, leak: JSON.stringify(a).includes('hosts') }));
       });
-      expect('the file is the one of the addon options, and has no prefix', out.data.payload.length === 1 && out.data.payload[0].ok === true && out.data.payload[0].file === 'tokens.json' && out.data.payload[0].tokens === 40 && out.data.payload[0].first === '--space-1' && out.data.payload[0].leak === false, out.data.payload);
+      expect('the file is the one of the addon options, and has no prefix', out.data.payload.length === 1 && out.data.payload[0].ok === true && out.data.payload[0].file === 'design/radix.tokens.json' && out.data.payload[0].tokens === 40 && out.data.payload[0].first === '--space-1' && out.data.payload[0].leak === false, out.data.payload);
 
       const last = await pwned();
       expect('nothing ran at the end either', last.manager === null && last.preview === null, last);

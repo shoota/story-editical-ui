@@ -4,14 +4,14 @@
 // list's status line (with fixed words: the text of the file and its path on this machine are not in
 // the message) and the list still shows every token of the page. What the file writes in a
 // description is shown as text and does not become markup. Run from the repository root: it
-// REPLACES `examples/radix-themes/tokens.json` for the time it runs and puts the original back at
+// REPLACES `examples/radix-themes/design/radix.tokens.json` for the time it runs and puts the original back at
 // the end (check with `git status`), and makes one file in the system's temporary folder.
 async (page) => {
   const out = { failed: [], data: {} };
   const fs = process.getBuiltinModule('node:fs');
   const os = process.getBuiltinModule('node:os');
   const path = process.getBuiltinModule('node:path');
-  const FILE = path.resolve(process.env.TOKENS_FLOW_FILE ?? 'examples/radix-themes/tokens.json');
+  const FILE = path.resolve(process.env.TOKENS_FLOW_FILE ?? 'examples/radix-themes/design/radix.tokens.json');
   const OUTSIDE = path.join(os.tmpdir(), `story-editor-tokens-flow-${process.pid}.json`);
   const original = fs.readFileSync(FILE, 'utf8');
   // A run that was killed leaves its last file behind: this is the example's, or nothing is touched
@@ -113,7 +113,7 @@ async (page) => {
       // (1) The file as it is
       const base = await reopen();
       out.data.base = base.status;
-      expect('the file as it is: 40 of 40', base.status === 'tokens.json: 40 of 40 tokens are declared in the stylesheets.', base.status);
+      expect('the file as it is: 40 of 40', base.status === 'design/radix.tokens.json: 40 of 40 tokens are declared in the stylesheets.', base.status);
       expect('the status line is a status, so that a failure to read is announced', (await popover.locator('[role="status"][data-tokens-json]').count()) === 1);
       const everyName = (await listing()).filter((r) => r.name).length;
       expect('the list has the tokens of the page', everyName >= 40, everyName);
@@ -128,7 +128,7 @@ async (page) => {
       put(JSON.stringify(edited));
       const changed = await reopen();
       out.data.changed = changed.status;
-      expect('a change of the file shows at the next open', changed.status === 'tokens.json: 28 of 30 tokens are declared in the stylesheets; 1 group(s) use $extends or $ref, which is not read.', changed.status);
+      expect('a change of the file shows at the next open', changed.status === 'design/radix.tokens.json: 28 of 30 tokens are declared in the stylesheets; 1 group(s) use $extends or $ref, which is not read.', changed.status);
       expect('the changed description is the one shown', changed.rows.find((r) => r.name === '--space-2')?.note === 'Changed text', changed.rows.find((r) => r.name === '--space-2'));
       const colors = await (async () => {
         await page.keyboard.press('Escape');
@@ -147,7 +147,7 @@ async (page) => {
       put(JSON.stringify(top));
       const ungrouped = await reopen();
       out.data.ungrouped = { status: ungrouped.status, groups: ungrouped.groups };
-      expect('the status counts the token written with $ref and the one of the group', ungrouped.status === 'tokens.json: 40 of 41 tokens are declared in the stylesheets.', ungrouped.status);
+      expect('the status counts the token written with $ref and the one of the group', ungrouped.status === 'design/radix.tokens.json: 40 of 41 tokens are declared in the stylesheets.', ungrouped.status);
       expect('the labels are the groups of the file in its order, "Ungrouped", and "Other tokens"', JSON.stringify(ungrouped.groups) === JSON.stringify(['space', 'radius', 'font-size', 'Ungrouped', 'Other tokens']), ungrouped.groups);
       const at = ungrouped.rows.findIndex((r) => r.group === 'Ungrouped');
       expect('the token at the top is the one under "Ungrouped", with its description', ungrouped.rows[at + 1]?.name === '--space-1' && ungrouped.rows[at + 1].note === 'At the top of the file' && ungrouped.rows[at + 2]?.group === 'Other tokens', ungrouped.rows.slice(at, at + 3));
@@ -179,7 +179,7 @@ async (page) => {
       put('{"a": hunter2-secret nope');
       const notJson = await reopen();
       out.data.notJson = notJson.status;
-      expect('a file that is not JSON is said so', notJson.status === 'tokens.json is not valid JSON', notJson.status);
+      expect('a file that is not JSON is said so', notJson.status === 'design/radix.tokens.json is not valid JSON', notJson.status);
       expect('its text is nowhere on the page', !(await pageText()).includes('hunter2-secret'));
       const plain = notJson.rows.filter((r) => r.name);
       // (the list shows 60 at most, as it always did)
@@ -191,19 +191,19 @@ async (page) => {
       fs.rmSync(FILE, { force: true, recursive: true });
       const missing = await reopen();
       out.data.missing = missing.status;
-      expect('a file that is not there is said so', missing.status === 'tokens.json was not found', missing.status);
+      expect('a file that is not there is said so', missing.status === 'design/radix.tokens.json was not found', missing.status);
       await page.keyboard.press('Escape');
 
       fs.mkdirSync(FILE);
       const folder = await reopen();
       out.data.folder = folder.status;
-      expect('a folder is not a file', folder.status === 'tokens.json is not a file', folder.status);
+      expect('a folder is not a file', folder.status === 'design/radix.tokens.json is not a file', folder.status);
       await page.keyboard.press('Escape');
 
       put(`{"a":{"$value":1}}${' '.repeat(2_100_000)}`);
       const large = await reopen();
       out.data.large = large.status;
-      expect('a file over 2 MB is refused, not cut', large.status === 'tokens.json is too large (max 2 MB)', large.status);
+      expect('a file over 2 MB is refused, not cut', large.status === 'design/radix.tokens.json is too large (max 2 MB)', large.status);
       await page.keyboard.press('Escape');
 
       fs.writeFileSync(OUTSIDE, JSON.stringify({ space: { 1: { $value: 1, $description: 'OUTSIDE-SECRET' } } }));
@@ -211,14 +211,14 @@ async (page) => {
       fs.symlinkSync(OUTSIDE, FILE);
       const link = await reopen();
       out.data.link = link.status;
-      expect('a link to a file outside the project is not followed', link.status === 'tokens.json is outside the project', link.status);
+      expect('a link to a file outside the project is not followed', link.status === 'design/radix.tokens.json is outside the project', link.status);
       expect('what is in that file is nowhere on the page', !(await pageText()).includes('OUTSIDE-SECRET'));
       await page.keyboard.press('Escape');
 
       put(JSON.stringify({ name: 'x', version: '1.0.0', scripts: { build: 'vite build' }, dependencies: { react: '1' } }));
       const notTokens = await reopen();
       out.data.notTokens = notTokens.status;
-      expect('JSON that is not tokens has none', notTokens.status === 'tokens.json: 0 of 0 tokens are declared in the stylesheets.', notTokens.status);
+      expect('JSON that is not tokens has none', notTokens.status === 'design/radix.tokens.json: 0 of 0 tokens are declared in the stylesheets.', notTokens.status);
       await page.keyboard.press('Escape');
 
       // (6) More tokens than are read: the first 6,000, and it says so
@@ -227,14 +227,14 @@ async (page) => {
       put(JSON.stringify(many));
       const cut = await reopen();
       out.data.cut = cut.status;
-      expect('a file with 7,000 tokens is read up to 6,000 and says so', cut.status === 'tokens.json: 0 of 6000 tokens are declared in the stylesheets; only part of the file was read.', cut.status);
+      expect('a file with 7,000 tokens is read up to 6,000 and says so', cut.status === 'design/radix.tokens.json: 0 of 6000 tokens are declared in the stylesheets; only part of the file was read.', cut.status);
       await page.keyboard.press('Escape');
 
       // (7) Back to the file as it was
       put(original);
       const back = await reopen();
       out.data.back = back.status;
-      expect('the original file reads again', back.status === 'tokens.json: 40 of 40 tokens are declared in the stylesheets.' && back.groups.slice(0, 3).join() === 'space,radius,font-size', [back.status, back.groups]);
+      expect('the original file reads again', back.status === 'design/radix.tokens.json: 40 of 40 tokens are declared in the stylesheets.' && back.groups.slice(0, 3).join() === 'space,radius,font-size', [back.status, back.groups]);
 
       expect('no console error', errors.length === 0, errors);
     })();

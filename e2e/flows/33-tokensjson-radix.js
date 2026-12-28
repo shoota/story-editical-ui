@@ -1,5 +1,5 @@
 // tokensJson (M8), part 1: a real design system (Radix Themes, port 6007) with the example's
-// `tokens.json` next to its Storybook config. The token picker lists the tokens the file describes
+// `design/radix.tokens.json` (named by the addon option `tokensFile`, which is not the default). The token picker lists the tokens the file describes
 // first, in the file's order and under the file's groups, with their descriptions, and says how many
 // of the file's tokens the stylesheets declare. Choosing a token still writes `var(--name)`. The file
 // is asked for when the pickers are drawn and when one opens, not on every render. Writes no file.
@@ -94,7 +94,7 @@ async (page) => {
       expect('a token with a description shows it under its name, and in its tooltip', space1?.note === 'Smallest step of the scale' && space1.title.startsWith('Smallest step of the scale\n'), space1);
       expect('a token without one shows no line, and the value is still the page\'s', space2?.note === null && /^calc\(8px/.test(space2.value) && !/Smallest/.test(space2.title), space2);
       expect('the tooltip still lists where the token is declared', /\.radix-themes \{ --space-1: calc\(4px/.test(space1?.title ?? ''), space1?.title);
-      expect('the status line says how many tokens of the file the stylesheets declare', JSON.stringify(await status()) === JSON.stringify(['tokens.json: 40 of 40 tokens are declared in the stylesheets.']), await status());
+      expect('the status line says how many tokens of the file the stylesheets declare', JSON.stringify(await status()) === JSON.stringify(['design/radix.tokens.json: 40 of 40 tokens are declared in the stylesheets.']), await status());
 
       // (2) The search reads the description and the group too
       const search = page.getByRole('textbox', { name: 'Search tokens' });
