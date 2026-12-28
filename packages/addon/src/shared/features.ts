@@ -77,6 +77,11 @@ export const FEATURE_DEFS = {
     summary:
       "Use a story whose component is a custom element (`component: 'my-button'`, as a design system built on Web Components writes it) as a component of a design page, with its props, its slots and an export that writes the tag",
   },
+  tokensJson: {
+    core: false,
+    summary:
+      'Read a Design Tokens Community Group `tokens.json` (the addon options `tokensFile` and `tokensPrefix`) to add descriptions, types and groups to the tokens the stylesheets declare, in the token picker',
+  },
   redlines: {
     core: false,
     summary:
@@ -116,6 +121,11 @@ export function resolveFeatures(input: unknown): { features: Features; warnings:
     } else {
       features[id as FeatureId] = value;
     }
+  }
+  if (features.tokensJson && !features.tokens) {
+    warnings.push(
+      'The feature "tokensJson" describes the tokens of the token picker: it does nothing while "tokens" is off',
+    );
   }
   return { features, warnings };
 }

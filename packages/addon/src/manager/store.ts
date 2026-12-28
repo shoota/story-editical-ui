@@ -41,6 +41,7 @@ import { defaultFeatures, type Features, resolveFeatures } from '../shared/featu
 import { type ClassCatalog, cleanElementClasses, parseClassCatalog } from '../shared/classes.ts';
 import { normalizeStates, type PseudoState } from '../shared/pseudo.ts';
 import { parseCatalog, type TokenCatalog } from '../shared/tokens.ts';
+import { parseTokensJson, plainText, type TokensJsonMeta } from '../shared/tokens-json.ts';
 import { countOrZero, parseThemes, type Theme } from '../shared/themes.ts';
 import { type Breakpoint, parseBreakpoints } from '../shared/viewports.ts';
 import {
@@ -211,6 +212,8 @@ interface State {
   mediaWanted?: MediaEmulation;
   /** Design tokens (CSS custom properties) found in the preview's stylesheets */
   tokens?: TokenCatalog;
+  /** What the tokens file says about tokens (feature `tokensJson`), or why it could not be read, and when it was asked */
+  tokensJson?: { meta?: TokensJsonMeta; error?: string; at: number };
   classes?: ClassCatalog;
 }
 
@@ -1747,6 +1750,44 @@ export function requestCatalogs() {
   if (tokens || classes) addons.getChannel().emit(EVENTS.REQUEST_CATALOGS, { tokens, classes });
 }
 
+let tokensJsonRun: Promise<void> | undefined;
+
+/**
+ * Asks the dev server what the tokens file says (feature `tokensJson`). Every token field has a
+ * picker, so a page asks many times: one request is in flight at a time and an answer younger than
+ * `maxAgeMs` is used again. The file is read at each request, so a change of it shows the next time a
+ * picker opens. Nothing is asked before the dev server has said the feature is on (so a static
+ * build asks nothing), and the answer is checked again here before it is kept
+ */
+export function requestTokensJson(maxAgeMs = 2_000): Promise<void> {
+  if (!state.featuresKnown || !state.features.tokens || !state.features.tokensJson) {
+    return Promise.resolve();
+  }
+  if (tokensJsonRun) return tokensJsonRun;
+  const at = state.tokensJson?.at;
+  if (at !== undefined && Date.now() - at < maxAgeMs) return Promise.resolve();
+  const run = request<unknown>(EVENTS.TOKENS_JSON_REQUEST, {}, 10_000)
+    .then(
+      (data) => {
+        const meta = parseTokensJson(data);
+        setState({
+          tokensJson: meta
+            ? { meta, at: Date.now() }
+            : { error: 'The answer could not be read', at: Date.now() },
+        });
+      },
+      (error) => {
+        const text = error instanceof Error ? plainText(error.message, 200) : undefined;
+        setState({ tokensJson: { error: text ?? 'Failed', at: Date.now() } });
+      },
+    )
+    .finally(() => {
+      tokensJsonRun = undefined;
+    });
+  tokensJsonRun = run;
+  return run;
+}
+
 /** Asks the dev server to do something and waits for the response. */
 export function request<T>(event: string, payload: object = {}, timeoutMs = 20_000): Promise<T> {
   const channel = addons.getChannel();
@@ -1760,7 +1801,8 @@ export function request<T>(event: string, payload: object = {}, timeoutMs = 20_0
       if (response.requestId !== requestId) return;
       cleanup();
       if (response.ok) resolve(response.data);
-      else reject(new Error(response.error));
+      // Any script in the preview can send this event: an error that is not text is not turned into one
+      else reject(new Error(typeof response.error === 'string' ? response.error : 'Failed'));
     };
     const timer = setTimeout(() => {
       cleanup();

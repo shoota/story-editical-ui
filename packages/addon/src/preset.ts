@@ -7,9 +7,11 @@ import { type AgentOption, resolveAgentConfig, runAgent } from './node/agent.ts'
 import { sourceStampPlugin } from './node/source-stamp.ts';
 import { resolveExportImports } from './node/export.ts';
 import { createJournal } from './node/journal.ts';
+import { readTokensJson } from './node/tokens-json.ts';
 import { pasteComponent } from './node/paste.ts';
 import { createScreen, screenFile } from './node/screen.ts';
 import { resolveFeatures } from './shared/features.ts';
+import { resolveTokensOptions } from './shared/tokens-json.ts';
 import {
   duplicateStory,
   resolveStoryFile,
@@ -37,6 +39,10 @@ interface AddonOptions {
   features?: Record<string, boolean>;
   /** Set to false to disable embedding `data-se-loc` */
   sourceStamp?: boolean;
+  /** With the feature `tokensJson`: the Design Tokens Community Group file to read (default `tokens.json`) */
+  tokensFile?: string;
+  /** With the feature `tokensJson`: put before the names of the file's tokens (`ds` gives `--ds-color-primary`) */
+  tokensPrefix?: string;
 }
 
 export const viteFinal = async (config: InlineConfig, options: Options & AddonOptions) => {
@@ -72,6 +78,10 @@ export const experimental_serverChannel = async (
   const agent = resolveAgentConfig(options.agent);
   const { features, warnings } = resolveFeatures(options.features);
   for (const warning of warnings) logger.warn(`[story-editor] ${warning}`);
+  const tokensOptions = resolveTokensOptions(options);
+  if (features.tokensJson) {
+    for (const warning of tokensOptions.warnings) logger.warn(`[story-editor] ${warning}`);
+  }
   let job: { id: string; cancel: () => void } | undefined;
 
   if (agent && !['localhost', '127.0.0.1', '::1'].includes(options.host ?? '')) {
@@ -114,6 +124,15 @@ export const experimental_serverChannel = async (
     agent: { enabled: Boolean(agent), command: agent?.command, running: job?.id },
     features,
   }));
+
+  // Read at each request, so a change of the file shows the next time the token picker opens. The
+  // request carries no path: the file is the one the addon option names
+  handle(EVENTS.TOKENS_JSON_REQUEST, async () => {
+    if (!features.tokensJson) {
+      throw new StoryEditorError('Reading a tokens file is turned off (addon option "features")');
+    }
+    return readTokensJson(tokensOptions.file, tokensOptions.prefix);
+  });
 
   handle<DuplicateRequest>(EVENTS.DUPLICATE_REQUEST, (request) =>
     serialize(async () => {

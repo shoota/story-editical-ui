@@ -53,6 +53,17 @@ export const Item = styled.button<{ current: boolean }>(({ theme, current }) => 
   cursor: 'pointer',
   '&:hover, &:focus-visible': { background: theme.background.hoverable },
   '&[data-dim]': { opacity: 0.6 },
+  // A row with a line of its own under the name (the description of a token)
+  '&[data-note]': { flexWrap: 'wrap' },
+  '.note': {
+    flex: '1 0 100%',
+    minWidth: 0,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    fontSize: 10,
+    color: theme.textMutedColor,
+  },
   '.name': {
     flex: 1,
     minWidth: 0,
