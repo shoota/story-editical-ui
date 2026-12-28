@@ -114,6 +114,7 @@ async (page) => {
       const base = await reopen();
       out.data.base = base.status;
       expect('the file as it is: 40 of 40', base.status === 'tokens.json: 40 of 40 tokens are declared in the stylesheets.', base.status);
+      expect('the status line is a status, so that a failure to read is announced', (await popover.locator('[role="status"][data-tokens-json]').count()) === 1);
       const everyName = (await listing()).filter((r) => r.name).length;
       expect('the list has the tokens of the page', everyName >= 40, everyName);
 

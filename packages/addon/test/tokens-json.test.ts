@@ -826,12 +826,13 @@ describe('tokens file: the server reads it', () => {
 
   test('a file that is not there, or is not a file', async () => {
     const { dir } = await project();
-    await assert.rejects(
-      readTokensJson('missing.json', '', dir, dir),
-      /missing\.json was not found/,
-    );
+    await assert.rejects(readTokensJson('missing.json', '', dir, dir), {
+      message: 'missing.json was not found',
+    });
     await mkdir(join(dir, 'folder.json'));
-    await assert.rejects(readTokensJson('folder.json', '', dir, dir), /folder\.json is not a file/);
+    await assert.rejects(readTokensJson('folder.json', '', dir, dir), {
+      message: 'folder.json is not a file',
+    });
   });
 
   test('a file outside the project is not read, by a path or by a link', async () => {
@@ -841,9 +842,13 @@ describe('tokens file: the server reads it', () => {
       JSON.stringify({ secret: { $value: 'x', $description: 'must not be read' } }),
     );
     // The folder Storybook runs in is `app`, the project is `app` too
-    await assert.rejects(readTokensJson('../outside.json', '', app, app), /outside the project/);
+    await assert.rejects(readTokensJson('../outside.json', '', app, app), {
+      message: '../outside.json is outside the project',
+    });
     await symlink(join(dir, 'outside.json'), join(app, 'link.json'));
-    await assert.rejects(readTokensJson('link.json', '', app, app), /outside the project/);
+    await assert.rejects(readTokensJson('link.json', '', app, app), {
+      message: 'link.json is outside the project',
+    });
     // A link that stays inside is fine
     await writeFile(join(app, 'real.json'), JSON.stringify({ a: { $value: 1 } }));
     await symlink(join(app, 'real.json'), join(app, 'inside.json'));
@@ -854,10 +859,9 @@ describe('tokens file: the server reads it', () => {
     const { dir } = await project();
     const filler = ' '.repeat(MAX_TOKENS_FILE_BYTES);
     await writeFile(join(dir, 'big.json'), `{"a":{"$value":1}}${filler}`);
-    await assert.rejects(
-      readTokensJson('big.json', '', dir, dir),
-      /big\.json is too large \(max 2 MB\)/,
-    );
+    await assert.rejects(readTokensJson('big.json', '', dir, dir), {
+      message: 'big.json is too large (max 2 MB)',
+    });
     await writeFile(
       join(dir, 'edge.json'),
       `{"a":{"$value":1}}${' '.repeat(MAX_TOKENS_FILE_BYTES - 18)}`,
@@ -874,10 +878,9 @@ describe('tokens file: the server reads it', () => {
     });
     assert.equal(message, 'bad.json is not valid JSON');
     await writeFile(join(dir, 'empty.json'), '');
-    await assert.rejects(
-      readTokensJson('empty.json', '', dir, dir),
-      /empty\.json is not valid JSON/,
-    );
+    await assert.rejects(readTokensJson('empty.json', '', dir, dir), {
+      message: 'empty.json is not valid JSON',
+    });
   });
 
   test('a file in a folder above the one Storybook runs in is read when it is inside the project', async () => {
@@ -887,10 +890,9 @@ describe('tokens file: the server reads it', () => {
     // The project is `dir` (as a repository root is), Storybook runs in `app`
     assert.equal((await readTokensJson('../shared/t.tokens', '', app, dir)).tokens.length, 1);
     // Were the project `app`, it is outside
-    await assert.rejects(
-      readTokensJson('../shared/t.tokens', '', app, app),
-      /is outside the project/,
-    );
+    await assert.rejects(readTokensJson('../shared/t.tokens', '', app, app), {
+      message: '../shared/t.tokens is outside the project',
+    });
   });
 
   test('a name that only starts like the way up is a name', async () => {
@@ -943,10 +945,9 @@ describe('tokens file: the server reads it', () => {
       assert.equal(await Promise.race([refused, timeout]), 'pipe.json is not a file');
       // A link to a device that never ends is outside the project, and is not followed
       await symlink('/dev/zero', join(app, 'zero.json'));
-      await assert.rejects(
-        readTokensJson('zero.json', '', app, app),
-        /zero\.json is outside the project/,
-      );
+      await assert.rejects(readTokensJson('zero.json', '', app, app), {
+        message: 'zero.json is outside the project',
+      });
     },
   );
 
