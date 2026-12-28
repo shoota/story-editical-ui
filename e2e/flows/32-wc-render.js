@@ -409,6 +409,8 @@ async (page) => {
       expect('a drag over the middle of a component that is not a custom element moves the node next to it (at the root), and not into it', out.plainDrop.line && !out.plainDrop.inButton && !out.plainDrop.inCard && out.plainDrop.roots.split(',').includes('n5'), out.plainDrop);
       await panel.getByRole('button', { name: 'Undo' }).first().click();
       await page.waitForTimeout(800);
+      out.plainUndo = await frame.locator('#storybook-root se-card[data-se-node="n2"] > button[data-se-node="n5"]').count();
+      expect('an undo puts the embedded story back in the card, where the checks below expect it', out.plainUndo === 1, out.plainUndo);
       // The Slot field is for what is in a custom element, and not for an embedded story, nor for what is in another component
       await selectLayer('In button');
       out.slotInButton = await slotField().count();

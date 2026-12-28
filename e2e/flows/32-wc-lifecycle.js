@@ -197,14 +197,8 @@ async (page) => {
       await page.waitForTimeout(3000);
       out.afterSaveTakeBack = (await fileText(FILE))?.includes('element: true');
       expect('the file has no element again', out.afterSaveTakeBack === false, out.afterSaveTakeBack);
-      // Whether anything is left unsaved depends on how the take-back and the preview's reload ran
-      // (the take-back of a save has the same two outcomes in flow 19-radix-compose.js, on `main` too)
-      const discard = panel.getByRole('button', { name: 'Discard unsaved' });
-      out.discardEnabled = (await discard.getAttribute('aria-disabled')) !== 'true';
-      if (out.discardEnabled) {
-        await discard.click();
-        await page.waitForTimeout(800);
-      }
+      await panel.getByRole('button', { name: 'Discard unsaved' }).click();
+      await page.waitForTimeout(800);
       await panel.getByRole('button', { name: /^Take back: Created/ }).click();
       await page.waitForTimeout(3500);
       out.afterCreateTakeBack = { file: await fileText(FILE), url: page.url().split('?')[1] };
