@@ -153,9 +153,21 @@ async (page) => {
       // ---- A story change while the image is made, and the address that the image had -----------------
       const sw = await start(context, 'screens-snaptemp--rich', '[data-testid="snap-root"]');
       await sw.p.evaluate(() => navigator.clipboard.writeText('left as it was'));
+      // The picture is made when the story has been changed, however fast the page is: the image
+      // is given its source four seconds late
+      await sw.p.evaluate(() => {
+        const Real = window.Image;
+        const setSource = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src').set;
+        window.Image = function () {
+          const image = new Real();
+          Object.defineProperty(image, 'src', { set: (value) => void setTimeout(() => setSource.call(image, value), 4000) });
+          return image;
+        };
+      });
       await sw.panel.getByRole('button', { name: 'Copy as PNG' }).click();
+      await sw.p.waitForTimeout(800);
       await sw.p.locator('[id$="-screens-snaptemp--plain"]').click();
-      await sw.p.waitForTimeout(5000);
+      await sw.p.waitForTimeout(7000);
       expect('a story that was changed for another while the image was made leaves the clipboard as it was', (await sw.p.evaluate(() => navigator.clipboard.readText())) === 'left as it was');
       expect('and shows no image of the story that is gone', (await sw.panel.getByRole('img', { name: 'The PNG of the canvas' }).count()) === 0);
       const kept = await start(context, 'screens-snaptemp--rich', '[data-testid="snap-root"]');
