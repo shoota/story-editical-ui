@@ -164,11 +164,21 @@ async (page) => {
           return image;
         };
       });
+      // The addresses of the pictures that are made, and the ones that are given back
+      await sw.p.evaluate(() => {
+        window.__urls = { made: [], given: [] };
+        const make = URL.createObjectURL.bind(URL);
+        const give = URL.revokeObjectURL.bind(URL);
+        URL.createObjectURL = (blob) => { const url = make(blob); window.__urls.made.push(url); return url; };
+        URL.revokeObjectURL = (url) => { window.__urls.given.push(url); return give(url); };
+      });
       await sw.panel.getByRole('button', { name: 'Copy as PNG' }).click();
       await sw.p.waitForTimeout(800);
       await sw.p.locator('[id$="-screens-snaptemp--plain"]').click();
       await sw.p.waitForTimeout(7000);
       expect('a story that was changed for another while the image was made leaves the clipboard as it was', (await sw.p.evaluate(() => navigator.clipboard.readText())) === 'left as it was');
+      const urls = await sw.p.evaluate(() => window.__urls);
+      expect('and keeps no address of a picture of the story that is gone (the ones that were made were given back)', urls.made.every((url) => urls.given.includes(url)), urls);
       expect('and shows no image of the story that is gone', (await sw.panel.getByRole('img', { name: 'The PNG of the canvas' }).count()) === 0);
       const kept = await start(context, 'screens-snaptemp--rich', '[data-testid="snap-root"]');
       await kept.panel.getByRole('button', { name: 'Copy as PNG' }).click();

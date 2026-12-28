@@ -59,8 +59,8 @@ export function ExportSection({
   const [result, setResult] = useState<Result>();
   const [status, setStatus] = useState<{ text: string; tone?: 'error' }>();
 
-  // The section is made again for each story (`key` in the panel): an answer that comes after the
-  // story was left is not shown and is not put on the clipboard
+  // The panel is drawn again for each story (what the section shows is gone when the story
+  // changes): an answer that comes after the story was left is not shown and is not put on the clipboard
   const alive = useRef(true);
   const pngUrl = useRef<string | undefined>(undefined);
   const forgetPng = () => {
