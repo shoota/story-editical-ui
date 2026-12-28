@@ -1,10 +1,21 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmod, mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { existsSync, readdirSync } from 'node:fs';
+import {
+  appendFile,
+  chmod,
+  mkdir,
+  mkdtemp,
+  realpath,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
-import { MAX_TOKENS_FILE_BYTES, readTokensJson } from '../src/node/tokens-json.ts';
+import { MAX_TOKENS_FILE_BYTES, readTokensJson, readUpTo } from '../src/node/tokens-json.ts';
 import { defaultFeatures, resolveFeatures } from '../src/shared/features.ts';
 import type { Token } from '../src/shared/tokens.ts';
 import {
@@ -150,6 +161,7 @@ describe('tokens file: the format', () => {
         own: { $ref: '#/colors/blue/$value', $type: 'number' },
         part: { $ref: '#/colors/blue/$value/components/0' },
         escaped: { $ref: '#/a~1b/c~0d' },
+        badStart: { $ref: 'xxcolors/blue' },
         gone: { $ref: '#/nothing/here' },
         notPointer: { $ref: 'colors.blue' },
       },
@@ -163,6 +175,7 @@ describe('tokens file: the format', () => {
       '--semantic-own',
       '--semantic-part',
       '--semantic-escaped',
+      '--semantic-badStart',
       '--semantic-gone',
       '--semantic-notPointer',
     ]);
@@ -171,8 +184,12 @@ describe('tokens file: the format', () => {
     assert.equal(byName(meta, '--semantic-primary')?.description, 'Primary');
     assert.equal(byName(meta, '--semantic-own')?.dtcgType, 'number');
     assert.equal(byName(meta, '--semantic-part')?.dtcgType, 'color');
+    // `~1` is a slash and `~0` a tilde in a name of the pointer: the target is the token 'a/b' > 'c~d'
+    assert.equal(byName(meta, '--semantic-escaped')?.dtcgType, 'duration');
     assert.equal(byName(meta, '--semantic-gone')?.dtcgType, undefined);
     assert.equal(byName(meta, '--semantic-notPointer')?.dtcgType, undefined);
+    // A text that does not start with `#/` is not a pointer, whatever follows its first two characters
+    assert.equal(byName(meta, '--semantic-badStart')?.dtcgType, undefined);
     // Its description is its own, not a group's
     assert.deepEqual(meta.groups, []);
     assert.equal(meta.extended, 0);
@@ -186,6 +203,15 @@ describe('tokens file: the format', () => {
     assert.deepEqual(names(meta), ['--button-background', '--primary-text']);
     assert.equal(meta.extended, 1);
     assert.deepEqual(meta.groups, [{ path: ['primary'], description: 'Like button' }]);
+  });
+
+  test('what a token carries in $extensions does not make it a group', () => {
+    const meta = parseDtcg({
+      a: { $value: 1 },
+      t: { $ref: '#/a', $extensions: { vendor: { x: 1 } } },
+    });
+    assert.deepEqual(names(meta), ['--a', '--t']);
+    assert.equal(meta.extended, 0);
   });
 
   test('a pointer that points at itself, or at a loop, does not hang', () => {
@@ -267,14 +293,30 @@ describe('tokens file: the format', () => {
       ok: { $value: 1, $extensions: { b: { $value: 2 } } },
     });
     assert.deepEqual(names(meta), ['--ok']);
+    // Nothing of what is not read is counted as a name that could not be used
+    assert.equal(meta.skipped, 0);
     // The description of the file itself is not a group's
     assert.deepEqual(meta.groups, []);
+  });
+
+  test('a $root that holds tokens of its own is not a group, and a $root at the top is not a token', () => {
+    const meta = parseDtcg({ g: { $root: { a: { $value: 1 } }, b: { $value: 1 } } });
+    assert.deepEqual(names(meta), ['--g-b']);
+    assert.equal(meta.skipped, 0);
+    // With a prefix the name of a `$root` at the top would be the prefix alone: there is no group to name
+    const top = parseDtcg({ $root: { $value: 1 } }, 'ds');
+    assert.deepEqual(names(top), []);
+    assert.equal(top.skipped, 1);
   });
 
   test('a group that extends another is counted, and what it inherits is not read', () => {
     const meta = parseDtcg({ a: { x: { $value: 1 } }, b: { $extends: '{a}', y: { $value: 2 } } });
     assert.deepEqual(names(meta), ['--a-x', '--b-y']);
     assert.equal(meta.extended, 1);
+  });
+
+  test('a long file name is clipped in the answer', () => {
+    assert.equal(parseDtcg({ a: { $value: 1 } }, '', 'f'.repeat(1000)).file.length, 200);
   });
 
   test('the file name and the counts are in the answer', () => {
@@ -341,6 +383,8 @@ describe('tokens file: a file that is not what it should be', () => {
     assert.equal(plainText('a\n\tb \u0000c\u202ed\u2066e\u200bf  g'), 'a b c d e f g');
     assert.equal(plainText('  '), undefined);
     assert.equal(plainText(5), undefined);
+    assert.equal(plainText('x'.repeat(300)), 'x'.repeat(300));
+    assert.equal(plainText('x'.repeat(301))?.length, 300);
     assert.equal(plainText('x'.repeat(500))?.length, 300);
     assert.ok(plainText('x'.repeat(500))?.endsWith('\u2026'));
     const meta = parseDtcg({
@@ -414,6 +458,16 @@ describe('tokens file: a file that is not what it should be', () => {
     // Their tokens are left out as well (the names cannot be used)
     assert.deepEqual(names(meta), ['--fine-y']);
     assert.equal(meta.skipped, 2);
+  });
+
+  test('a group is listed when every name on its path is one a custom property can have, up to 80 characters', () => {
+    const meta = parseDtcg({
+      [`${'a'.repeat(80)}`]: { $description: 'longest', x: { $value: 1 } },
+      [`${'b'.repeat(81)}`]: { $description: 'too long', x: { $value: 1 } },
+      'dotted.name': { $description: 'a dot', x: { $value: 1 } },
+      '': { $description: 'no name', x: { $value: 1 } },
+    });
+    assert.deepEqual(meta.groups, [{ path: ['a'.repeat(80)], description: 'longest' }]);
   });
 
   test('more groups than are read are cut', () => {
@@ -689,6 +743,12 @@ describe('tokens file: the answer, checked where it is used', () => {
     assert.equal(parseTokensJson({ tokens: [], skipped: Infinity, extended: NaN })?.skipped, 0);
   });
 
+  test('a file that was cut says so in the answer, and so does an answer that is too long', () => {
+    assert.equal(parseTokensJson({ tokens: [], truncated: true })?.truncated, true);
+    assert.equal(parseTokensJson({ tokens: [], truncated: 'yes' })?.truncated, false);
+    assert.equal(parseTokensJson({ tokens: [] })?.truncated, false);
+  });
+
   test('text from the answer is one line without the characters that hide text', () => {
     const meta = parseTokensJson({
       file: 'a\u202eb',
@@ -833,6 +893,11 @@ describe('tokens file: the server reads it', () => {
     await assert.rejects(readTokensJson('folder.json', '', dir, dir), {
       message: 'folder.json is not a file',
     });
+    // A file named as if it were a folder is not there either
+    await writeFile(join(dir, 'plain.json'), '{}');
+    await assert.rejects(readTokensJson('plain.json/inner.json', '', dir, dir), {
+      message: 'plain.json/inner.json was not found',
+    });
   });
 
   test('a file outside the project is not read, by a path or by a link', async () => {
@@ -868,6 +933,62 @@ describe('tokens file: the server reads it', () => {
     );
     assert.equal((await readTokensJson('edge.json', '', dir, dir)).tokens.length, 1);
   });
+
+  test('a read that comes in pieces still stops at one byte past the limit, and refuses', async () => {
+    // A handle that gives at most 64 KiB a time, as a slow disk or a network share may
+    const piecewise = (total: number) => ({
+      read: async (buffer: Buffer, offset: number, length: number, position: number) => {
+        const bytesRead = Math.max(0, Math.min(length, 65536, total - position));
+        buffer.fill(0x20, offset, offset + bytesRead);
+        return { bytesRead, buffer };
+      },
+    });
+    const limit = 200_000;
+    assert.equal((await readUpTo(piecewise(limit + 1) as never, limit)) === undefined, true);
+    assert.equal((await readUpTo(piecewise(limit) as never, limit))?.length, limit);
+    assert.equal((await readUpTo(piecewise(10) as never, limit))?.length, 10);
+    assert.equal((await readUpTo(piecewise(0) as never, limit))?.length, 0);
+  });
+
+  test('a file that grows after its size was looked at is refused, not cut', async () => {
+    const { dir } = await project();
+    const file = join(dir, 'grow.json');
+    // Exactly the largest size that is read: valid JSON, and one more byte comes in before it is read
+    await writeFile(file, `{"a":{"$value":1}}${' '.repeat(MAX_TOKENS_FILE_BYTES - 18)}`);
+    await assert.rejects(
+      readTokensJson('grow.json', '', dir, dir, async () => {
+        await appendFile(file, ' ');
+      }),
+      { message: 'grow.json is too large (max 2 MB)' },
+    );
+  });
+
+  test('every read closes its file', { skip: !existsSync('/dev/fd') }, async () => {
+    const { dir } = await project();
+    await writeFile(join(dir, 't.json'), JSON.stringify({ a: { $value: 1 } }));
+    const before = readdirSync('/dev/fd').length;
+    for (let i = 0; i < 100; i++) await readTokensJson('t.json', '', dir, dir);
+    // A read that left its file open would leave a hundred behind
+    assert.ok(readdirSync('/dev/fd').length - before < 20, 'files are left open');
+  });
+
+  test(
+    'a folder that cannot be searched is said to be unreadable, not missing',
+    { skip: process.platform === 'win32' || process.getuid?.() === 0 },
+    async () => {
+      const { app } = await project();
+      await mkdir(join(app, 'sealed'));
+      await writeFile(join(app, 'sealed/tokens.json'), '{}');
+      await chmod(join(app, 'sealed'), 0);
+      try {
+        await assert.rejects(readTokensJson('sealed/tokens.json', '', app, app), {
+          message: 'sealed/tokens.json could not be read',
+        });
+      } finally {
+        await chmod(join(app, 'sealed'), 0o755);
+      }
+    },
+  );
 
   test('a file that is not JSON is said so, without its text and without the path', async () => {
     const { dir } = await project();

@@ -16,7 +16,8 @@ const tooLarge = (file: string) =>
   new StoryEditorError(`${file} is too large (max ${MAX_TOKENS_FILE_BYTES / 1_000_000} MB)`);
 
 /** The whole file, or nothing when it is longer than `max` bytes (it can grow while it is read) */
-async function readUpTo(handle: FileHandle, max: number) {
+/** The bytes of the file, or nothing when there are more than `max` (exported for the tests) */
+export async function readUpTo(handle: Pick<FileHandle, 'read'>, max: number) {
   const buffer = Buffer.allocUnsafe(max + 1);
   let length = 0;
   while (length <= max) {
