@@ -74,6 +74,7 @@ import {
   moveRelative,
   type Position,
   renameNode,
+  setSlot,
   setProp,
   setText,
   unwrapNode,
@@ -626,10 +627,14 @@ function changeDocument(
   if ('error' in result) return result;
   const checked = sanitizeDesign(result.doc);
   if (!checked.ok) return { error: checked.error };
-  // A page keeps the embedded stories it has, and gets no new or changed ones, while `embedStory`
-  // is off (the server holds the same line for what is saved)
-  const added = state.features.embedStory ? [] : addedEmbeds(current.design, checked.doc);
-  if (added.length > 0) return { error: embedRefusal(added) };
+  // A page keeps the embedded stories and the custom elements it has, and gets no new or changed
+  // ones, while `embedStory` or `webComponents` is off (the server holds the same line for what is
+  // saved)
+  for (const mark of ['embed', 'element'] as const) {
+    if (state.features[mark === 'embed' ? 'embedStory' : 'webComponents']) continue;
+    const added = addedEmbeds(current.design, checked.doc, mark);
+    if (added.length > 0) return { error: embedRefusal(added, mark) };
+  }
   commitDraft(storyId, {
     ...current,
     overrides: result.overrides ?? current.overrides,
@@ -765,6 +770,12 @@ export function unwrapDesignNode(storyId: string, id: string) {
       ...(selected === id ? { select: null } : {}),
     };
   });
+  return 'error' in result ? result.error : undefined;
+}
+
+/** The slot of a custom element that a node goes into (an empty name for none) */
+export function setDesignNodeSlot(storyId: string, id: string, slot: string) {
+  const result = changeDocument(storyId, (design) => setSlot(design, id, slot));
   return 'error' in result ? result.error : undefined;
 }
 

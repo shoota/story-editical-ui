@@ -56,6 +56,9 @@ export const MAX_DESIGN_DEPTH = 40;
 export const MAX_NODE_TEXT = 2000;
 export const MAX_NODE_NAME = 80;
 export const MAX_ATTR_VALUE = 500;
+/** The longest custom element name that is taken for one, and the longest slot name */
+export const MAX_ELEMENT_NAME = 60;
+export const MAX_SLOT_NAME = 40;
 export const MAX_PROPS_JSON = 10_000;
 /** The whole document, as JSON: 2000 nodes of full props would otherwise be written to a story file */
 export const MAX_DESIGN_JSON = 400_000;
@@ -78,6 +81,13 @@ export interface ComponentNode extends NodeBase {
    * (the story decides what it renders). Only `true` is valid (feature `embedStory`)
    */
   embed?: true;
+  /**
+   * The story's `component` is a custom element (a tag name such as `my-button`, as a design system
+   * built on Web Components writes it): the page renders the tag, its props go onto the element and
+   * its children are the element's own, so they can fill its slots. Only `true` is valid, and not
+   * with `embed` (feature `webComponents`)
+   */
+  element?: true;
   props?: Record<string, Json>;
   /**
    * Props that follow a story arg: prop name to arg name. The prop's own value stays as the
@@ -116,6 +126,8 @@ export const emptyDesign = (): DesignDoc => ({ version: DESIGN_VERSION, nodes: [
 export const NODE_ATTR = 'data-se-node';
 /** Set next to `NODE_ATTR` on an element whose stamp was put there from outside (a component's) */
 export const NODE_STAMP_ATTR = 'data-se-stamped';
+/** Written by the page on the element of a custom element node, which holds other nodes (a drag may drop inside it) */
+export const HOLDS_ATTR = 'data-se-holds';
 
 export const isNodeId = (id: unknown): id is string =>
   typeof id === 'string' && /^n\d{1,6}$/.test(id);
@@ -132,6 +144,37 @@ export const reanchorSelector = (selector: string, id: string) =>
   selectorNode(selector)
     ? nodeSelector(id) + selector.slice(nodeSelector(selectorNode(selector)!).length)
     : selector;
+
+/** The name of a slot of a custom element: what a `slot` attribute may hold (empty is no slot) */
+export const isSlotName = (value: unknown): value is string =>
+  typeof value === 'string' &&
+  new RegExp(`^[A-Za-z][A-Za-z0-9_-]{0,${MAX_SLOT_NAME - 1}}$`).test(value);
+
+const RESERVED_ELEMENT_NAMES = new Set([
+  'annotation-xml',
+  'color-profile',
+  'font-face',
+  'font-face-src',
+  'font-face-uri',
+  'font-face-format',
+  'font-face-name',
+  'missing-glyph',
+]);
+
+/**
+ * `value` when it can be the name of a custom element: lowercase ASCII letters, digits, "_" and "-"
+ * from a letter, with a hyphen in it, and not one of the eight names the standard keeps for itself.
+ * The standard allows more (a ".", and letters outside ASCII); what is left out is what JSX cannot
+ * write as a tag, so a name that passes here can also be exported. What a story names as its
+ * `component` and is not a function is taken for a tag only through this
+ */
+export const customElementTag = (value: unknown): string | undefined =>
+  typeof value === 'string' &&
+  value.length <= MAX_ELEMENT_NAME &&
+  /^[a-z][a-z0-9_-]*-[a-z0-9_-]*$/.test(value) &&
+  !RESERVED_ELEMENT_NAMES.has(value)
+    ? value
+    : undefined;
 
 /** The story ids look like `example-button--primary` */
 export const isStoryId = (id: unknown): id is string =>
@@ -156,16 +199,20 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => {
 const FORBIDDEN_PROP = /^(?:ref|key|style)$/i;
 /** Key names refused at any depth, because a component may spread any of its props into an element */
 const FORBIDDEN_KEY = /^(?:__proto__|constructor|prototype)$/;
-const FORBIDDEN_KEY_ANY_CASE = /^(?:dangerouslySetInnerHTML|srcDoc)$/i;
+const FORBIDDEN_KEY_ANY_CASE = /^(?:dangerouslySetInnerHTML|innerHTML|outerHTML|srcDoc)$/i;
 /** The editor's own marks: a prop that forges one would make two elements answer to one node */
 const EDITOR_MARK = /^data-se-/i;
 /**
- * An event handler under any spelling. A prop named `onClick` can only be a handler. A string under
- * a name that starts with "on" is refused wherever it is: React turns `onclick="…"` on a custom
- * element into an inline handler attribute, and a browser runs whatever it holds
+ * An event handler under any spelling. A prop named `onClick` can only be a handler. Under any
+ * other spelling that starts with "on" (`onclick`, `Onclick`, `ONCLICK`) a text or a list is
+ * refused wherever it is: React writes a prop it does not know as an attribute under the name it
+ * was given (the text a list makes of its items), a browser lower-cases the name of an attribute
+ * it is given, and a list under `Onclick` became `onclick="…"` on a custom element (measured: it
+ * ran on a click, and with `Onfocus` and `autofocus` it ran with no click). A switch, a number,
+ * `null` or an object makes no code (an object is `[object Object]`), so those are values
  */
 const isHandlerName = (key: string, value: unknown) =>
-  /^on[A-Z]/.test(key) || (typeof value === 'string' && /^on/i.test(key));
+  /^on[A-Z]/.test(key) || (/^on/i.test(key) && (typeof value === 'string' || Array.isArray(value)));
 
 const isForbiddenKey = (key: string, value: unknown) =>
   FORBIDDEN_KEY.test(key) ||
@@ -232,6 +279,8 @@ const ATTRS: Record<string, readonly string[] | undefined> = {
   src: ['img'],
   alt: ['img'],
   title: undefined,
+  /** Which slot of a custom element the element goes into (see `isSlotName`) */
+  slot: undefined,
   role: undefined,
   'aria-label': undefined,
 };
@@ -252,6 +301,11 @@ function checkAttrs(value: unknown, tag: string, where: string): Record<string, 
     const text = raw as string;
     if (/[\u0000-\u001f\u007f]/.test(text))
       fail(`${where}: attribute "${name}" has a control character`);
+    if (name === 'slot' && !isSlotName(text)) {
+      fail(
+        `${where}: a slot name is letters, digits, "_" and "-", from a letter, up to ${MAX_SLOT_NAME}`,
+      );
+    }
     if ((name === 'href' || name === 'src') && !SAFE_URL.test(text)) {
       fail(`${where}: attribute "${name}" must be an http(s) URL, a "#" anchor or a path`);
     }
@@ -261,7 +315,7 @@ function checkAttrs(value: unknown, tag: string, where: string): Record<string, 
 }
 
 const KEYS = {
-  component: ['id', 'name', 'kind', 'story', 'embed', 'props', 'bind', 'children'],
+  component: ['id', 'name', 'kind', 'story', 'embed', 'element', 'props', 'bind', 'children'],
   element: ['id', 'name', 'kind', 'tag', 'attrs', 'children'],
   text: ['id', 'name', 'kind', 'text', 'arg'],
 } as const;
@@ -270,7 +324,8 @@ export const MAX_BINDINGS = 20;
 
 /**
  * A prop name that props may carry, for the kind of value it is given (`only` and `online` may be
- * switches, but a text under a name that starts with "on" is refused: see `isHandlerName`)
+ * switches or numbers, but a text or a list under a name that starts with "on" is refused: see
+ * `isHandlerName`)
  */
 export const isPropName = (prop: string, value: unknown) =>
   prop.length <= 60 && !FORBIDDEN_PROP.test(prop) && !isForbiddenKey(prop, value);
@@ -353,6 +408,11 @@ function checkNode(raw: unknown, depth: number, walk: Walk): DesignNode {
     if (raw.embed !== undefined) {
       if (raw.embed !== true) fail(`${id}: embed must be true`);
       node.embed = true;
+    }
+    if (raw.element !== undefined) {
+      if (raw.element !== true) fail(`${id}: element must be true`);
+      if (node.embed) fail(`${id}: a node is an embedded story or a custom element, not both`);
+      node.element = true;
     }
     if (props !== undefined) {
       const checked = checkProps(props, id);
@@ -474,9 +534,16 @@ export const canHaveChildren = (node: DesignNode) =>
   (node.kind === 'component' && !node.embed) || (node.kind === 'element' && !isVoidTag(node.tag));
 
 /**
- * What identifies an embedded story on a page, for the rule that a page keeps the embeds it had
- * when `embedStory` is off: the node's own fields except its name (a rename changes nothing the
- * page shows). Canonical: the document has been through `sanitizeDesign`
+ * What a component node can be marked as, each by an optional feature: an embedded story
+ * (`embedStory`) or a custom element (`webComponents`). A page keeps the marked nodes it has when
+ * the feature is off, and cannot be given new or changed ones
+ */
+export type Mark = 'embed' | 'element';
+
+/**
+ * What identifies a marked node on a page, for the rule that a page keeps the ones it had when
+ * the feature is off: the node's own fields except its name (a rename changes nothing the page
+ * shows). Canonical: the document has been through `sanitizeDesign`
  */
 export const embedSignature = (node: ComponentNode) =>
   JSON.stringify([
@@ -499,29 +566,33 @@ function sortedKeys(value: Json | Record<string, string>): unknown {
   return value;
 }
 
-/** The embedded stories a document has: signature to node id */
-export function embedsOf(doc: DesignDoc | undefined): Map<string, string> {
+/** The nodes of a document that carry `mark`: signature to node id */
+export function embedsOf(doc: DesignDoc | undefined, mark: Mark = 'embed'): Map<string, string> {
   const found = new Map<string, string>();
   if (doc) {
     walkNodes(doc.nodes, (node) => {
-      if (node.kind === 'component' && node.embed) found.set(embedSignature(node), node.id);
+      if (node.kind === 'component' && node[mark]) found.set(embedSignature(node), node.id);
     });
   }
   return found;
 }
 
 /**
- * The ids of the embedded stories `next` has that `previous` did not (by `embedSignature`): what a
- * page that may not embed cannot be given
+ * The ids of the nodes with `mark` that `next` has and `previous` did not (by `embedSignature`):
+ * what a page whose feature is off cannot be given
  */
-export function addedEmbeds(previous: DesignDoc | undefined, next: DesignDoc): string[] {
-  const had = embedsOf(previous);
-  return [...embedsOf(next)].filter(([signature]) => !had.has(signature)).map(([, id]) => id);
+export function addedEmbeds(
+  previous: DesignDoc | undefined,
+  next: DesignDoc,
+  mark: Mark = 'embed',
+): string[] {
+  const had = embedsOf(previous, mark);
+  return [...embedsOf(next, mark)].filter(([signature]) => !had.has(signature)).map(([, id]) => id);
 }
 
-/** What is said when a page that may not embed is given an embed: it names the nodes */
-export const embedRefusal = (ids: string[]) =>
-  `Embedding stories is turned off (addon option "features"): ${ids.slice(0, 5).join(', ')}${ids.length > 5 ? ' and more' : ''} ${ids.length === 1 ? 'is' : 'are'} new or changed`;
+/** What is said when a page whose feature is off is given a marked node: it names the nodes */
+export const embedRefusal = (ids: string[], mark: Mark = 'embed') =>
+  `${mark === 'embed' ? 'Embedding stories' : 'Using custom elements'} is turned off (addon option "features"): ${ids.slice(0, 5).join(', ')}${ids.length > 5 ? ' and more' : ''} ${ids.length === 1 ? 'is' : 'are'} new or changed`;
 
 const maxId = (doc: DesignDoc) => {
   let max = 0;

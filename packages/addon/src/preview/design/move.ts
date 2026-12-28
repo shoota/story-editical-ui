@@ -1,5 +1,11 @@
 import type { Channel } from 'storybook/internal/channels';
-import { isNodeId, isVoidTag, NODE_ATTR, NODE_STAMP_ATTR } from '../../shared/design.ts';
+import {
+  HOLDS_ATTR,
+  isNodeId,
+  isVoidTag,
+  NODE_ATTR,
+  NODE_STAMP_ATTR,
+} from '../../shared/design.ts';
 import { EVENTS, type DesignMove } from '../../shared/protocol.ts';
 import { isOwnUi, UI_ATTR } from '../overlay.ts';
 import { isDesignRoot } from './render.ts';
@@ -33,8 +39,12 @@ const nodeElement = (target: Element, root: Element) => {
   return undefined;
 };
 
-/** An element node (not a component) that is not void can hold other nodes */
-const holdsNodes = (el: Element) => !el.hasAttribute(NODE_STAMP_ATTR) && !isVoidTag(el.localName);
+/**
+ * An element node (not a component) that is not void can hold other nodes, and so can the element
+ * of a custom element node, which the page marks
+ */
+const holdsNodes = (el: Element) =>
+  el.hasAttribute(HOLDS_ATTR) || (!el.hasAttribute(NODE_STAMP_ATTR) && !isVoidTag(el.localName));
 
 /**
  * How the node's siblings run: side by side (`x`) or one under the other (`y`), and whether the

@@ -3,6 +3,7 @@
 // not) reads what has been loaded from here and asks for the rest.
 
 import type { ReactNode } from 'react';
+import { customElementTag } from '../../shared/design.ts';
 
 /**
  * What the renderer needs from a story: the component it is about (a story with none can still be
@@ -13,11 +14,20 @@ export type StoryEntry =
   | { status: 'error'; message: string }
   | {
       status: 'ready';
-      /** Undefined when the story has no component: it cannot be used as one, whatever it renders */
+      /**
+       * What React renders for the story: a component, or, for a story whose `component` names a
+       * custom element, the tag (a string). Undefined when the story has none: it cannot be used
+       * as one, whatever it renders
+       */
       component: unknown;
       title: string;
       name: string;
       initialArgs: Record<string, unknown>;
+      /**
+       * Counted up when a custom element is defined after the page stopped waiting for it, so that
+       * the page makes the element again (a property is only set on an element made with its class)
+       */
+      generation?: number;
       /** Storybook's description of the component's args. Anything: it is reduced where it is used */
       argTypes: unknown;
       /**
@@ -31,6 +41,13 @@ export type StoryEntry =
 
 /** Said wherever a story is used as a component and has none */
 export const NO_COMPONENT = 'This story does not belong to a component';
+
+/** Said when a node is marked as a custom element and the story's component is not one */
+export const NOT_ELEMENT = 'The component of this story is not a custom element';
+
+/** Said when a node is not marked as a custom element and the story's component is one */
+export const IS_ELEMENT =
+  'The component of this story is a custom element: it is used with the web components feature';
 
 interface LoadedStory {
   component?: unknown;
@@ -62,6 +79,53 @@ function storeHandle(): StoryStore | undefined {
 const isComponent = (value: unknown) =>
   typeof value === 'function' ||
   (typeof value === 'object' && value !== null && '$$typeof' in value);
+
+/**
+ * What a story's `component` is taken for: a component, or the tag of a custom element (a string
+ * that is a valid name for one: see `customElementTag`). A string is never a component otherwise,
+ * so a story that names a plain tag (`'button'`) is still one that belongs to no component
+ */
+const componentOf = (value: unknown): unknown =>
+  isComponent(value) ? value : customElementTag(value);
+
+/** How long a page waits for a custom element to be defined before it shows the tag as it is */
+export const DEFINE_WAIT_MS = 2000;
+
+/**
+ * Settles when the element is defined, or after `DEFINE_WAIT_MS`: an element that is defined after
+ * it is shown keeps only the attributes it was given (a property is set when the element is created
+ * with its class), so a page waits for the definition that a story file normally has made. The
+ * tag was checked by `customElementTag`, so `whenDefined` accepts it. A late element is shown as
+ * it is, not refused: a library that defines elements when they first appear would otherwise
+ * never show one
+ */
+function whenDefined(tag: string): Promise<boolean> {
+  const registry: CustomElementRegistry | undefined = window.customElements;
+  if (!registry || registry.get(tag)) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), DEFINE_WAIT_MS);
+    const done = () => {
+      clearTimeout(timer);
+      resolve(true);
+    };
+    registry.whenDefined(tag).then(done, done);
+  });
+}
+
+/**
+ * An element that was not defined when the page stopped waiting is made again once it is: the
+ * entry is published with a new `generation`, which changes the key of the element
+ */
+function remakeWhenDefined(id: string, tag: string) {
+  window.customElements.whenDefined(tag).then(
+    () => {
+      const known = entries.get(id);
+      if (known?.status === 'ready')
+        publish(id, { ...known, generation: (known.generation ?? 0) + 1 });
+    },
+    () => {},
+  );
+}
 
 /**
  * Whether the story is itself a design page, by the test the page decorator uses (a document
@@ -167,14 +231,18 @@ export function loadStoryEntry(id: string): Promise<StoryEntry> {
       ? store.loadStory({ storyId: id })
       : Promise.reject(new Error('The story store is not available'))
   )
-    .then((story): StoryEntry => {
+    .then(async (story): Promise<StoryEntry> => {
       const initialArgs =
         story.initialArgs && typeof story.initialArgs === 'object'
           ? (story.initialArgs as Record<string, unknown>)
           : {};
+      const component = componentOf(story.component);
+      if (typeof component === 'string' && !(await whenDefined(component))) {
+        remakeWhenDefined(id, component);
+      }
       return {
         status: 'ready',
-        component: isComponent(story.component) ? story.component : undefined,
+        component,
         title: typeof story.title === 'string' ? story.title : id,
         name: typeof story.name === 'string' ? story.name : id,
         initialArgs,

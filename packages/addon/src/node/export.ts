@@ -7,7 +7,12 @@ import {
   propertyValue,
 } from 'storybook/internal/csf-tools';
 import { isStoryId } from '../shared/design.ts';
-import { type ComponentImport, type ImportAnswer, isPrintableImport } from '../shared/export.ts';
+import {
+  type ComponentImport,
+  type ImportAnswer,
+  isPrintableElement,
+  isPrintableImport,
+} from '../shared/export.ts';
 import { type ExportImportsRequest, MAX_EXPORT_STORIES } from '../shared/protocol.ts';
 import { parseStoryFile, resolveStoryFile, StoryEditorError, storyOf } from './story-file.ts';
 
@@ -22,6 +27,17 @@ export function componentImportOf(csf: CsfFile): ImportAnswer {
   const component = propertyValue(metaObject(csf), 'component');
   const text = component ? csf.editor.source(component) : undefined;
   if (!text) return { error: 'The stories of this component declare no `component`' };
+  // `component: 'my-button'`: a custom element is written as its tag, with nothing to import
+  const literal = component as { type?: string; value?: unknown } | undefined;
+  if (
+    (literal?.type === 'Literal' || literal?.type === 'StringLiteral') &&
+    typeof literal.value === 'string'
+  ) {
+    const answer = { element: literal.value };
+    return isPrintableElement(answer)
+      ? answer
+      : { error: 'The component is a string that is not the name of a custom element' };
+  }
   if (!TAG_REFERENCE.test(text)) {
     return { error: 'The component is not a name, or a member of one, that JSX can use' };
   }
@@ -90,7 +106,10 @@ export async function resolveExportImports(
       const csf = await parsed.get(file)!;
       storyOf(csf, storyId);
       const answer = componentImportOf(csf);
-      answers.set(storyId, 'error' in answer ? answer : rebased(answer, file, target));
+      answers.set(
+        storyId,
+        'error' in answer || 'element' in answer ? answer : rebased(answer, file, target),
+      );
     } catch (error) {
       answers.set(storyId, {
         error: error instanceof StoryEditorError ? error.message : 'The story could not be read',

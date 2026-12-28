@@ -115,13 +115,16 @@ function Page({
   const [status, setStatus] = useState<Status>();
   // Feature `embedStory`: a story from the palette goes in as it renders, not as its component
   const embedOn = useStore((s) => s.featuresKnown && s.features.embedStory);
+  // Feature `webComponents`: a story whose component is a custom element can be added
+  const elementOn = useStore((s) => s.featuresKnown && s.features.webComponents);
   const [embed, setEmbed] = useState(false);
 
   // New nodes go into the selected node when it can hold them, otherwise at the end of the page
   const selected = selection?.node ? findNode(design, selection.node) : undefined;
-  // Only an element is a container: what is put into a component is passed to it as `children`,
-  // and a component that does not render them would show nothing
-  const parent = selected?.kind === 'element' && canHaveChildren(selected) ? selected : undefined;
+  // Only an element and a custom element are containers: what is put into another component is
+  // passed to it as `children`, and a component that does not render them would show nothing
+  const parent =
+    selected && isContainer(selected) && canHaveChildren(selected) ? selected : undefined;
 
   const insert = async (
     make: () => Promise<{ node: unknown; dropped: string[] }>,
@@ -131,6 +134,12 @@ function Page({
     setStatus(undefined);
     try {
       const { node, dropped } = await make();
+      // Said here in the palette's words: the document's own refusal names a node id
+      if ((node as { element?: unknown } | null)?.element === true && !elementOn) {
+        throw new Error(
+          'The component of this story is a custom element: turn on the "webComponents" feature (addon option "features") to use it',
+        );
+      }
       const result = insertDesignNode(story.id, parent?.id, node, style);
       if ('error' in result) setStatus({ text: result.error, tone: 'error' });
       else if (dropped.length > 0) {
@@ -288,7 +297,13 @@ function Layers({
                 {nodeLabel(node)}
                 <span style={{ opacity: 0.55 }}>
                   {' '}
-                  {node.kind === 'component' ? (node.embed ? 'embed' : '') : node.kind}
+                  {node.kind === 'component'
+                    ? node.embed
+                      ? 'embed'
+                      : node.element
+                        ? 'element'
+                        : ''
+                    : node.kind}
                 </span>
               </button>
               <Button

@@ -2,6 +2,7 @@ import type { Args } from './args.ts';
 import { normalizeClasses } from './classes.ts';
 import {
   type ComponentNode,
+  customElementTag,
   type DesignDoc,
   type DesignNode,
   type ElementNode,
@@ -32,7 +33,15 @@ export interface ComponentImport {
   tag: string;
 }
 
-export type ImportAnswer = ComponentImport | { error: string };
+/**
+ * The story's component is a custom element: it is written as its tag, which needs no import (the
+ * module that defines it is loaded wherever the code runs)
+ */
+export interface ElementImport {
+  element: string;
+}
+
+export type ImportAnswer = ComponentImport | ElementImport | { error: string };
 
 export interface ExportInput {
   doc: unknown;
@@ -123,6 +132,12 @@ export function isPrintableImport(value: unknown): value is ComponentImport {
   );
 }
 
+/** Whether an answer names a custom element that can be written as a tag. It comes from a story file via the server */
+export function isPrintableElement(value: unknown): value is ElementImport {
+  if (!value || typeof value !== 'object') return false;
+  return customElementTag((value as { element?: unknown }).element) !== undefined;
+}
+
 /** `name="value"` when the value is plain, otherwise `name={"value"}` */
 function attribute(name: string, value: string) {
   return PLAIN_ATTRIBUTE.test(value) ? `${name}="${value}"` : `${name}={${literal(value)}}`;
@@ -138,6 +153,8 @@ class Printer {
   readonly notes: string[] = [];
   readonly lines: Printed = [];
   readonly imports = new Map<string, ComponentImport>();
+  /** The custom elements the code writes as tags, in the order it first uses them */
+  readonly elements = new Set<string>();
   /** Which edits were put in the code */
   readonly used = new Set<string>();
   private readonly byLocal = new Map<string, string>();
@@ -256,21 +273,39 @@ class Printer {
       return;
     }
     const answer = Object.hasOwn(this.imported, node.story) ? this.imported[node.story] : undefined;
-    if (!isPrintableImport(answer)) {
-      const reason = oneLine(failure(answer) ?? 'unknown', 120);
+    // What the story file says its component is must be what the node says it is
+    const printable = node.element ? isPrintableElement(answer) : isPrintableImport(answer);
+    if (!printable) {
+      const reason = oneLine(
+        failure(answer) ??
+          (node.element
+            ? 'the component of the story is not a custom element'
+            : isPrintableElement(answer)
+              ? 'the component of the story is a custom element, which the page does not mark'
+              : 'unknown'),
+        120,
+      );
       this.note(`${label}: not exported (${reason})`);
       this.emit(depth, comment(`${label}: not exported (${reason})`));
       return;
     }
-    const taken = this.byLocal.get(answer.local);
-    const key = `${answer.source}\n${answer.imported}`;
-    if (taken !== undefined && taken !== key) {
-      this.note(`${label}: not exported (the name ${answer.local} is used for another module)`);
-      this.emit(depth, comment(`${label}: not exported (name clash)`));
-      return;
+    let tag: string;
+    if (isPrintableElement(answer)) {
+      tag = answer.element;
+      this.elements.add(tag);
+    } else {
+      const imported = answer as ComponentImport;
+      const taken = this.byLocal.get(imported.local);
+      const key = `${imported.source}\n${imported.imported}`;
+      if (taken !== undefined && taken !== key) {
+        this.note(`${label}: not exported (the name ${imported.local} is used for another module)`);
+        this.emit(depth, comment(`${label}: not exported (name clash)`));
+        return;
+      }
+      this.byLocal.set(imported.local, key);
+      this.imports.set(key + `\n${imported.local}`, imported);
+      tag = imported.tag;
     }
-    this.byLocal.set(answer.local, key);
-    this.imports.set(key + `\n${answer.local}`, answer);
 
     const props = propsOf(node, this.args);
     const hasKids = (node.children ?? []).length > 0;
@@ -291,15 +326,15 @@ class Printer {
       else attributes.push(`${name}={${literal(value)}}`);
     }
 
-    const open = [answer.tag, ...attributes].join(' ');
+    const open = [tag, ...attributes].join(' ');
     if (hasKids) {
       this.emit(depth, `<${open}>`);
       this.nodes(node.children, depth + 1);
-      this.emit(depth, `</${answer.tag}>`);
+      this.emit(depth, `</${tag}>`);
     } else if (children !== undefined) {
       this.emit(depth, `<${open}>`);
       this.emit(depth + 1, children);
-      this.emit(depth, `</${answer.tag}>`);
+      this.emit(depth, `</${tag}>`);
     } else {
       this.emit(depth, `<${open} />`);
     }
@@ -361,6 +396,13 @@ export function exportDesign(input: ExportInput): ExportResult {
         `${oneLine(edit.label ?? 'An element', 40)}: its edits are not in the code (${oneLine(edit.selector, 80)})`,
       );
     }
+  }
+
+  // A tag has no import, and a type-checked project does not know it: both are said, per element
+  for (const tag of printer.elements) {
+    printer.note(
+      `${tag} is a custom element, written as a tag: import the module that defines it, and declare it in JSX.IntrinsicElements in a TypeScript project`,
+    );
   }
 
   // The function has a name of its own, and not one that the code imports
