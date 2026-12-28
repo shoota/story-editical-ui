@@ -23,7 +23,10 @@ const config: StorybookConfig = {
           viewports: true,
           themeMatrix: true,
           contentStress: true,
+          // Describes the tokens of the stylesheets with what `design/radix.tokens.json` says (this folder's)
+          tokensJson: true,
         },
+        tokensFile: 'design/radix.tokens.json',
       },
     },
   ],

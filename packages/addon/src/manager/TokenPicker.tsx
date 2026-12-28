@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { styled } from 'storybook/theming/emotion';
 import {
   isTokenName,
@@ -9,8 +9,9 @@ import {
   tokenTypesFor,
 } from '../shared/tokens.ts';
 import { isSafeCssValue } from '../shared/overrides.ts';
+import { describeTokens, type DescribedToken, headingAbove } from '../shared/tokens-json.ts';
 import { Item, List, Popover, Search, Swatch, usePopover, Wrap } from './popover.tsx';
-import { useStore } from './store.ts';
+import { requestTokensJson, useStore } from './store.ts';
 
 const Toggle = styled.button<{ active: boolean; warn: boolean }>(({ theme, active, warn }) => ({
   height: '100%',
@@ -29,6 +30,14 @@ const Toggle = styled.button<{ active: boolean; warn: boolean }>(({ theme, activ
 }));
 
 const MAX_SHOWN = 60;
+
+const GroupLabel = styled.div(({ theme }) => ({
+  padding: '4px 4px 1px',
+  fontSize: 10,
+  letterSpacing: '0.04em',
+  textTransform: 'uppercase',
+  color: theme.textMutedColor,
+}));
 
 /**
  * Only a plain color is drawn. A value that holds `var()` is not (the browser accepts any `var()` in
@@ -59,13 +68,31 @@ export function TokenPicker(props: {
   const enabled = useStore((s) => s.features.tokens);
   const catalog = useStore((s) => s.tokens);
   const missingHere = useStore((s) => s.selection?.missingTokens);
+  const fromFile = useStore((s) => s.features.tokensJson);
+  const file = useStore((s) => s.tokensJson);
   const { open, setOpen, place, wrap, search, toggle } = usePopover();
   const [query, setQuery] = useState('');
 
+  // What the tokens file says is read when a picker is drawn and again each time one opens
+  useEffect(() => {
+    if (enabled && fromFile) void requestTokensJson(30_000);
+  }, [enabled, fromFile]);
+  useEffect(() => {
+    if (open && enabled && fromFile) void requestTokensJson();
+  }, [open, enabled, fromFile]);
+
+  // The catalog is the preview's; the file only describes it (see `describeTokens`)
+  const described = useMemo(
+    () =>
+      fromFile && catalog && file?.meta ? describeTokens(catalog.tokens, file.meta) : undefined,
+    [fromFile, catalog, file],
+  );
+  const allTokens: DescribedToken[] = described?.tokens ?? catalog?.tokens ?? [];
+
   const types = tokenTypesFor(props.property);
   const fitting = useMemo(
-    () => (catalog?.tokens ?? []).filter((token) => tokenFits(token, types)),
-    [catalog, props.property],
+    () => allTokens.filter((token) => tokenFits(token, types)),
+    [allTokens, props.property],
   );
   const needle = query.trim().toLowerCase();
   const shown = useMemo(
@@ -75,7 +102,8 @@ export function TokenPicker(props: {
           (t) =>
             !needle ||
             t.name.toLowerCase().includes(needle) ||
-            t.value.toLowerCase().includes(needle),
+            t.value.toLowerCase().includes(needle) ||
+            t.description?.toLowerCase().includes(needle),
         )
         .slice(0, MAX_SHOWN),
     [fitting, needle],
@@ -85,9 +113,7 @@ export function TokenPicker(props: {
   if (catalog && fitting.length === 0 && !parseTokenReference(props.value)) return null;
 
   const currentName = parseTokenReference(props.value);
-  const current = currentName
-    ? catalog?.tokens.find((token) => token.name === currentName)
-    : undefined;
+  const current = currentName ? allTokens.find((token) => token.name === currentName) : undefined;
   // "Not declared" is only certain when every stylesheet was read and nothing was left out
   const completeCatalog = Boolean(catalog && !catalog.truncated && catalog.unreadable === 0);
   const notHere = (name: string) => Boolean(missingHere?.includes(name));
@@ -133,29 +159,43 @@ export function TokenPicker(props: {
             onKeyDown={(event) => event.key === 'Escape' && setOpen(false)}
           />
           <List>
-            {shown.map((token) => (
-              <Item
-                key={token.name}
-                type="button"
-                role="option"
-                aria-selected={token.name === currentName}
-                current={token.name === currentName}
-                data-dim={notHere(token.name) ? '' : undefined}
-                title={[
-                  ...(notHere(token.name) ? ['No value on the selected element'] : []),
-                  ...token.declarations.map((d) =>
-                    `${d.context.join(' ')} ${d.selector} { ${token.name}: ${d.value} }`.trim(),
-                  ),
-                ].join('\n')}
-                onClick={() => pick(token)}
-              >
-                {token.type === 'color' && isColor(token.value) && (
-                  <Swatch style={{ background: token.value }} />
-                )}
-                <span className="name">{token.name}</span>
-                <span className="value">{token.value}</span>
-              </Item>
-            ))}
+            {shown.map((token, index) => {
+              const heading = headingAbove(token, shown[index - 1], Boolean(described?.described));
+              return (
+                <React.Fragment key={token.name}>
+                  {heading !== undefined && (
+                    <GroupLabel role="presentation" title={token.groupDescription}>
+                      {heading}
+                    </GroupLabel>
+                  )}
+                  <Item
+                    type="button"
+                    role="option"
+                    aria-selected={token.name === currentName}
+                    current={token.name === currentName}
+                    data-dim={notHere(token.name) ? '' : undefined}
+                    data-note={token.description ? '' : undefined}
+                    title={[
+                      ...(token.description ? [token.description] : []),
+                      ...(token.typeNote ? [token.typeNote] : []),
+                      ...(notHere(token.name) ? ['No value on the selected element'] : []),
+                      ...token.declarations.map((d) =>
+                        `${d.context.join(' ')} ${d.selector} { ${token.name}: ${d.value} }`.trim(),
+                      ),
+                    ].join('\n')}
+                    onClick={() => pick(token)}
+                  >
+                    {token.type === 'color' && isColor(token.value) && (
+                      <Swatch style={{ background: token.value }} />
+                    )}
+                    <span className="name">{token.name}</span>
+                    <span className="value">{token.value}</span>
+                    {token.typeNote && <span aria-hidden="true">{'\u26a0'}</span>}
+                    {token.description && <span className="note">{token.description}</span>}
+                  </Item>
+                </React.Fragment>
+              );
+            })}
             {shown.length === 0 && (
               <Item as="div" current={false}>
                 No matching token
@@ -173,6 +213,24 @@ export function TokenPicker(props: {
             >
               <span className="name">Clear value</span>
             </Item>
+          )}
+          {fromFile && file && (
+            <span role="status" style={{ fontSize: 10, opacity: 0.7 }} data-tokens-json="">
+              {file.meta
+                ? [
+                    `${file.meta.file || 'The tokens file'}: ${described?.described ?? 0} of ${file.meta.tokens.length} tokens are declared in the stylesheets`,
+                    file.meta.skipped > 0
+                      ? `${file.meta.skipped} could not be used as a custom property name`
+                      : '',
+                    file.meta.extended > 0
+                      ? `${file.meta.extended} group(s) use $extends or $ref, which is not read`
+                      : '',
+                    file.meta.truncated ? 'only part of the file was read' : '',
+                  ]
+                    .filter(Boolean)
+                    .join('; ') + '.'
+                : file.error}
+            </span>
           )}
           {catalog && (catalog.truncated || catalog.unreadable > 0) && (
             <span style={{ fontSize: 10, opacity: 0.7 }}>

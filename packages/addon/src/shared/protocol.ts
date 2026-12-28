@@ -110,6 +110,8 @@ export const EVENTS = {
   PASTE_REQUEST: `${ADDON_ID}/paste-request`,
   /** How the story files import the components of the stories a design page uses (read-only) */
   EXPORT_IMPORTS_REQUEST: `${ADDON_ID}/export-imports-request`,
+  /** What the tokens file named by the addon options says about tokens (read-only; no path is sent) */
+  TOKENS_JSON_REQUEST: `${ADDON_ID}/tokens-json-request`,
   NEW_SCREEN_REQUEST: `${ADDON_ID}/new-screen-request`,
   /** Takes back a file the addon wrote, by the id the server gave when it wrote it */
   UNDO_WRITE_REQUEST: `${ADDON_ID}/undo-write-request`,

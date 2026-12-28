@@ -1,0 +1,327 @@
+{
+  "$description": "A description of the scales of Radix Themes at its default settings (scaling 1, radius factor 1, light theme). The values were read from its stylesheet once and the descriptions were written for this example; the page decides the values in use.",
+  "space": {
+    "$type": "dimension",
+    "$description": "Spacing scale: margins, padding and gaps",
+    "1": {
+      "$value": {
+        "value": 4,
+        "unit": "px"
+      },
+      "$description": "Smallest step of the scale"
+    },
+    "2": {
+      "$value": {
+        "value": 8,
+        "unit": "px"
+      }
+    },
+    "3": {
+      "$value": {
+        "value": 12,
+        "unit": "px"
+      }
+    },
+    "4": {
+      "$value": {
+        "value": 16,
+        "unit": "px"
+      },
+      "$description": "Fourth step of the scale"
+    },
+    "5": {
+      "$value": {
+        "value": 24,
+        "unit": "px"
+      }
+    },
+    "6": {
+      "$value": {
+        "value": 32,
+        "unit": "px"
+      }
+    },
+    "7": {
+      "$value": {
+        "value": 40,
+        "unit": "px"
+      }
+    },
+    "8": {
+      "$value": {
+        "value": 48,
+        "unit": "px"
+      }
+    },
+    "9": {
+      "$value": {
+        "value": 64,
+        "unit": "px"
+      }
+    }
+  },
+  "radius": {
+    "$type": "dimension",
+    "$description": "Corner radii, before the radius factor of the theme is applied",
+    "1": {
+      "$value": {
+        "value": 3,
+        "unit": "px"
+      }
+    },
+    "2": {
+      "$value": {
+        "value": 4,
+        "unit": "px"
+      }
+    },
+    "3": {
+      "$value": {
+        "value": 6,
+        "unit": "px"
+      }
+    },
+    "4": {
+      "$value": {
+        "value": 8,
+        "unit": "px"
+      }
+    },
+    "5": {
+      "$value": {
+        "value": 12,
+        "unit": "px"
+      }
+    },
+    "6": {
+      "$value": {
+        "value": 16,
+        "unit": "px"
+      }
+    }
+  },
+  "font-size": {
+    "$type": "dimension",
+    "$description": "Type sizes, from caption to display",
+    "1": {
+      "$value": {
+        "value": 12,
+        "unit": "px"
+      }
+    },
+    "2": {
+      "$value": {
+        "value": 14,
+        "unit": "px"
+      }
+    },
+    "3": {
+      "$value": {
+        "value": 16,
+        "unit": "px"
+      },
+      "$description": "Third step of the scale, the default size of the theme"
+    },
+    "4": {
+      "$value": {
+        "value": 18,
+        "unit": "px"
+      }
+    },
+    "5": {
+      "$value": {
+        "value": 20,
+        "unit": "px"
+      }
+    },
+    "6": {
+      "$value": {
+        "value": 24,
+        "unit": "px"
+      }
+    },
+    "7": {
+      "$value": {
+        "value": 28,
+        "unit": "px"
+      }
+    },
+    "8": {
+      "$value": {
+        "value": 35,
+        "unit": "px"
+      }
+    },
+    "9": {
+      "$value": {
+        "value": 60,
+        "unit": "px"
+      }
+    }
+  },
+  "font-weight": {
+    "$type": "fontWeight",
+    "$description": "The weights the theme uses",
+    "light": {
+      "$value": 300
+    },
+    "regular": {
+      "$value": 400,
+      "$description": "The regular weight"
+    },
+    "medium": {
+      "$value": 500
+    },
+    "bold": {
+      "$value": 700
+    }
+  },
+  "gray": {
+    "$type": "color",
+    "$description": "The neutral scale. The step says what a color is for: 1-2 backgrounds, 3-5 components, 6-8 borders, 9-10 solid fills, 11-12 text",
+    "1": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.988,
+          0.988,
+          0.988
+        ],
+        "hex": "#fcfcfc"
+      },
+      "$description": "App background"
+    },
+    "2": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.976,
+          0.976,
+          0.976
+        ],
+        "hex": "#f9f9f9"
+      },
+      "$description": "Subtle background"
+    },
+    "3": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.941,
+          0.941,
+          0.941
+        ],
+        "hex": "#f0f0f0"
+      },
+      "$description": "UI element background"
+    },
+    "4": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.91,
+          0.91,
+          0.91
+        ],
+        "hex": "#e8e8e8"
+      },
+      "$description": "Hovered UI element background"
+    },
+    "5": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.878,
+          0.878,
+          0.878
+        ],
+        "hex": "#e0e0e0"
+      },
+      "$description": "Active or selected UI element background"
+    },
+    "6": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.851,
+          0.851,
+          0.851
+        ],
+        "hex": "#d9d9d9"
+      },
+      "$description": "Subtle borders and separators"
+    },
+    "7": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.808,
+          0.808,
+          0.808
+        ],
+        "hex": "#cecece"
+      },
+      "$description": "UI element border and focus rings"
+    },
+    "8": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.733,
+          0.733,
+          0.733
+        ],
+        "hex": "#bbbbbb"
+      },
+      "$description": "Hovered UI element border"
+    },
+    "9": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.553,
+          0.553,
+          0.553
+        ],
+        "hex": "#8d8d8d"
+      },
+      "$description": "Solid backgrounds"
+    },
+    "10": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.514,
+          0.514,
+          0.514
+        ],
+        "hex": "#838383"
+      },
+      "$description": "Hovered solid backgrounds"
+    },
+    "11": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.392,
+          0.392,
+          0.392
+        ],
+        "hex": "#646464"
+      },
+      "$description": "Low-contrast text"
+    },
+    "12": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.125,
+          0.125,
+          0.125
+        ],
+        "hex": "#202020"
+      },
+      "$description": "High-contrast text"
+    }
+  }
+}
