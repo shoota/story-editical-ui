@@ -144,6 +144,8 @@ async (page) => {
       delete top.space['1'];
       top['space-1'] = { $ref: '#/space/2', $description: 'At the top of the file' };
       top.radius.$root = { $value: { value: 3, unit: 'px' } };
+      // A type of the file that disagrees with the value the stylesheet gives the token
+      top.space['3'].$type = 'color';
       put(JSON.stringify(top));
       const ungrouped = await reopen();
       out.data.ungrouped = { status: ungrouped.status, groups: ungrouped.groups };
@@ -151,6 +153,12 @@ async (page) => {
       expect('the labels are the groups of the file in its order, "Ungrouped", and "Other tokens"', JSON.stringify(ungrouped.groups) === JSON.stringify(['space', 'radius', 'font-size', 'Ungrouped', 'Other tokens']), ungrouped.groups);
       const at = ungrouped.rows.findIndex((r) => r.group === 'Ungrouped');
       expect('the token at the top is the one under "Ungrouped", with its description', ungrouped.rows[at + 1]?.name === '--space-1' && ungrouped.rows[at + 1].note === 'At the top of the file' && ungrouped.rows[at + 2]?.group === 'Other tokens', ungrouped.rows.slice(at, at + 3));
+      const clash = ungrouped.rows.find((r) => r.name === '--space-3');
+      expect(
+        'a type of the file that disagrees with the page is said in the tooltip, and the kind of value stays the stylesheet\'s',
+        clash?.title.includes("The file says color, the stylesheet's value is a length") === true,
+        clash,
+      );
       await page.keyboard.press('Escape');
 
       // (3) What a description holds is text: markup is shown as it was written, a control or a
@@ -170,7 +178,7 @@ async (page) => {
       expect('the tooltip has no control or direction character either', !/[\u202e\u0000-\u0009\u000b-\u001f]/.test(first?.title ?? ''), first?.title);
       expect('a group description is text too', hostileAnswer.rows[0]?.title === '<b onmouseover="window.__pwned=\'group\'">bold</b> group', hostileAnswer.rows[0]);
       expect('a description that is not a string is not kept', hostileAnswer.rows.find((r) => r.name === '--space-3')?.note === null);
-      expect('a key named __proto__ is a name like any other and the file still reads', /^tokens\.json: 40 of 41 tokens/.test(hostileAnswer.status), hostileAnswer.status);
+      expect('a key named __proto__ is a name like any other and the file still reads', /^design\/radix\.tokens\.json: 40 of 41 tokens/.test(hostileAnswer.status), hostileAnswer.status);
       const bad = await pwned();
       expect('nothing ran', bad.manager === null && bad.preview === null, bad);
       await page.keyboard.press('Escape');

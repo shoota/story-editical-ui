@@ -61,7 +61,8 @@ async (page) => {
       await picker('marginTop').waitFor({ timeout: 15000 });
       await page.waitForTimeout(1000);
       out.data.askedBeforeOpening = asked;
-      expect('the file is asked for once the pickers are drawn', asked >= 1, asked);
+      // Dozens of pickers are drawn at once and share one request
+      expect('the file is asked for once the pickers are drawn', asked === 1, asked);
 
       // (1) A length field: the file's groups come first, in its order, then the page's other tokens
       await picker('marginTop').click();

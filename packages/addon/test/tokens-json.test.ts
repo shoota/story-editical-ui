@@ -26,6 +26,8 @@ import { defaultFeatures, resolveFeatures } from '../src/shared/features.ts';
 import type { Token } from '../src/shared/tokens.ts';
 import {
   describeTokens,
+  groupLabel,
+  headingAbove,
   MAX_JSON_DEPTH,
   MAX_JSON_GROUPS,
   MAX_JSON_NODES,
@@ -666,6 +668,47 @@ describe('tokens file: what it says about the tokens of the page', () => {
     assert.deepEqual(input, [
       { name: '--color-brand', type: 'other', value: 'var(--x)', declarations: [] },
     ]);
+  });
+});
+
+describe('tokens file: the headings of the list', () => {
+  test('a label is the path of the group, "Ungrouped" at the top of the file, and "Other tokens" for the rest', () => {
+    assert.equal(groupLabel({ group: ['color'] }, true), 'color');
+    assert.equal(groupLabel({ group: ['color', 'brand'] }, true), 'color / brand');
+    assert.equal(groupLabel({ group: [] }, true), 'Ungrouped');
+    assert.equal(groupLabel({ group: [] }, false), 'Ungrouped');
+    assert.equal(groupLabel({}, true), 'Other tokens');
+    // A page the file describes nothing of has no labels at all
+    assert.equal(groupLabel({}, false), undefined);
+    assert.equal(groupLabel(undefined, true), undefined);
+  });
+
+  test('a heading goes where the label changes, and not above every row', () => {
+    const rows: { group?: string[] }[] = [
+      { group: ['space'] },
+      { group: ['space'] },
+      { group: ['radius'] },
+      { group: [] },
+      { group: [] },
+      {},
+      {},
+    ];
+    assert.deepEqual(
+      rows.map((row, i) => headingAbove(row, rows[i - 1], true)),
+      ['space', undefined, 'radius', 'Ungrouped', undefined, 'Other tokens', undefined],
+    );
+    // No heading when the file describes none of the tokens
+    const plain: { group?: string[] }[] = [{}, {}];
+    assert.deepEqual(
+      plain.map((row, i) => headingAbove(row, plain[i - 1], false)),
+      [undefined, undefined],
+    );
+    // The same group again after another is a new run, so it has its heading again
+    const again: { group?: string[] }[] = [{ group: ['a'] }, { group: ['b'] }, { group: ['a'] }];
+    assert.deepEqual(
+      again.map((row, i) => headingAbove(row, again[i - 1], true)),
+      ['a', 'b', 'a'],
+    );
   });
 });
 

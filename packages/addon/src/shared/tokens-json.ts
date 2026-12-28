@@ -279,6 +279,28 @@ export function parseTokensJson(input: unknown): TokensJsonMeta | undefined {
 }
 
 /** A token of the page, with what the file says about it */
+/**
+ * The label of the group a token is listed under: the file's group (a path is written with " / "),
+ * "Ungrouped" for a token of the file at its top level, and "Other tokens" for the page's tokens
+ * that the file does not describe (only when it describes some, so that the list of a page with no
+ * file has no labels)
+ */
+export function groupLabel(token: { group?: string[] } | undefined, someDescribed: boolean) {
+  if (!token) return undefined;
+  if (token.group === undefined) return someDescribed ? 'Other tokens' : undefined;
+  return token.group.length > 0 ? token.group.join(' / ') : 'Ungrouped';
+}
+
+/** The heading that goes above `token` in a list: its label, when it is not the one of the token before it */
+export function headingAbove(
+  token: { group?: string[] },
+  previous: { group?: string[] } | undefined,
+  someDescribed: boolean,
+) {
+  const label = groupLabel(token, someDescribed);
+  return label !== undefined && label !== groupLabel(previous, true) ? label : undefined;
+}
+
 export interface DescribedToken extends Token {
   description?: string;
   /** The groups of the file the token is in */

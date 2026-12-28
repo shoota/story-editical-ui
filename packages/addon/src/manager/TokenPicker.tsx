@@ -9,7 +9,7 @@ import {
   tokenTypesFor,
 } from '../shared/tokens.ts';
 import { isSafeCssValue } from '../shared/overrides.ts';
-import { describeTokens, type DescribedToken } from '../shared/tokens-json.ts';
+import { describeTokens, type DescribedToken, headingAbove } from '../shared/tokens-json.ts';
 import { Item, List, Popover, Search, Swatch, usePopover, Wrap } from './popover.tsx';
 import { requestTokensJson, useStore } from './store.ts';
 
@@ -30,17 +30,6 @@ const Toggle = styled.button<{ active: boolean; warn: boolean }>(({ theme, activ
 }));
 
 const MAX_SHOWN = 60;
-
-/**
- * The label of the group a token is listed under: the file's group, "Ungrouped" for a token of the
- * file at its top level, and "Other tokens" for the page's tokens that the file does not describe
- * (only when it describes some, so that the list of a page with no file has no labels)
- */
-function groupLabel(token: DescribedToken | undefined, someDescribed: boolean) {
-  if (!token) return undefined;
-  if (token.group === undefined) return someDescribed ? 'Other tokens' : undefined;
-  return token.group.length > 0 ? token.group.join(' / ') : 'Ungrouped';
-}
 
 const GroupLabel = styled.div(({ theme }) => ({
   padding: '4px 4px 1px',
@@ -171,13 +160,12 @@ export function TokenPicker(props: {
           />
           <List>
             {shown.map((token, index) => {
-              const group = groupLabel(token, Boolean(described?.described));
-              const heading = group !== undefined && group !== groupLabel(shown[index - 1], true);
+              const heading = headingAbove(token, shown[index - 1], Boolean(described?.described));
               return (
                 <React.Fragment key={token.name}>
-                  {heading && (
+                  {heading !== undefined && (
                     <GroupLabel role="presentation" title={token.groupDescription}>
-                      {group}
+                      {heading}
                     </GroupLabel>
                   )}
                   <Item
