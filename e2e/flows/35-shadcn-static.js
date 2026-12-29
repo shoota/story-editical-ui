@@ -105,6 +105,26 @@ async (page) => {
       expect('the dark theme puts the class on <html>', /\bdark\b/.test((await dark(true)) ?? ''));
       expect('and the light one takes it off', !/\bdark\b/.test((await dark(false)) ?? ''));
 
+      // (4b) A portal in the static build: the dialog (which imports the button through the `@/` alias)
+      // is drawn on the body, and a click on it selects it
+      await page.goto(`${base}?path=/story/shadcn-dialog--open`, { timeout: 60000 });
+      await frame.locator('[data-slot="dialog-title"]').first().waitFor({ timeout: 60000 });
+      await page.waitForTimeout(2500);
+      const dialogWhere = await frame.locator('[data-slot="dialog-title"]').first().evaluate((e) => ({
+        inRoot: e.closest('#storybook-root') !== null,
+        buttons: document.querySelectorAll('[data-slot="dialog-content"] button').length,
+      }));
+      expect('the open dialog is on the body, outside the root, with its buttons (the alias resolved)', !dialogWhere.inRoot && dialogWhere.buttons >= 2, dialogWhere);
+      if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click();
+      await page.getByRole('button', { name: 'Edit mode (toolbar)' }).click();
+      await page.waitForTimeout(500);
+      await frame.locator('[data-slot="dialog-title"]').first().click({ position: { x: 4, y: 4 } });
+      await page.waitForTimeout(900);
+      const dialogPanel = (await panel.innerText()).replace(/\n+/g, ' | ');
+      expect('a click on it selects it', /h2\.font-heading\.leading-none "Edit profile"/.test(dialogPanel), dialogPanel.slice(0, 200));
+      await page.getByRole('button', { name: 'Edit mode (toolbar)' }).click();
+      await page.waitForTimeout(400);
+
       // (5) Everything came from the site itself
       const foreign = [...new Set(requests.filter((u) => !u.startsWith(origin)).map((u) => new URL(u).origin))];
       out.data.requests = { count: requests.length, foreign, failed };

@@ -256,6 +256,12 @@ async (page) => {
         portal.style.cssText = 'position:absolute;right:10px;top:200px;width:200px';
         portal.innerHTML = '<p id="p-pass" style="margin:0;color:#000;background:#fff">portal-pass</p><p id="p-fail" style="margin:0;color:#777;background:#fff">portal-fail</p>';
         document.body.append(portal);
+        // And one that stays where it is when the page scrolls, as a dialog's panel does
+        const fixed = document.createElement('div');
+        fixed.id = 'fx-portal-fixed';
+        fixed.style.cssText = 'position:fixed;right:10px;top:120px;width:200px';
+        fixed.innerHTML = '<p id="p-fixed" style="margin:0;color:#777;background:#fff">portal-fixed-fail</p>';
+        document.body.append(fixed);
         // A failing text far below the fold, where nothing can be asked about what is drawn around it
         const tail = document.createElement('p');
         tail.id = 'e-below';
@@ -289,6 +295,7 @@ async (page) => {
       const fails = [
         'fail-behind-opaque',
         'portal-fail',
+        'portal-fixed-fail',
         'edge-fail',
         'edge-almost',
         'edge-notlarge',
@@ -414,7 +421,7 @@ async (page) => {
             const r = document.getElementById(id).getBoundingClientRect();
             return { id, x: r.x, y: r.y, w: r.width, h: r.height };
           }),
-        ['e-fail', 'a-deep', 'c-fgmix'],
+        ['e-fail', 'a-deep', 'c-fgmix', 'p-fail', 'p-fixed'],
       );
       for (const r of rects) {
         expect(`an outline is on #${r.id}`, boxes.some((b) => Math.abs(b.x - r.x) <= 1 && Math.abs(b.y - r.y) <= 1 && Math.abs(b.w - r.w) <= 1 && Math.abs(b.h - r.h) <= 1), { r, boxes: boxes.length });
@@ -527,6 +534,22 @@ async (page) => {
         return r ? { dx: Math.abs(r.x - t.x), dy: Math.abs(r.y - t.y), dw: Math.abs(r.width - t.width) } : null;
       });
       expect('the row selects its text on the canvas', selectBox && selectBox.dx <= 1 && selectBox.dy <= 1 && selectBox.dw <= 1, selectBox);
+
+      // The same for a text that a portal drew on the body, one that scrolls with the page and one that
+      // does not: the outline of the selection is where the text is
+      for (const [word, id] of [['portal-fail', 'p-fail'], ['portal-fixed-fail', 'p-fixed']]) {
+        await panel.getByLabel('Failing texts').getByRole('button', { name: new RegExp(`"${word}"`) }).first().click();
+        await page.waitForTimeout(500);
+        const portalBox = await frame.locator('body').evaluate((_, id) => {
+          const box = [...document.querySelectorAll('[data-se-ui] > div')].find(
+            (b) => b.style.border.includes('2px solid') && b.style.display === 'block',
+          );
+          const r = box?.getBoundingClientRect();
+          const t = document.getElementById(id).getBoundingClientRect();
+          return r ? { dx: Math.abs(r.x - t.x), dy: Math.abs(r.y - t.y), dw: Math.abs(r.width - t.width) } : null;
+        }, id);
+        expect(`the row of ${word} selects it on the canvas`, portalBox && portalBox.dx <= 1 && portalBox.dy <= 1 && portalBox.dw <= 1, portalBox);
+      }
 
       // The same for the deep one: a path that was cut would not find it
       await panel.getByLabel('Failing texts').getByRole('button', { name: /"edge-deep"/ }).first().click();
@@ -699,9 +722,30 @@ async (page) => {
       await frame.locator('body').evaluate(() => window.scrollTo(0, 40));
       await page.waitForTimeout(500);
       const afterScroll = await markBoxes();
-      const moved = beforeScroll.length > 0 && beforeScroll.every((b, i) => afterScroll[i] && Math.abs(b.y - afterScroll[i].y - 40) <= 1);
-      expect('the outlines move with the page when it scrolls', moved, { b: beforeScroll[0], a: afterScroll[0] });
+      // The one on a fixed text stays where the text is, which is not where the page moved to
+      const fixedAt = await frame.locator('body').evaluate(() => {
+        const r = document.getElementById('p-fixed').getBoundingClientRect();
+        return { x: r.x, y: r.y, w: r.width, h: r.height };
+      });
+      const atFixed = (b) => Math.abs(b.x - fixedAt.x) <= 1 && Math.abs(b.y - fixedAt.y) <= 1 && Math.abs(b.w - fixedAt.w) <= 1 && Math.abs(b.h - fixedAt.h) <= 1;
+      const fixedBefore = beforeScroll.filter(atFixed).length;
+      const moved =
+        beforeScroll.length > 0 &&
+        afterScroll.length === beforeScroll.length &&
+        beforeScroll.every((b, i) => (atFixed(b) ? atFixed(afterScroll[i]) : Math.abs(b.y - afterScroll[i].y - 40) <= 1));
+      expect('the outlines move with the page when it scrolls, and the one of a fixed text does not', moved && fixedBefore === 1, { b: beforeScroll[0], a: afterScroll[0], fixedBefore });
       await frame.locator('body').evaluate(() => window.scrollTo(0, 0));
+
+      // A portal that closes is a change of the page: the result is stale and the outlines are gone
+      await check();
+      expect('there are outlines before the portal closes', (await markBoxes()).length > 0);
+      await frame.locator('body').evaluate(() => {
+        document.getElementById('fx-portal').remove();
+        document.getElementById('fx-portal-fixed').remove();
+      });
+      await page.waitForTimeout(600);
+      expect('the result is stale when a portal closes', await staleShown());
+      expect('and the outlines are gone', (await markBoxes()).length === 0);
 
       // ---- Clear, and leaving the story ---------------------------------------------------------
       await clear();

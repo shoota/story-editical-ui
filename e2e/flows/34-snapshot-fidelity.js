@@ -192,6 +192,8 @@ async (page) => {
       expect('the notes say what the copy cannot hold, and nothing else', JSON.stringify(notes) === JSON.stringify([
         'Left as empty boxes of their size: 2 <canvas>, 1 <iframe>, 1 <video>',
         'Canvases not copied (too large, or the browser would not give the pixels): 2',
+        // The fixture has a portal in the body beside the story
+        'Drawn in the body beside the story, not copied (a dialog, a menu or a tooltip is drawn there): 1',
         'Scrolled containers are copied from the top: 1',
         'Web fonts are used by name, not included: SnapWebFont',
         'Images and backgrounds kept as an address, not included (a PNG leaves them out): 4',

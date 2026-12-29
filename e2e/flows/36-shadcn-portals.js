@@ -38,6 +38,8 @@ async (page) => {
       const CASES = [
         {
           name: 'Dialog',
+          kept: 'Edit profile',
+          only: 'Make changes to your profile',
           inLayers: 'h2.font-heading',
           id: 'shadcn-dialog--open',
           slot: 'dialog-title',
@@ -52,6 +54,8 @@ async (page) => {
         },
         {
           name: 'Popover',
+          kept: 'Open popover',
+          only: 'Dimensions',
           inLayers: 'Dimensions',
           id: 'shadcn-popover--open',
           slot: 'popover-title',
@@ -65,6 +69,8 @@ async (page) => {
         },
         {
           name: 'Select',
+          kept: 'Banana',
+          only: 'Apple',
           inLayers: 'Apple',
           id: 'shadcn-select--open',
           slot: 'select-item',
@@ -79,6 +85,8 @@ async (page) => {
         },
         {
           name: 'Tooltip',
+          kept: 'Hover',
+          only: 'Add to library',
           inLayers: 'Add to library',
           id: 'shadcn-tooltip--open',
           slot: 'tooltip-content',
@@ -92,6 +100,8 @@ async (page) => {
         },
         {
           name: 'Dropdown Menu',
+          kept: 'Open menu',
+          only: 'Log out',
           inLayers: 'ProfileShift',
           id: 'shadcn-dropdown-menu--open',
           slot: 'dropdown-menu-item',
@@ -117,24 +127,30 @@ async (page) => {
         if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click();
         await page.waitForTimeout(500);
       };
-      // How many elements the accessibility check scans in a story
-      const scannedOf = async (id, slot) => {
+      // What the three checks that read the whole page say about a story: the accessibility check (its
+      // report), CSS coverage (how many elements it read) and the styled HTML copy (its notes and its text)
+      const measure = async (id, slot) => {
         await open(id, slot);
         await page.evaluate(() => {
           window.__a11y = [];
           window.__STORYBOOK_ADDONS_CHANNEL__.on('story-editor/a11y-done', (m) => window.__a11y.push(m));
         });
-        await panel.getByRole('button', { name: /^Check (accessibility|again)$/ }).click();
+        await panel.getByRole('button', { name: 'Check accessibility', exact: true }).click();
         await page.waitForFunction(() => window.__a11y.length > 0, null, { timeout: 20000 });
-        return page.evaluate(() => window.__a11y[0].report.scanned);
-      };
-      // How many elements CSS coverage says it read
-      const coverageOf = async (id, slot) => {
-        await open(id, slot);
-        await panel.getByRole('button', { name: /^Check (coverage|again)$/ }).click();
+        const a11y = await page.evaluate(() => window.__a11y[0]);
+        await panel.getByRole('button', { name: 'Check coverage', exact: true }).click();
         await page.waitForTimeout(3500);
         const m = /Read (\d+) elements/.exec(await panel.innerText());
-        return m ? Number(m[1]) : NaN;
+        await panel.getByRole('button', { name: 'Copy as styled HTML' }).click();
+        const area = panel.getByLabel('Exported text');
+        await area.waitFor({ timeout: 30000 });
+        return {
+          ok: a11y.ok,
+          report: a11y.report,
+          read: m ? Number(m[1]) : NaN,
+          markup: await area.inputValue(),
+          notes: await panel.getByRole('list', { name: 'Not exported' }).locator('li').allTextContents(),
+        };
       };
       const editMode = async (on) => {
         if (((await tool.getAttribute('aria-pressed')) === 'true') !== on) await tool.click();
@@ -193,48 +209,35 @@ async (page) => {
         );
         await panel.getByRole('button', { name: 'Clear', exact: true }).first().click().catch(() => {});
 
-        // ---- accessibility -------------------------------------------------------------------
-        await page.evaluate(() => {
-          window.__a11y = [];
-          window.__STORYBOOK_ADDONS_CHANNEL__.on('story-editor/a11y-done', (m) => window.__a11y.push(m));
-        });
-        await panel.getByRole('button', { name: /^Check (accessibility|again)$/ }).click();
-        await page.waitForFunction(() => window.__a11y.length > 0, null, { timeout: 20000 });
-        const a11y = await page.evaluate(() => window.__a11y[0]);
+        // ---- accessibility, CSS coverage and the copy, with it open and with it closed ------------
+        const closed = await measure(c.id.replace('--open', '--closed'), c.trigger);
+        const opened = await measure(c.id, c.slot);
+        const a11y = opened.report;
         mine.a11y = {
-          ok: a11y.ok,
-          scanned: a11y.report?.scanned,
-          headings: a11y.report?.headings.map((h) => [h.name, h.target.selector]),
-          tabs: a11y.report?.tabs.map((t) => [t.name, t.target.selector.slice(0, 20)]),
+          ok: opened.ok,
+          scanned: a11y?.scanned,
+          scannedClosed: closed.report?.scanned,
+          headings: a11y?.headings.map((h) => [h.name, h.target.selector]),
+          tabs: a11y?.tabs.map((t) => [t.name, t.target.selector.slice(0, 20)]),
         };
-        const closedId = c.id.replace('--open', '--closed');
-        const closed = await scannedOf(closedId, c.trigger);
-        mine.a11y.scannedClosed = closed;
-        expect(`${c.name}: the accessibility check answers, and reads more than the closed story has`, a11y.ok === true && a11y.report.scanned > closed, mine.a11y);
-        // CSS coverage reads the whole document, so it reads the elements of the portal too
-        const readClosed = await coverageOf(closedId, c.trigger);
-        await open(c.id, c.slot);
-        const readOpen = await coverageOf(c.id, c.slot);
-        mine.coverage = { readOpen, readClosed };
-        expect(`${c.name}: CSS coverage reads more elements with it open (${readOpen}) than closed (${readClosed})`, readOpen > readClosed && readClosed > 50, mine.coverage);
+        expect(`${c.name}: the accessibility check answers, and reads more than the closed story has`, opened.ok === true && closed.ok === true && a11y.scanned > closed.report.scanned, mine.a11y);
         if (c.name === 'Dialog') {
-          const heading = a11y.report.headings.find((h) => h.name === 'Edit profile');
-          expect('Dialog: its heading is read, at a place that starts at the body', heading !== undefined && heading.target.selector.startsWith('body > '), a11y.report.headings);
-          const save = a11y.report.tabs.find((t) => t.name === 'Save changes');
-          const close = a11y.report.tabs.find((t) => t.name === 'Close');
-          expect('Dialog: its buttons are in the tab order, the one that only a screen reader has a name for too', save?.target.selector.startsWith('body > ') && close?.target.selector.startsWith('body > '), a11y.report.tabs.map((t) => t.name));
+          const heading = a11y.headings.find((h) => h.name === 'Edit profile');
+          expect('Dialog: its heading is read, at a place that starts at the body', heading !== undefined && heading.target.selector.startsWith('body > '), a11y.headings);
+          const save = a11y.tabs.find((t) => t.name === 'Save changes');
+          const close = a11y.tabs.find((t) => t.name === 'Close');
+          expect('Dialog: its buttons are in the tab order, the one that only a screen reader has a name for too', save?.target.selector.startsWith('body > ') && close?.target.selector.startsWith('body > '), a11y.tabs.map((t) => t.name));
         }
-
-        // ---- the copy ------------------------------------------------------------------------
-        await panel.getByRole('button', { name: 'Copy as styled HTML' }).click();
-        const area = panel.getByLabel('Exported text');
-        await area.waitFor({ timeout: 30000 });
-        const markup = await area.inputValue();
-        const notes = await panel.getByRole('list', { name: 'Not exported' }).locator('li').allTextContents();
-        mine.notes = notes;
-        const note = notes.find((n) => n.startsWith('Drawn in the body beside the story, not copied'));
-        expect(`${c.name}: the copy says what is not in it (${c.outside})`, note !== undefined && note.endsWith(`: ${c.outside}`), notes);
-        expect(`${c.name}: and the portal's text is not in the copy`, c.name === 'Dialog' ? !markup.includes('Make changes to your profile') : !markup.includes(c.text) || c.text === 'Profile', markup.length);
+        // CSS coverage reads the whole document, so it reads the elements of the portal too
+        mine.coverage = { readOpen: opened.read, readClosed: closed.read };
+        expect(`${c.name}: CSS coverage reads more elements with it open (${opened.read}) than closed (${closed.read})`, opened.read > closed.read && closed.read > 50, mine.coverage);
+        // The copy has the story and not the portal, and says that there is a portal
+        mine.notes = opened.notes;
+        const note = opened.notes.find((n) => n.startsWith('Drawn in the body beside the story, not copied'));
+        expect(`${c.name}: the copy says what is not in it (${c.outside})`, note !== undefined && note.endsWith(`: ${c.outside}`), opened.notes);
+        expect(`${c.name}: with the story's own text in it (${c.kept}), and the portal's (${c.only}) not`, opened.markup.includes(c.kept) && !opened.markup.includes(c.only), opened.markup.length);
+        expect(`${c.name}: the closed story's copy has no such note`, !closed.notes.some((n) => n.startsWith('Drawn in the body')), closed.notes);
+        // (back on the open story, in the state that the next part needs)
 
         // ---- selecting it, and Layers --------------------------------------------------------
         await editMode(true);
