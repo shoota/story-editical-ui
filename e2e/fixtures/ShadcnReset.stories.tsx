@@ -9,7 +9,7 @@ import { createElement } from 'react';
 // a text indent, a white space, a direction, an alignment and a line height that the tag would
 // otherwise not have
 const contrived = [
-  'indent-4 whitespace-pre-wrap text-right leading-[33px] [direction:rtl] border-collapse',
+  'indent-4 whitespace-pre-wrap text-right leading-[33px] [direction:rtl] border-collapse [text-underline-offset:3px]',
   '[&_table]:[text-indent:inherit] [&_table]:[border-collapse:inherit]',
   // (a select's own rules give it `white-space: pre`, and an `inherit` there is not read from the select)
   '[&_optgroup]:[white-space:pre]',
@@ -19,6 +19,8 @@ const contrived = [
   '[&_rt]:[line-height:inherit] [&_rt]:[text-align:inherit]',
   '[&_ruby]:[text-indent:inherit]',
   '[&_dir]:[list-style:none]',
+  '[&_math]:[letter-spacing:inherit] [&_math]:[line-height:inherit] [&_math]:[text-indent:inherit] [&_math]:[direction:inherit]',
+  '[&_svg_*]:[text-underline-offset:inherit]',
 ].join(' ');
 
 const meta = { title: 'Screens/ResetTemp', parameters: { layout: 'padded' } } satisfies Meta;
@@ -88,12 +90,20 @@ export const Default: StoryObj = {
         <ruby>
           base<rt>top</rt>
         </ruby>
+        <svg width="20" height="12" aria-hidden="true">
+          <text y="10">x</text>
+        </svg>
         <ul>
           <li>
             Item
             {createElement('dir', null, createElement('li', null, 'In a dir'))}
           </li>
         </ul>
+      </div>
+      <div className="outline-0">No outline</div>
+      <div className="columns-2 [column-rule:0_solid_red]">
+        <p>Two</p>
+        <p>columns</p>
       </div>
       <table className="border-collapse">
         <tbody>

@@ -36,6 +36,7 @@ type Values = Record<string, string>;
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
 const SVG_NS = 'http://www.w3.org/2000/svg';
+const MATHML_NS = 'http://www.w3.org/1998/Math/MathML';
 const MAX_DEPTH = 200;
 /** Elements with no content: nothing is put in them */
 const VOID = new Set(['img', 'input', 'br', 'hr', 'wbr', 'area', 'col', 'embed', 'meta', 'source']);
@@ -64,9 +65,11 @@ const BOX_SIZE: ReadonlySet<string> = new Set(['display', 'width', 'height', 'bo
  * has, and `option`, whose white space is not either, so the tag's value is not mistaken for an
  * inherited one.) A page that makes one of them inherit (a CSS reset: `button { color: inherit }`,
  * `ul { list-style: none }`) looks, in a blank page, like a tag that inherits anyway, and the value
- * would be left out of the copy
+ * would be left out of the copy. (Every MathML element is read the same way, in its own namespace:
+ * `math` resets the font style and weight, the spacing, the indent and the direction, and the others
+ * the writing mode.)
  */
-const RESETS_INHERITED: ReadonlySet<string> = new Set([
+export const RESETS_INHERITED: ReadonlySet<string> = new Set([
   'button',
   'input',
   'select',
@@ -540,6 +543,9 @@ function copyElement(
   const tag = name.toLowerCase();
   if (NOT_COPIED_TAGS.has(tag)) return;
   const svg = el.namespaceURI === SVG_NS;
+  // A formula is made in its own namespace: its tags have rules in the browser that an HTML element of
+  // the same name does not (`math` has `letter-spacing: normal`, whatever its parent has)
+  const mathml = el.namespaceURI === MATHML_NS;
   if (svg && SVG_ANIMATION_TAGS.has(tag)) {
     s.counts.animations++;
     return;
@@ -557,11 +563,12 @@ function copyElement(
   // A canvas is copied as the picture it shows; if that cannot be had it is an empty box
   const asImage = tag === 'canvas';
   // An SVG's names have capitals (`linearGradient`); an HTML element is written in lower case
-  let copyTag = svg ? name : tag;
+  let copyTag = svg || mathml ? name : tag;
   if (host) copyTag = 'div';
   else if (tag === 'slot') copyTag = 'span';
   else if (asImage) copyTag = 'img';
-  const copy = s.doc.createElementNS(svg ? SVG_NS : HTML_NS, copyTag);
+  const namespace = svg ? SVG_NS : mathml ? MATHML_NS : HTML_NS;
+  const copy = s.doc.createElementNS(namespace, copyTag);
   if (asImage && !copyCanvas(el as HTMLCanvasElement, copy, s)) {
     s.counts.canvases++;
     keepAsBox(s, el, into, parent);
@@ -572,14 +579,18 @@ function copyElement(
   else if (el.id && !root) copy.setAttribute('id', el.id);
 
   const values = readValues(cs, styleMapOf(el), s.known);
-  const defaults = defaultsOf(s, svg ? SVG_NS : HTML_NS, copyTag, copy);
+  const defaults = defaultsOf(s, namespace, copyTag, copy);
   let style = declarations(
     s,
     values,
     defaults,
     parent,
     root,
-    root ? { skip: ROOT_SKIP } : !svg && RESETS_INHERITED.has(tag) ? { resets: true } : undefined,
+    root
+      ? { skip: ROOT_SKIP }
+      : mathml || (!svg && RESETS_INHERITED.has(tag))
+        ? { resets: true }
+        : undefined,
   );
   if (root) {
     // Where the copy is put decides its margins, and what it is drawn on is the page behind it

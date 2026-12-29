@@ -47,17 +47,20 @@ async (page) => {
 
       // What each element has, as the browser computed it: the properties that a reset decides (the border's width, not its style: a border of no width has no look, and the copy leaves its style out)
       const looks = () => {
-        const names = ['color', 'letter-spacing', 'word-spacing', 'text-transform', 'text-indent', 'text-shadow', 'line-height', 'font-size', 'font-weight', 'font-family', 'list-style-type', 'border-top-width', 'white-space', 'direction', 'text-align', 'border-collapse', 'border-top-style'];
+        const names = ['color', 'letter-spacing', 'word-spacing', 'text-transform', 'text-indent', 'text-shadow', 'line-height', 'font-size', 'font-weight', 'font-family', 'list-style-type', 'border-top-width', 'white-space', 'direction', 'text-align', 'border-collapse', 'border-top-style', 'outline-width', 'outline-style', 'column-rule-width', 'column-rule-style', 'text-underline-offset'];
         const root = document.querySelector('#storybook-root') ?? document.body.firstElementChild;
         return [...root.querySelectorAll('*')].map((e) => {
           const s = getComputedStyle(e);
           const text = [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent.trim()).join('').slice(0, 24);
           const values = Object.fromEntries(names.map((n) => [n, s.getPropertyValue(n)]));
           // A border of no width has no look, and the copy leaves out its style and color (only `hidden`, which takes the place of the borders next to it in a collapsed table, is kept)
-          if (values['border-top-width'] === '0px' && values['border-top-style'] !== 'hidden') values['border-top-style'] = '(none)';
+          const raw = { 'outline-style': values['outline-style'], 'column-rule-style': values['column-rule-style'] };
+          for (const [w, st] of [['border-top-width', 'border-top-style'], ['outline-width', 'outline-style'], ['column-rule-width', 'column-rule-style']]) {
+            if (values[w] === '0px' && values[st] !== 'hidden') values[st] = '(none)';
+          }
           // The border widths the layout used (what a collapsed table decides), independent of the font
           if (/^(table|td|th)$/.test(e.localName)) values['used-border'] = `${e.offsetWidth - e.clientWidth}x${e.offsetHeight - e.clientHeight}`;
-          return { tag: e.localName, text, values };
+          return { tag: e.localName, text, values, raw };
         });
       };
 
@@ -69,6 +72,7 @@ async (page) => {
       const status = await panel.getByText(/^(Copied the styled HTML|Select the text below)/).first().textContent();
       expect('the status says it was copied', status === 'Copied the styled HTML', status);
       out.data.richChars = rich.length;
+      out.data.formula = (/<math[\s\S]*?<\/math>/.exec(rich) ?? [''])[0].slice(0, 700);
 
       const original = await frame.locator('#storybook-root').evaluate(looks);
       const rootBox = await frame.locator('#storybook-root').evaluate((e) => { const r = e.getBoundingClientRect(); return { w: Math.ceil(r.width), h: Math.ceil(r.height) }; });
@@ -100,6 +104,16 @@ async (page) => {
       expect('(the canvas: a ruby has its parent\'s indent)', find(original, 'ruby').values['text-indent'] === indent, find(original, 'ruby').values['text-indent']);
       expect('(the canvas: a cell has a hidden border next to a solid one, and the layout used less than a border for the solid one\'s edge)', find(original, 'td', 'Hidden').values['border-top-style'] === 'hidden' && find(original, 'td', 'Left').values['border-top-style'] === 'solid', [find(original, 'td', 'Hidden').values['border-top-style'], find(original, 'td', 'Left').values['border-top-style']]);
 
+      const letter = find(original, 'math').values['letter-spacing'];
+      expect('(the canvas: a formula has its parent\'s letter spacing, line height and direction)', letter === spacing && find(original, 'math').values['line-height'] === '33px' && find(original, 'math').values.direction === 'rtl', [letter, find(original, 'math').values['line-height'], find(original, 'math').values.direction]);
+      expect('(the canvas: an SVG text reads `auto` for the underline offset whatever the page says, where the parent has 3px)', find(original, 'text', 'x').values['text-underline-offset'] === 'auto' && find(original, 'table').values['text-underline-offset'] === '3px', [find(original, 'text', 'x').values['text-underline-offset'], find(original, 'table').values['text-underline-offset']]);
+      const noOutline = find(original, 'div', 'No outline').values;
+      expect('(the canvas: an outline and a column rule of no width have a style that is not none)', noOutline['outline-width'] === '0px' && find(original, 'div', 'No outline').raw['outline-style'] === 'solid' && original.some((e) => e.values['column-rule-width'] === '0px' && e.raw['column-rule-style'] === 'solid'), [noOutline['outline-width'], find(original, 'div', 'No outline').raw['outline-style']]);
+
+      // A formula is made in its own namespace in the copy, so that its tags' own display is not written (as `display:block math` on a tag that an HTML element of that name would not have)
+      const formula = String(out.data.formula);
+      expect('the formula is copied as a MathML element: no `display` written for its own tags', formula.startsWith('<math') && !/display:/.test(formula), formula.slice(0, 200));
+
       // The comparison itself
       const differences = [];
       original.forEach((entry, i) => {
@@ -115,7 +129,7 @@ async (page) => {
         }
       });
       out.data.differences = differences.slice(0, 12);
-      expect('every element has the computed values the canvas has (color, spacing, font, case, indent, shadow, marker, border width)', differences.length === 0, differences.slice(0, 8));
+      expect('every element has the computed values the canvas has (text, spacing, font, case, indent, shadow, marker, white space, direction, alignment, borders, outline, column rule)', differences.length === 0, differences.slice(0, 8));
       await blank.close();
 
       out.errors = errors;
