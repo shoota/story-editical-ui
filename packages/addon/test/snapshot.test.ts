@@ -1106,6 +1106,21 @@ describe('which styles the copy of an element writes', () => {
     );
   });
 
+  test('a hidden border is written with its style: it takes the place of the borders next to it', () => {
+    // In a table that collapses its borders `hidden` wins over a solid border of the next cell, so a
+    // copy that left the style out would show that border. Its computed width is 0px, like a reset's
+    const text = written(
+      {
+        'border-top-width': '0px',
+        'border-top-style': 'hidden',
+        'border-top-color': 'rgb(1, 2, 3)',
+      },
+      { 'border-top-width': '0px', 'border-top-style': 'none' },
+      {},
+    );
+    assert.ok(text.includes('border-top-style:hidden;'), text);
+  });
+
   test('a border that has no width writes no style and no color', () => {
     // A reset writes `border: 0 solid` on every element. The copy would give a style the browser's
     // `medium` width (3px) if only the style were written

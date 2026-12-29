@@ -47,12 +47,17 @@ async (page) => {
 
       // What each element has, as the browser computed it: the properties that a reset decides (the border's width, not its style: a border of no width has no look, and the copy leaves its style out)
       const looks = () => {
-        const names = ['color', 'letter-spacing', 'word-spacing', 'text-transform', 'text-indent', 'text-shadow', 'line-height', 'font-size', 'font-weight', 'font-family', 'list-style-type', 'border-top-width'];
+        const names = ['color', 'letter-spacing', 'word-spacing', 'text-transform', 'text-indent', 'text-shadow', 'line-height', 'font-size', 'font-weight', 'font-family', 'list-style-type', 'border-top-width', 'white-space', 'direction', 'text-align', 'border-collapse', 'border-top-style'];
         const root = document.querySelector('#storybook-root') ?? document.body.firstElementChild;
         return [...root.querySelectorAll('*')].map((e) => {
           const s = getComputedStyle(e);
           const text = [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent.trim()).join('').slice(0, 24);
-          return { tag: e.localName, text, values: Object.fromEntries(names.map((n) => [n, s.getPropertyValue(n)])) };
+          const values = Object.fromEntries(names.map((n) => [n, s.getPropertyValue(n)]));
+          // A border of no width has no look, and the copy leaves out its style and color (only `hidden`, which takes the place of the borders next to it in a collapsed table, is kept)
+          if (values['border-top-width'] === '0px' && values['border-top-style'] !== 'hidden') values['border-top-style'] = '(none)';
+          // The border widths the layout used (what a collapsed table decides), independent of the font
+          if (/^(table|td|th)$/.test(e.localName)) values['used-border'] = `${e.offsetWidth - e.clientWidth}x${e.offsetHeight - e.clientHeight}`;
+          return { tag: e.localName, text, values };
         });
       };
 
@@ -82,7 +87,18 @@ async (page) => {
       expect('(the canvas: a button has its parent\'s color)', find(original, 'button').values.color === parentColor && parentColor !== 'rgb(0, 0, 0)', [find(original, 'button').values.color, parentColor]);
       expect('(the canvas: a button, a field and a select have their parent\'s letter spacing)', ['button', 'input', 'select', 'textarea'].every((t) => find(original, t).values['letter-spacing'] === spacing) && spacing !== 'normal', spacing);
       expect('(the canvas: a mark has its parent\'s color)', find(original, 'mark').values.color === parentColor, find(original, 'mark').values.color);
-      expect('(the canvas: the lists have no marker, nested or not)', original.filter((e) => /^(ul|ol|menu)$/.test(e.tag)).every((e) => e.values['list-style-type'] === 'none') && original.filter((e) => e.tag === 'ul').length === 3 && original.filter((e) => e.tag === 'ol').length === 2 && original.filter((e) => e.tag === 'menu').length === 1, original.filter((e) => /^(ul|ol|menu)$/.test(e.tag)).map((e) => e.tag + ':' + e.values['list-style-type']));
+      expect('(the canvas: the lists have no marker, nested or not)', original.filter((e) => /^(ul|ol|menu|dir)$/.test(e.tag)).every((e) => e.values['list-style-type'] === 'none') && original.filter((e) => e.tag === 'ul').length === 4 && original.filter((e) => e.tag === 'ol').length === 2 && original.filter((e) => e.tag === 'menu').length === 1 && original.filter((e) => e.tag === 'dir').length === 1, original.filter((e) => /^(ul|ol|menu|dir)$/.test(e.tag)).map((e) => e.tag + ':' + e.values['list-style-type']));
+
+      // Each tag of the contrived part has taken what it is in (its own rules in the browser would give another value)
+      const indent = find(original, 'table').values['text-indent'];
+      expect('(the canvas: a table has its parent\'s indent and borders collapsed)', indent !== '0px' && find(original, 'td', 'A cell').values['text-indent'] === indent && find(original, 'table').values['border-collapse'] === 'collapse', [indent, find(original, 'table').values['border-collapse']]);
+      expect('(the canvas: an optgroup has the white space of the select it is in, which the select\'s own rules decide)', find(original, 'optgroup').values['white-space'] === 'pre' && find(original, 'select').values['white-space'] === 'pre', find(original, 'optgroup').values['white-space']);
+      expect('(the canvas: a dialog has its parent\'s color)', find(original, 'dialog').values.color === parentColor && parentColor !== 'rgb(0, 0, 0)', [find(original, 'dialog').values.color, parentColor]);
+      expect('(the canvas: a bdi has its parent\'s direction)', find(original, 'bdi').values.direction === 'rtl', find(original, 'bdi').values.direction);
+      expect('(the canvas: a marquee has its parent\'s alignment)', find(original, 'marquee').values['text-align'] === 'right', find(original, 'marquee').values['text-align']);
+      expect('(the canvas: an rt has its parent\'s line height and alignment)', find(original, 'rt').values['line-height'] === '33px' && find(original, 'rt').values['text-align'] === 'right', [find(original, 'rt').values['line-height'], find(original, 'rt').values['text-align']]);
+      expect('(the canvas: a ruby has its parent\'s indent)', find(original, 'ruby').values['text-indent'] === indent, find(original, 'ruby').values['text-indent']);
+      expect('(the canvas: a cell has a hidden border next to a solid one, and the layout used less than a border for the solid one\'s edge)', find(original, 'td', 'Hidden').values['border-top-style'] === 'hidden' && find(original, 'td', 'Left').values['border-top-style'] === 'solid', [find(original, 'td', 'Hidden').values['border-top-style'], find(original, 'td', 'Left').values['border-top-style']]);
 
       // The comparison itself
       const differences = [];

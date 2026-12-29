@@ -51,27 +51,37 @@ const BOX_SIZE: ReadonlySet<string> = new Set(['display', 'width', 'height', 'bo
 
 /**
  * Tags whose own rules in the browser reset what an element would inherit, where a blank page
- * cannot tell: what the browser gives the tag there is what the blank page's text has (measured in
- * Chromium). A button, input, select, textarea, option and optgroup reset the color, the font, the
- * letter and word spacing, the line height, the case, the indent and the shadow of the text; a
- * table resets the indent; a `mark` resets the color to black; a `ul` and a `menu` reset the marker
- * (`disc`, and `circle` when nested in another list; an `ol` is not here: its `decimal` is not what
- * the blank page's text has, so the tag's value is not mistaken for an inherited one). A page that
- * makes one of them inherit (a CSS reset: `button { color: inherit }`, `ul { list-style: none }`)
- * looks, in a blank page, like a tag that inherits anyway, and the value would be left out of the
- * copy
+ * cannot tell: what the browser gives the tag there is what the blank page's text has. The list was
+ * made by marking every inherited property on the body of a blank page and reading each HTML tag in
+ * its contexts (nested lists, a cell, a field, with the attributes the copy keeps): these are the
+ * tags where some property ignores the parent and is, in an unmarked blank page, what a plain
+ * element has (measured in Chromium). A button, input, select and textarea reset the color, the
+ * font, the letter and word spacing, the line height, the case, the indent and the shadow of the
+ * text; a table resets the indent and `border-collapse`; a `mark` and a `dialog` reset the color; a
+ * `ul`, `menu` and `dir` reset the marker (`disc`, and `circle` when nested); an `optgroup` the
+ * white space; `bdi` the direction; a `marquee` the alignment; an `rt` the line height and the
+ * alignment; a `ruby` the indent. (Not here: `ol`, whose `decimal` is not what the blank page's text
+ * has, and `option`, whose white space is not either, so the tag's value is not mistaken for an
+ * inherited one.) A page that makes one of them inherit (a CSS reset: `button { color: inherit }`,
+ * `ul { list-style: none }`) looks, in a blank page, like a tag that inherits anyway, and the value
+ * would be left out of the copy
  */
 const RESETS_INHERITED: ReadonlySet<string> = new Set([
   'button',
   'input',
   'select',
   'textarea',
-  'option',
   'optgroup',
   'table',
   'mark',
+  'dialog',
   'ul',
   'menu',
+  'dir',
+  'bdi',
+  'marquee',
+  'rt',
+  'ruby',
 ]);
 
 /** The attributes that the browser's own rules key on (a link that has an address is `:any-link`) */
@@ -239,7 +249,9 @@ export function declarations(
   let text = '';
   const unseen = new Set<string>();
   for (const side of BORDER_SIDES) {
-    if (values[`border-${side}-width`] === '0px') {
+    // `hidden` has no width either, and is not the same as none: in a table that collapses its
+    // borders it takes the place of the borders next to it
+    if (values[`border-${side}-width`] === '0px' && values[`border-${side}-style`] !== 'hidden') {
       unseen.add(`border-${side}-style`);
       unseen.add(`border-${side}-color`);
     }
