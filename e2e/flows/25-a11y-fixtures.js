@@ -118,6 +118,12 @@ async (page) => {
           }
           for (const field of fields) {
             if (String(row[field]) === String(other[field])) continue;
+            // Chromium on the machine that ran this gives the name of a wrapped inline element ('Wrapped')
+            // with a space at its end ('Wrapped '); that, and nothing else, is accepted
+            if (id === 'nm-wrapped' && field === 'name' && String(other[field]) === `${row[field]} `) {
+              (out.data.trailingSpace ??= []).push(id);
+              continue;
+            }
             if (known[id]) {
               (out.data.knownDifferences ??= {})[id] = { mine: row, chromium: other, reason: known[id] };
               continue;

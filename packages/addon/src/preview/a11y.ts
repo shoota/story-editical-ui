@@ -28,6 +28,7 @@ import type { Mount } from './apply.ts';
 import { isOverrideSelector } from '../shared/overrides.ts';
 import { targetFor } from './describe.ts';
 import { type Note, type NoteTone, UI_ATTR } from './overlay.ts';
+import { isBesideRoot } from './portals.ts';
 
 // The landmarks, the heading outline, the Tab order and the accessible names of a story (feature
 // `a11yOutline`), from what the page is and what the browser computes for it.
@@ -66,12 +67,6 @@ const LANDMARK_TAGS = new Set([
 ]);
 const XLINK = 'http://www.w3.org/1999/xlink';
 
-/** What the preview itself puts on the body of the page, which is no part of the story */
-const isPageFurniture = (element: Element) =>
-  element.classList.contains('sb-wrapper') ||
-  element.id === 'storybook-docs' ||
-  element.id === 'storybook-highlights-root';
-
 /**
  * Where to look: the story's root, and what a portal put on the body beside it (a dialog, a popover
  * and a tooltip are drawn there). An open modal dialog makes the rest of the page inert, so it is
@@ -87,13 +82,7 @@ function rootsOf(mount: Mount): Element[] {
   const roots: Element[] = [];
   for (const child of document.body.children) {
     if (child.contains(mount.root)) roots.push(mount.root);
-    else if (
-      !child.hasAttribute(UI_ATTR) &&
-      !SKIP_TAGS.has(child.localName) &&
-      !isPageFurniture(child)
-    ) {
-      roots.push(child);
-    }
+    else if (isBesideRoot(child, mount.root)) roots.push(child);
   }
   return roots.length > 0 ? roots : [mount.root];
 }

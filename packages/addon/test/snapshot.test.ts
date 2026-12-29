@@ -851,6 +851,7 @@ describe('the notes', () => {
     const counts = emptyCounts();
     counts.boxes = { video: 1, iframe: 2 };
     counts.canvases = 3;
+    counts.outside = 2;
     counts.scrolled = 4;
     counts.animations = 9;
     counts.fonts = ['Inter', 'Fira Code'];
@@ -862,6 +863,7 @@ describe('the notes', () => {
     assert.deepEqual(snapshotNotes(counts), [
       'Left as empty boxes of their size: 2 <iframe>, 1 <video>',
       'Canvases not copied (too large, or the browser would not give the pixels): 3',
+      'Drawn in the body beside the story, not copied (a dialog, a menu or a tooltip is drawn there): 2',
       'Scrolled containers are copied from the top: 4',
       'SVG animations are not copied: 9',
       'Web fonts are used by name, not included: Inter, Fira Code',
@@ -877,6 +879,7 @@ describe('the notes', () => {
     const one: Array<[(c: ReturnType<typeof emptyCounts>) => void, RegExp]> = [
       [(c) => (c.boxes = { video: 1 }), /^Left as empty boxes of their size: 1 <video>$/],
       [(c) => (c.canvases = 1), /^Canvases not copied.*: 1$/],
+      [(c) => (c.outside = 1), /^Drawn in the body beside the story, not copied.*: 1$/],
       [(c) => (c.scrolled = 1), /^Scrolled containers.*: 1$/],
       [(c) => (c.animations = 1), /^SVG animations are not copied: 1$/],
       [(c) => (c.fonts = ['Inter']), /^Web fonts are used by name, not included: Inter$/],

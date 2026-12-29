@@ -20,6 +20,7 @@ import {
   safeUrl,
   snapshotNotes,
 } from '../shared/snapshot.ts';
+import { isBesideRoot } from './portals.ts';
 
 // The markup of what a story draws now with the style it is drawn with written on each element
 // (feature `htmlSnapshot`), so that it looks the same with none of the page's stylesheets.
@@ -675,6 +676,21 @@ function blankPage() {
   return frame;
 }
 
+/**
+ * What the page draws in the body beside the story's root: a dialog, a popover, a menu and a
+ * tooltip are drawn there, by a portal, and a copy of the root has none of them. Counted by the
+ * elements that have a box (the guards a library puts there to move the focus have none)
+ */
+function drawnOutside(root: Element): number {
+  let count = 0;
+  for (const child of document.body.children) {
+    if (!isBesideRoot(child, root)) continue;
+    const box = child.getBoundingClientRect();
+    if (box.width > 0 && box.height > 0 && getComputedStyle(child).display !== 'none') count++;
+  }
+  return count;
+}
+
 /** The snapshot of what `root` draws, or why there is none */
 export function snapshotOf(root: Element): Snapshot | { error: string } {
   if (typeof root.computedStyleMap !== 'function') {
@@ -713,6 +729,7 @@ export function snapshotOf(root: Element): Snapshot | { error: string } {
     copyElement(s, root, holder, undefined, 0, true);
     const top = holder.firstElementChild;
     if (!top) return { error: 'Nothing on the page is drawn' };
+    s.counts.outside = drawnOutside(root);
     s.counts.missingUse = s.uses.filter((id) => !s.ids.has(id)).length;
     s.counts.fonts = loadedFamilies(s.families);
     s.counts.unknownProperties = SNAPSHOT_PROPERTIES.map((p) => p.name).filter(

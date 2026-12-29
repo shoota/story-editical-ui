@@ -200,6 +200,8 @@ async (page) => {
         fx.id = 'fx';
         fx.innerHTML = `
           <div style="position:relative;height:22px"><p id="u-covered" style="color:#000;background:#fff;margin:0">cannot-covered</p><div style="position:absolute;inset:0;background:rgba(255,255,255,.01)"></div></div>
+          <div style="position:relative;height:22px"><div style="position:absolute;inset:0;background:#900"></div><p id="b-opaque" style="position:relative;color:#000;background:#fff;margin:0">pass-behind-opaque</p></div>
+          <div style="position:relative;height:22px"><div style="position:absolute;inset:0;background:#900"></div><p id="b-opaque-fail" style="position:relative;color:#777;background:#fff;margin:0">fail-behind-opaque</p></div>
           <p id="e-pass" style="color:#767676;background:#fff">edge-pass</p>
           <p id="e-fail" style="color:#777;background:#fff">edge-fail</p>
           <p id="e-almost" style="color:rgb(113,120,122);background:#fff">edge-almost</p>
@@ -248,6 +250,25 @@ async (page) => {
         // At the top: a Radix story is a screen high, and the part of the page that is not on the
         // screen cannot be asked what is drawn over it
         root.prepend(fx);
+        // What a portal draws on the body, beside the story's root (a dialog, a popover, a tooltip)
+        const portal = document.createElement('div');
+        portal.id = 'fx-portal';
+        portal.style.cssText = 'position:absolute;right:10px;top:200px;width:200px';
+        portal.innerHTML = '<p id="p-pass" style="margin:0;color:#000;background:#fff">portal-pass</p><p id="p-fail" style="margin:0;color:#777;background:#fff">portal-fail</p><p id="p-bare" style="margin:0;color:#777">cannot-portal-bare</p>';
+        document.body.append(portal);
+        // A text of a portal with no layer of its own, far below the story and the screen: nothing is
+        // under it, so it is read against the canvas
+        const below = document.createElement('p');
+        below.id = 'p-bare-below';
+        below.style.cssText = 'position:absolute;left:10px;top:3200px;margin:0;color:#777';
+        below.textContent = 'portal-bare-below';
+        document.body.append(below);
+        // And one that stays where it is when the page scrolls, as a dialog's panel does
+        const fixed = document.createElement('div');
+        fixed.id = 'fx-portal-fixed';
+        fixed.style.cssText = 'position:fixed;right:10px;top:120px;width:200px';
+        fixed.innerHTML = '<p id="p-fixed" style="margin:0;color:#777;background:#fff">portal-fixed-fail</p>';
+        document.body.append(fixed);
         // A failing text far below the fold, where nothing can be asked about what is drawn around it
         const tail = document.createElement('p');
         tail.id = 'e-below';
@@ -277,8 +298,12 @@ async (page) => {
       const unknown = await unknownOf();
       out.data.summary = aa.text;
       const rowOf = (word) => rows.find((r) => r.label.includes(`"${word}`));
-      const passes = ['edge-pass', 'edge-large', 'edge-bold'];
+      const passes = ['edge-pass', 'edge-large', 'edge-bold', 'pass-behind-opaque', 'portal-pass'];
       const fails = [
+        'fail-behind-opaque',
+        'portal-fail',
+        'portal-fixed-fail',
+        'portal-bare-below',
         'edge-fail',
         'edge-almost',
         'edge-notlarge',
@@ -308,6 +333,9 @@ async (page) => {
         ['cannot-clip', 'clipped background'],
         ['cannot-fill', 'fill color is not its color'],
         ['cannot-covered', 'drawn over or under'],
+        // A text with no layer of its own, in a portal that is drawn over the story: the story's boxes
+        // are under it, so what it sits on is not known
+        ['cannot-portal-bare', 'drawn over or under'],
         ['cannot-behind', 'drawn over or under'],
         ['cannot-negz', 'drawn over or under'],
         ['cannot-pseudo', 'drawn over or under'],
@@ -343,6 +371,9 @@ async (page) => {
       expect('exempt', aa.exempt === exemptN, aa);
       expect('rows as many as failing', rows.length === fails.length, rows.length);
 
+      // A text in a portal that has no layer of its own, with nothing under it, is read against the canvas
+      expect('a bare text of a portal is read against the canvas', rowOf('portal-bare-below')?.bg === '#ffffff' && rowOf('portal-bare-below')?.fg === '#777777', rowOf('portal-bare-below'));
+
       // The numbers of the edges
       const e = (word) => rowOf(word);
       expect('#777777 on white is 4.47, needs 4.5', Math.abs(e('edge-fail')?.ratio - 4.478) < 0.011 && e('edge-fail')?.required === 4.5 && !e('edge-fail')?.large && e('edge-fail')?.fg === '#777777' && e('edge-fail')?.bg === '#ffffff', e('edge-fail'));
@@ -371,7 +402,7 @@ async (page) => {
       // lie outside the iframe's window
       const below = await frame.locator('body').evaluate(() => {
         const out = [];
-        for (const el of document.querySelectorAll('#storybook-root *')) {
+        for (const el of document.querySelectorAll('#storybook-root *, #p-bare-below')) {
           const own = [...el.childNodes].find((n) => n.nodeType === 3 && /\S/.test(n.nodeValue));
           if (!own) continue;
           // Texts that are not shown are not judged, so they are not counted
@@ -387,9 +418,10 @@ async (page) => {
         return out;
       });
       const offscreenNote = await panel.getByLabel('Off screen').allInnerTexts();
-      expect('the text that was put below the fold is the only one there', below.length === 1 && below[0] === 'edge-below', below);
-      expect('the panel counts the same texts as outside the visible part', offscreenNote.length === 1 && offscreenNote[0].startsWith('1 text is outside'), offscreenNote);
-      expect('nothing was judged on the canvas: each text has a background of its own', (await panel.getByLabel('On the canvas').count()) === 0);
+      expect('the texts that were put below the fold are the ones there (the tail, and the bare text of a portal)', below.length === 2 && below.includes('edge-below') && below.includes('portal-bare-below'), below);
+      expect('the panel counts the same texts as outside the visible part', offscreenNote.length === 1 && offscreenNote[0].startsWith('2 texts are outside'), offscreenNote);
+      const onCanvas = await panel.getByLabel('On the canvas').allInnerTexts();
+      expect('one text was judged on the canvas: the bare text of a portal, the others have a background of their own', onCanvas.length === 1 && onCanvas[0].startsWith('1 text is'), onCanvas);
       // The deep text: its row is there (its path is far over the 400 characters it was once cut to)
       expect('the deep text is listed', rowOf('edge-deep') !== undefined, rows.length);
 
@@ -404,7 +436,7 @@ async (page) => {
             const r = document.getElementById(id).getBoundingClientRect();
             return { id, x: r.x, y: r.y, w: r.width, h: r.height };
           }),
-        ['e-fail', 'a-deep', 'c-fgmix'],
+        ['e-fail', 'a-deep', 'c-fgmix', 'p-fail', 'p-fixed'],
       );
       for (const r of rects) {
         expect(`an outline is on #${r.id}`, boxes.some((b) => Math.abs(b.x - r.x) <= 1 && Math.abs(b.y - r.y) <= 1 && Math.abs(b.w - r.w) <= 1 && Math.abs(b.h - r.h) <= 1), { r, boxes: boxes.length });
@@ -517,6 +549,22 @@ async (page) => {
         return r ? { dx: Math.abs(r.x - t.x), dy: Math.abs(r.y - t.y), dw: Math.abs(r.width - t.width) } : null;
       });
       expect('the row selects its text on the canvas', selectBox && selectBox.dx <= 1 && selectBox.dy <= 1 && selectBox.dw <= 1, selectBox);
+
+      // The same for a text that a portal drew on the body, one that scrolls with the page and one that
+      // does not: the outline of the selection is where the text is
+      for (const [word, id] of [['portal-fail', 'p-fail'], ['portal-fixed-fail', 'p-fixed']]) {
+        await panel.getByLabel('Failing texts').getByRole('button', { name: new RegExp(`"${word}"`) }).first().click();
+        await page.waitForTimeout(500);
+        const portalBox = await frame.locator('body').evaluate((_, id) => {
+          const box = [...document.querySelectorAll('[data-se-ui] > div')].find(
+            (b) => b.style.border.includes('2px solid') && b.style.display === 'block',
+          );
+          const r = box?.getBoundingClientRect();
+          const t = document.getElementById(id).getBoundingClientRect();
+          return r ? { dx: Math.abs(r.x - t.x), dy: Math.abs(r.y - t.y), dw: Math.abs(r.width - t.width) } : null;
+        }, id);
+        expect(`the row of ${word} selects it on the canvas`, portalBox && portalBox.dx <= 1 && portalBox.dy <= 1 && portalBox.dw <= 1, portalBox);
+      }
 
       // The same for the deep one: a path that was cut would not find it
       await panel.getByLabel('Failing texts').getByRole('button', { name: /"edge-deep"/ }).first().click();
@@ -689,9 +737,30 @@ async (page) => {
       await frame.locator('body').evaluate(() => window.scrollTo(0, 40));
       await page.waitForTimeout(500);
       const afterScroll = await markBoxes();
-      const moved = beforeScroll.length > 0 && beforeScroll.every((b, i) => afterScroll[i] && Math.abs(b.y - afterScroll[i].y - 40) <= 1);
-      expect('the outlines move with the page when it scrolls', moved, { b: beforeScroll[0], a: afterScroll[0] });
+      // The one on a fixed text stays where the text is, which is not where the page moved to
+      const fixedAt = await frame.locator('body').evaluate(() => {
+        const r = document.getElementById('p-fixed').getBoundingClientRect();
+        return { x: r.x, y: r.y, w: r.width, h: r.height };
+      });
+      const atFixed = (b) => Math.abs(b.x - fixedAt.x) <= 1 && Math.abs(b.y - fixedAt.y) <= 1 && Math.abs(b.w - fixedAt.w) <= 1 && Math.abs(b.h - fixedAt.h) <= 1;
+      const fixedBefore = beforeScroll.filter(atFixed).length;
+      const moved =
+        beforeScroll.length > 0 &&
+        afterScroll.length === beforeScroll.length &&
+        beforeScroll.every((b, i) => (atFixed(b) ? atFixed(afterScroll[i]) : Math.abs(b.y - afterScroll[i].y - 40) <= 1));
+      expect('the outlines move with the page when it scrolls, and the one of a fixed text does not', moved && fixedBefore === 1, { b: beforeScroll[0], a: afterScroll[0], fixedBefore });
       await frame.locator('body').evaluate(() => window.scrollTo(0, 0));
+
+      // A portal that closes is a change of the page: the result is stale and the outlines are gone
+      await check();
+      expect('there are outlines before the portal closes', (await markBoxes()).length > 0);
+      await frame.locator('body').evaluate(() => {
+        document.getElementById('fx-portal').remove();
+        document.getElementById('fx-portal-fixed').remove();
+      });
+      await page.waitForTimeout(600);
+      expect('the result is stale when a portal closes', await staleShown());
+      expect('and the outlines are gone', (await markBoxes()).length === 0);
 
       // ---- Clear, and leaving the story ---------------------------------------------------------
       await clear();

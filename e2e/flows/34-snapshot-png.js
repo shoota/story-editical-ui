@@ -112,7 +112,7 @@ async (page) => {
       expect('and it is the picture that is shown, pixel for pixel', same.outside === 0 && same.inside === 0 && same.soft === 0 && JSON.stringify(same.sizeA) === JSON.stringify([pageSize[0] * 2, pageSize[1] * 2]), same);
       expect('which are a PNG', Buffer.from(shown, 'base64').subarray(0, 8).toString('hex') === '89504e470d0a1a0a');
       const notes = await panel.getByRole('list', { name: 'Not exported' }).locator('li').allTextContents();
-      expect('the notes are those of the snapshot, then the line about what a PNG is', notes.length === 8 && notes[7] === 'A PNG leaves out images and web fonts that are not in the page itself, and draws form controls plainly' && notes[0].startsWith('Left as empty boxes'), [notes.length, notes.at(-1)]);
+      expect('the notes are those of the snapshot, then the line about what a PNG is', notes.length === 9 && notes[8] === 'A PNG leaves out images and web fonts that are not in the page itself, and draws form controls plainly' && notes[0].startsWith('Left as empty boxes'), [notes.length, notes.at(-1)]);
       const sent = await p.evaluate(() => window.__sent.filter((n) => /snapshot|export/.test(n)));
       expect('one request went to the preview, for a snapshot', JSON.stringify(sent) === JSON.stringify(['story-editor/snapshot']), sent);
       expect('nothing was fetched for it, and the other address was not asked again', requests.filter((u) => !u.startsWith('blob:')).length === 0 && hits.length === hitsBefore, [requests, hits.length - hitsBefore]);
