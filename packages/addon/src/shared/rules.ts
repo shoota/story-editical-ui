@@ -25,19 +25,38 @@ const DYNAMIC = new Set([
 /** The pseudo-elements that were written with one colon before the two-colon form existed */
 const LEGACY_ELEMENTS = new Set(['before', 'after', 'first-line', 'first-letter']);
 
+const DATE_INPUTS =
+  'input:is([type="date" i], [type="time" i], [type="datetime-local" i], [type="month" i], [type="week" i])';
+
 /**
  * The elements that a pseudo-element can only come from, for the ones that a reset style sheet writes
  * with nothing in front (`::file-selector-button { margin-inline-end: 4px }` is about a file input
- * and not about every element). Any other pseudo-element on its own is about any element
+ * and not about every element). Any other pseudo-element on its own is about any element. A Map,
+ * since a name such as `constructor` is a valid pseudo-element name
  */
-const ORIGINS: Record<string, string> = {
-  'file-selector-button': 'input[type="file" i]',
-  '-webkit-file-upload-button': 'input[type="file" i]',
-  placeholder: ':is(input, textarea)',
-  '-webkit-input-placeholder': ':is(input, textarea)',
-  '-moz-placeholder': ':is(input, textarea)',
-  backdrop: ':is(dialog, [popover])',
-};
+const ORIGINS = new Map<string, string>([
+  ['file-selector-button', 'input[type="file" i]'],
+  ['-webkit-file-upload-button', 'input[type="file" i]'],
+  ['placeholder', ':is(input, textarea)'],
+  ['-webkit-input-placeholder', ':is(input, textarea)'],
+  ['-moz-placeholder', ':is(input, textarea)'],
+  ['backdrop', ':is(dialog, [popover])'],
+  ['-webkit-details-marker', 'summary'],
+]);
+
+/** The same for a family of names: the parts of a date field, a number field, a search field, a range, a color field, a progress bar and a meter */
+const ORIGIN_FAMILIES: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^-webkit-(?:datetime-edit|date-and-time-value|calendar-picker-indicator)/, DATE_INPUTS],
+  [/^-webkit-(?:inner|outer)-spin-button$/, 'input[type="number" i]'],
+  [/^-webkit-search-/, 'input[type="search" i]'],
+  [/^(?:-webkit-slider-|-moz-range-)/, 'input[type="range" i]'],
+  [/^(?:-webkit|-moz)-color-swatch/, 'input[type="color" i]'],
+  [/^(?:-webkit-progress-|-moz-progress-bar$)/, 'progress'],
+  [/^(?:-webkit-meter-|-moz-meter-bar$)/, 'meter'],
+];
+
+const originOf = (name: string): string | undefined =>
+  ORIGINS.get(name) ?? ORIGIN_FAMILIES.find(([pattern]) => pattern.test(name))?.[1];
 
 const NAME = /^[A-Za-z][A-Za-z0-9_-]*|^-[A-Za-z][A-Za-z0-9_-]*/;
 
@@ -111,7 +130,7 @@ export function matchableSelector(selector: string): string | undefined {
       // A pseudo-element can take arguments (`::part(x)`, `::slotted(.a)`): they go with it
       if (selector[i] === '(') i = skipParentheses(selector, i);
       if (atCompoundStart())
-        out += (element && lower !== undefined ? ORIGINS[lower] : undefined) ?? '*';
+        out += (element && lower !== undefined ? originOf(lower) : undefined) ?? '*';
     } else {
       out += char;
       i++;

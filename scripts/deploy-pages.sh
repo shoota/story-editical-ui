@@ -90,7 +90,15 @@ message="Publish the sample site from $(git rev-parse --short HEAD)"
 if [ -n "${COMMIT_TRAILER:-}" ]; then message="$message
 
 $COMMIT_TRAILER"; fi
-# The commit is made by whoever runs this, as the commits of this repository are (a fresh clone has no identity of its own)
-git -C "$pages" -c "user.name=$(git config --get user.name)" -c "user.email=$(git config --get user.email)" commit --quiet -m "$message"
+# The commit is made by whoever runs this, as the commits of this repository are (a fresh clone has
+# no identity of its own, so the configured one is passed on). Where none is configured (a CI job
+# gives its identity through GIT_AUTHOR_NAME and the like) nothing is passed, and nothing is made up:
+# git says "Author identity unknown" and the script stops
+identity=()
+name="$(git config --get user.name || true)"
+email="$(git config --get user.email || true)"
+if [ -n "$name" ]; then identity+=(-c "user.name=$name"); fi
+if [ -n "$email" ]; then identity+=(-c "user.email=$email"); fi
+git -C "$pages" ${identity[@]+"${identity[@]}"} commit --quiet -m "$message"
 git -C "$pages" push --quiet origin "$branch"
 echo "Published $(git -C "$pages" rev-parse --short HEAD) to $remote/$branch"

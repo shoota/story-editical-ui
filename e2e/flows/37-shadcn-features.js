@@ -11,16 +11,18 @@
 //   3. The accessibility check: the names and the headings are the ones in Chromium's snapshot
 //   4. Redlines: the distance drawn between a selected card and the element under the pointer
 //      is the one that the rectangles give, for a sibling below and for the four insets of a child
-//   5. Color vision simulation: the pixels of the theme's own colors, in the light and the dark
-//      theme, are the ones that a matrix typed again here gives
+//   5. Color vision simulation: the pixels of three of the theme's own colors and of three saturated
+//      ones, in the light theme with each mode and in the dark theme with one, are the ones that a
+//      matrix typed again here gives (the grays of the theme are the same in every mode)
 //   6. Media emulation: what the page asks about is said (nothing for the color scheme, since
 //      `dark` is a class), and the one rule that asks about motion is answered
 //   7. Content stress: six frames, the counts of the texts replaced are a count of the page's own
 //      text nodes, and a long text makes a card taller
 //   8. The theme matrix on a story whose content is drawn in a portal
-//   9. A portal story: token lint does not read what is drawn beside the root (a limit, held with
-//      a control), and a token suggestion of the contrast check, for a text that is in a portal,
-//      is applied and gives the ratio that it names
+//   9. A portal story: token lint reads what is drawn beside the root (a rule that only an element
+//      on the body has is counted, with controls for a rule no element has and for the same element
+//      inside the root), and a token suggestion of the contrast check, for a text that is in a
+//      portal, is applied and gives the ratio that it names
 async (page) => {
   const out = { failed: [], data: {} };
   try {
@@ -95,6 +97,42 @@ async (page) => {
         return width;
       });
       expect('--spacing is 4px in the browser', spacing === '4px', spacing);
+      // The same for the parts of a date field and of a number field, which Chromium draws and a reset
+      // writes on their own: two rules of the page's own, about no element that the story has yet
+      await frame.locator('#storybook-root').evaluate((root) => {
+        root.querySelector('[data-test-file]').remove();
+        const style = document.createElement('style');
+        style.textContent =
+          '::-webkit-calendar-picker-indicator { margin-inline-end: 4px } ::-webkit-inner-spin-button { margin-inline-start: 4px }';
+        document.head.append(style);
+      });
+      const lintAgain = async () => {
+        await page.waitForTimeout(500);
+        await panel.getByRole('button', { name: /^Check (tokens|again)$/ }).first().click();
+        await page.waitForTimeout(3000);
+        return text('Token lint');
+      };
+      const noInputs = await lintAgain();
+      expect('two rules about the parts of fields that the story has none of say nothing', /No written-out value is the value of a token/.test(noInputs), noInputs.slice(0, 500));
+      await frame.locator('#storybook-root').evaluate((root) => {
+        const input = document.createElement('input');
+        input.type = 'date';
+        root.append(input);
+      });
+      const withDate = await lintAgain();
+      expect(
+        'a date field makes the first of them about it, and not the second',
+        /1 declaration \u00b7 margin-inline-end/.test(withDate) && !/margin-inline-start/.test(withDate),
+        withDate.slice(0, 600),
+      );
+      await frame.locator('#storybook-root').evaluate((root) => {
+        const input = document.createElement('input');
+        input.type = 'number';
+        root.append(input);
+      });
+      const withNumber = await lintAgain();
+      out.data.lintFields = { noInputs: noInputs.slice(0, 300), withDate: withDate.slice(0, 400), withNumber: withNumber.slice(0, 400) };
+      expect('and a number field the second', /2 declarations/.test(withNumber) && /margin-inline-end/.test(withNumber) && /margin-inline-start/.test(withNumber), withNumber.slice(0, 600));
 
       // ---- 2. CSS coverage -----------------------------------------------------------------------
       await open('shadcn-card--default');
@@ -263,18 +301,21 @@ async (page) => {
       };
       const far = (a, b) => Math.max(...a.map((value, i) => Math.abs(value - b[i])));
       const cvd = page.getByRole('combobox', { name: 'Color vision simulation' });
-      // Swatches in the theme's own colors, which are oklch custom properties (`--destructive`, `--chart-*`)
-      const tokens = ['--destructive', '--chart-1', '--chart-2', '--chart-3', '--chart-4', '--primary'];
+      // Swatches: three in the theme's own colors, which are oklch custom properties, and three
+      // saturated ones written here. The theme's colors in this preset are a red and grays (a gray
+      // is the same in every mode, because each row of a matrix adds up to 1), so the three
+      // literal ones are what moves in every mode: a green, a blue and an orange
+      const swatches = ['var(--destructive)', 'var(--chart-1)', 'var(--primary)', 'rgb(0, 160, 60)', 'rgb(30, 60, 220)', 'rgb(200, 120, 30)'];
       const place = () =>
-        frame.locator('body').evaluate((body, tokens) => {
+        frame.locator('body').evaluate((body, swatches) => {
           document.querySelectorAll('[data-sw]').forEach((e) => e.remove());
-          tokens.forEach((token, i) => {
+          swatches.forEach((value, i) => {
             const swatch = document.createElement('div');
             swatch.setAttribute('data-sw', String(i));
-            swatch.style.cssText = `position:fixed;left:${10 + i * 70}px;top:10px;width:60px;height:60px;background:var(${token});z-index:1`;
+            swatch.style.cssText = `position:fixed;left:${10 + i * 70}px;top:10px;width:60px;height:60px;background:${value};z-index:1`;
             body.append(swatch);
           });
-        }, tokens);
+        }, swatches);
       await open('shadcn-button--default');
       for (const theme of ['light', 'dark']) {
         await page.evaluate((t) => window.__STORYBOOK_ADDONS_CHANNEL__.emit('updateGlobals', { globals: { theme: t } }), theme);
@@ -283,22 +324,26 @@ async (page) => {
         await cvd.selectOption('');
         await page.waitForTimeout(500);
         const plain = [];
-        for (let i = 0; i < tokens.length; i++) plain.push(await pixelAt(`[data-sw="${i}"]`));
+        for (let i = 0; i < swatches.length; i++) plain.push(await pixelAt(`[data-sw="${i}"]`));
         const modes = theme === 'light' ? Object.keys(M) : ['deuteranopia'];
         for (const mode of modes) {
           await cvd.selectOption(mode);
           await page.waitForTimeout(600);
           let worst = 0;
-          for (let i = 0; i < tokens.length; i++) {
+          let moved = 0;
+          for (let i = 0; i < swatches.length; i++) {
             const seen = await pixelAt(`[data-sw="${i}"]`);
             worst = Math.max(worst, far(seen, worked(mode, plain[i])));
+            moved = Math.max(moved, far(seen, plain[i]));
           }
-          out.data[`cvd-${theme}-${mode}`] = { plain, worst };
-          expect(`${theme} theme, ${mode}: the six colors of the theme are the worked-out ones, within 2 levels`, worst <= 2, { worst, plain });
+          out.data[`cvd-${theme}-${mode}`] = { plain, worst, moved };
+          expect(`${theme} theme, ${mode}: the six swatches are the worked-out colors, within 2 levels`, worst <= 2, { worst, plain });
+          // The control: the mode did move a color, so that agreeing with the matrix is not agreeing about nothing
+          expect(`${theme} theme, ${mode}: it moved a swatch by more than 20 levels`, moved > 20, { moved, plain });
         }
         await cvd.selectOption('');
-        // The colors are not all grays, or the check would not move anything
-        expect(`${theme} theme: the swatches have color in them`, plain.some((rgb) => Math.max(...rgb) - Math.min(...rgb) > 40), plain);
+        // The swatches are not all grays: the three written here and the theme's red have color in them
+        expect(`${theme} theme: four of the swatches have color in them`, plain.filter((rgb) => Math.max(...rgb) - Math.min(...rgb) > 40).length >= 4, plain);
       }
       await page.evaluate(() => window.__STORYBOOK_ADDONS_CHANNEL__.emit('updateGlobals', { globals: { theme: 'light' } }));
       await page.waitForTimeout(800);
@@ -397,22 +442,30 @@ async (page) => {
       await page.waitForTimeout(500);
 
       // ---- 9. Token lint and a contrast suggestion on a portal story ----------------------------------
-      // Token lint matches the rules against the elements in the story's root, so what is drawn in a
-      // portal is not read. A rule that only an element of the body has is not counted, and counted
-      // when the same element is inside the root: the first is the limit, the second the control
+      // Token lint matches the rules against the elements in the story's root and the elements that
+      // the story drew beside it (a dialog's content is on the body). A rule that no element has is
+      // not counted; it is counted once an element has it, on the body or inside the root
       const lintAll = async () => {
         await panel.getByRole('button', { name: /^Check (tokens|again)/ }).first().click();
         await page.waitForTimeout(2500);
         const said = await text('Token lint');
         const declarations = /\((\d+) of (\d+) declarations use a token\)/.exec(said);
+        const rules = /(\d+) style rules? apply to this story/.exec(said);
+        lintRules = rules ? Number(rules[1]) : NaN;
         return declarations ? Number(declarations[2]) : NaN;
       };
+      let lintRules = NaN;
       await open('shadcn-dialog--closed');
       const lintBase = await lintAll();
+      const closedRules = lintRules;
       await frame.locator('body').evaluate(() => {
         const style = document.createElement('style');
         style.textContent = '.lint-probe { padding: 13px }';
         document.head.append(style);
+      });
+      await page.waitForTimeout(500);
+      const lintStyle = await lintAll();
+      await frame.locator('body').evaluate(() => {
         const el = document.createElement('div');
         el.className = 'lint-probe';
         el.textContent = 'probe';
@@ -423,11 +476,20 @@ async (page) => {
       await frame.locator('body').evaluate(() => document.querySelector('#storybook-root').append(document.querySelector('.lint-probe')));
       await page.waitForTimeout(500);
       const lintRoot = await lintAll();
-      out.data.portalLint = { base: lintBase, body: lintBody, root: lintRoot };
+      out.data.portalLint = { base: lintBase, styleOnly: lintStyle, onBody: lintBody, inRoot: lintRoot, closedRules };
       expect(
-        'token lint does not read a rule that only an element beside the root has, and reads it once the element is inside the root',
-        Number.isFinite(lintBase) && lintBody === lintBase && lintRoot === lintBase + 1,
-        { base: lintBase, body: lintBody, root: lintRoot },
+        'token lint counts a rule only when an element has it: not with none, once with one on the body, and once with one in the root',
+        Number.isFinite(lintBase) && lintStyle === lintBase && lintBody === lintBase + 1 && lintRoot === lintBase + 1,
+        out.data.portalLint,
+      );
+      // The open dialog has far more rules that apply than the closed one, which has its trigger only
+      await open('shadcn-dialog--open');
+      const openDeclarations = await lintAll();
+      out.data.portalLint.open = { rules: lintRules, declarations: openDeclarations };
+      expect(
+        'the open dialog has more rules and more declarations apply to it than the closed one',
+        lintRules >= closedRules + 10 && openDeclarations >= lintBase + 10,
+        { closedRules, closedDeclarations: lintBase, open: out.data.portalLint.open },
       );
 
       await open('shadcn-dialog--open');

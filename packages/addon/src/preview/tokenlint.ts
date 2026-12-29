@@ -14,6 +14,7 @@ import {
 } from '../shared/tokenlint.ts';
 import type { Mount } from './apply.ts';
 import { targetFor } from './describe.ts';
+import { isBesideRoot } from './portals.ts';
 import { scanRules, type StyledRule } from './rules.ts';
 import { collectTokens, tokenScope } from './tokens.ts';
 
@@ -55,6 +56,8 @@ const MAX_NAMES = 8;
  * browser expand a shorthand into its longhands.
  */
 export function scanTokenLint(storyId: string, mount: Mount, host: Element): TokenLintReport {
+  // What the story drew beside its root (a dialog, a popover, a menu): read before the editor's own element is put in
+  const beside = [...document.body.children].filter((child) => isBesideRoot(child, mount.root));
   const scratch = document.createElement('se-scratch');
   const compute = document.createElement('span');
   compute.style.display = 'none';
@@ -65,7 +68,7 @@ export function scanTokenLint(storyId: string, mount: Mount, host: Element): Tok
   scratch.attachShadow({ mode: 'closed' }).append(around);
   host.append(scratch);
   try {
-    return scan(storyId, mount, compute, document.createElement('span'));
+    return scan(storyId, mount, beside, compute, document.createElement('span'));
   } finally {
     scratch.remove();
   }
@@ -74,6 +77,7 @@ export function scanTokenLint(storyId: string, mount: Mount, host: Element): Tok
 function scan(
   storyId: string,
   mount: Mount,
+  beside: readonly Element[],
   compute: HTMLElement,
   expander: HTMLElement,
 ): TokenLintReport {
@@ -178,11 +182,17 @@ function scan(
   const rules = scanRules(
     mount.root,
     ({ rule, element, group }) => block(group, rule.style.cssText, element),
-    { wants: sets, budgetMs: RULE_BUDGET_MS, edits: true },
+    { wants: sets, budgetMs: RULE_BUDGET_MS, edits: true, beside },
   );
 
   truncated ||= rules.truncated;
-  const styled = mount.root.querySelectorAll('[style]');
+  const styled = [
+    ...mount.root.querySelectorAll('[style]'),
+    ...beside.flatMap((top) => [
+      ...(top.hasAttribute('style') ? [top] : []),
+      ...top.querySelectorAll('[style]'),
+    ]),
+  ];
   const inlineStarted = performance.now();
   for (let i = 0; i < Math.min(styled.length, MAX_INLINE); i++) {
     if (performance.now() - inlineStarted > INLINE_BUDGET_MS) {
