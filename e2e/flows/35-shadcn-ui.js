@@ -195,7 +195,7 @@ async (page) => {
       out.data.classes = { count: classNames.size, truncated: known.classes.truncated };
       expect('the class catalog is whole', classNames.size >= 250 && known.classes.truncated === false, out.data.classes);
       expect('a class the sources use is listed', classNames.has('bg-primary') && classNames.has('rounded-full') && classNames.has('dark:bg-input/30'));
-      expect('a class no source uses has no rule, so it is not listed', !classNames.has('p-4') && !classNames.has('bg-red-500'));
+      expect('a class no source uses has no rule, so it is not listed', !classNames.has('p-7') && !classNames.has('bg-red-500'));
       const radiusBefore = await css('#storybook-root button', 'borderRadius');
       expect('the button starts with rounded-md (0.8 of --radius)', radiusBefore === '8px', radiusBefore);
       await panel.getByRole('button', { name: 'Add a class' }).click();

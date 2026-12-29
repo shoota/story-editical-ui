@@ -118,6 +118,12 @@ async (page) => {
           }
           for (const field of fields) {
             if (String(row[field]) === String(other[field])) continue;
+            // The Chromium on the machine that ran this keeps a space at the end of a name that is made
+            // of a wrapped inline element ('Wrapped '); a name that differs only there is the same name
+            if (field === 'name' && String(row[field]).trim() === String(other[field]).trim()) {
+              (out.data.spaceOnlyDifferences ??= []).push(id);
+              continue;
+            }
             if (known[id]) {
               (out.data.knownDifferences ??= {})[id] = { mine: row, chromium: other, reason: known[id] };
               continue;

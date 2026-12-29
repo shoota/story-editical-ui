@@ -200,6 +200,8 @@ async (page) => {
         fx.id = 'fx';
         fx.innerHTML = `
           <div style="position:relative;height:22px"><p id="u-covered" style="color:#000;background:#fff;margin:0">cannot-covered</p><div style="position:absolute;inset:0;background:rgba(255,255,255,.01)"></div></div>
+          <div style="position:relative;height:22px"><div style="position:absolute;inset:0;background:#900"></div><p id="b-opaque" style="position:relative;color:#000;background:#fff;margin:0">pass-behind-opaque</p></div>
+          <div style="position:relative;height:22px"><div style="position:absolute;inset:0;background:#900"></div><p id="b-opaque-fail" style="position:relative;color:#777;background:#fff;margin:0">fail-behind-opaque</p></div>
           <p id="e-pass" style="color:#767676;background:#fff">edge-pass</p>
           <p id="e-fail" style="color:#777;background:#fff">edge-fail</p>
           <p id="e-almost" style="color:rgb(113,120,122);background:#fff">edge-almost</p>
@@ -248,6 +250,12 @@ async (page) => {
         // At the top: a Radix story is a screen high, and the part of the page that is not on the
         // screen cannot be asked what is drawn over it
         root.prepend(fx);
+        // What a portal draws on the body, beside the story's root (a dialog, a popover, a tooltip)
+        const portal = document.createElement('div');
+        portal.id = 'fx-portal';
+        portal.style.cssText = 'position:absolute;right:10px;top:200px;width:200px';
+        portal.innerHTML = '<p id="p-pass" style="margin:0;color:#000;background:#fff">portal-pass</p><p id="p-fail" style="margin:0;color:#777;background:#fff">portal-fail</p>';
+        document.body.append(portal);
         // A failing text far below the fold, where nothing can be asked about what is drawn around it
         const tail = document.createElement('p');
         tail.id = 'e-below';
@@ -277,8 +285,10 @@ async (page) => {
       const unknown = await unknownOf();
       out.data.summary = aa.text;
       const rowOf = (word) => rows.find((r) => r.label.includes(`"${word}`));
-      const passes = ['edge-pass', 'edge-large', 'edge-bold'];
+      const passes = ['edge-pass', 'edge-large', 'edge-bold', 'pass-behind-opaque', 'portal-pass'];
       const fails = [
+        'fail-behind-opaque',
+        'portal-fail',
         'edge-fail',
         'edge-almost',
         'edge-notlarge',

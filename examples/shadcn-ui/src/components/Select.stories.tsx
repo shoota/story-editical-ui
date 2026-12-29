@@ -17,7 +17,7 @@ const meta = {
   render: (args) => (
     <div className="flex h-72 items-start">
       <Select {...args}>
-        <SelectTrigger className="w-[180px]">
+        <SelectTrigger className="w-[180px]" aria-label="Fruit">
           <SelectValue placeholder="Select a fruit" />
         </SelectTrigger>
         <SelectContent>

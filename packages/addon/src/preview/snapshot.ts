@@ -20,6 +20,7 @@ import {
   safeUrl,
   snapshotNotes,
 } from '../shared/snapshot.ts';
+import { isBesideRoot } from './portals.ts';
 
 // The markup of what a story draws now with the style it is drawn with written on each element
 // (feature `htmlSnapshot`), so that it looks the same with none of the page's stylesheets.
@@ -675,17 +676,6 @@ function blankPage() {
   return frame;
 }
 
-const NOT_DRAWN_TAGS = new Set([
-  'script',
-  'style',
-  'noscript',
-  'template',
-  'head',
-  'title',
-  'meta',
-  'link',
-]);
-
 /**
  * What the page draws in the body beside the story's root: a dialog, a popover, a menu and a
  * tooltip are drawn there, by a portal, and a copy of the root has none of them. Counted by the
@@ -694,16 +684,7 @@ const NOT_DRAWN_TAGS = new Set([
 function drawnOutside(root: Element): number {
   let count = 0;
   for (const child of document.body.children) {
-    if (
-      child.contains(root) ||
-      child.hasAttribute('data-se-ui') ||
-      NOT_DRAWN_TAGS.has(child.localName) ||
-      child.classList.contains('sb-wrapper') ||
-      child.id === 'storybook-docs' ||
-      child.id === 'storybook-highlights-root'
-    ) {
-      continue;
-    }
+    if (!isBesideRoot(child, root)) continue;
     const box = child.getBoundingClientRect();
     if (box.width > 0 && box.height > 0 && getComputedStyle(child).display !== 'none') count++;
   }

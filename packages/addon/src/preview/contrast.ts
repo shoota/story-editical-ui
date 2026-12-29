@@ -1,3 +1,4 @@
+import { isBesideRoot } from './portals.ts';
 import {
   composite,
   type ContrastReport,
@@ -248,8 +249,15 @@ export function scanContrast(storyId: string, mount: Mount, options: ScanOptions
       el.closest('svg') !== null
     );
   };
-  const overlapAt = (element: Element, x: number, y: number) => {
-    const stack = document.elementsFromPoint(x, y).filter((el) => !el.closest(`[${UI_ATTR}]`));
+  /**
+   * `opaque` is the layer of the text's own chain that is opaque there, when there is one: what is
+   * behind it (a scrim under a dialog's panel, the page under a card) is hidden by it and is not
+   * looked at
+   */
+  const overlapAt = (element: Element, x: number, y: number, opaque?: Element) => {
+    const all = document.elementsFromPoint(x, y).filter((el) => !el.closest(`[${UI_ATTR}]`));
+    const floor = opaque ? all.indexOf(opaque) : -1;
+    const stack = floor === -1 ? all : all.slice(0, floor + 1);
     const own = stack.findIndex((el) => element.contains(el));
     // The text's own box does not take the point (`pointer-events: none`, or covered by a box
     // that does): where it sits in the stack is not known
@@ -273,23 +281,32 @@ export function scanContrast(storyId: string, mount: Mount, options: ScanOptions
   const texts: { element: Element; node: Text }[] = [];
   const seen = new Set<Element>();
   let truncated = false;
-  const walker = document.createTreeWalker(mount.root, NodeFilter.SHOW_TEXT);
+  // The story's root, and what a portal drew beside it on the body (a dialog, a popover, a tooltip)
+  const tops: Element[] = [];
+  for (const child of document.body.children) {
+    if (child.contains(mount.root)) tops.push(mount.root);
+    else if (isBesideRoot(child, mount.root)) tops.push(child);
+  }
+  if (tops.length === 0) tops.push(mount.root);
   let visited = 0;
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    // A page of many nodes with no text in them is walked within the same limits as one with much
-    if (++visited > MAX_VISITED || (visited % 500 === 0 && late())) {
-      truncated = true;
-      break;
+  scan: for (const top of tops) {
+    const walker = document.createTreeWalker(top, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      // A page of many nodes with no text in them is walked within the same limits as one with much
+      if (++visited > MAX_VISITED || (visited % 500 === 0 && late())) {
+        truncated = true;
+        break scan;
+      }
+      const parent = node.parentElement;
+      if (!parent || seen.has(parent) || !node.nodeValue || !/\S/.test(node.nodeValue)) continue;
+      if (SKIP_TAGS.has(parent.localName)) continue;
+      seen.add(parent);
+      if (texts.length >= MAX_SCANNED) {
+        truncated = true;
+        break scan;
+      }
+      texts.push({ element: parent, node: node as Text });
     }
-    const parent = node.parentElement;
-    if (!parent || seen.has(parent) || !node.nodeValue || !/\S/.test(node.nodeValue)) continue;
-    if (SKIP_TAGS.has(parent.localName)) continue;
-    seen.add(parent);
-    if (texts.length >= MAX_SCANNED) {
-      truncated = true;
-      break;
-    }
-    texts.push({ element: parent, node: node as Text });
   }
 
   let passing = 0;
@@ -370,7 +387,13 @@ export function scanContrast(storyId: string, mount: Mount, options: ScanOptions
     // sticky bar, a picture behind it). Only for text that is on the screen: `elementsFromPoint`
     // does not see the rest, which is counted
     const onScreen = rect.left >= 0 && rect.top >= 0 && x < innerWidth && y < innerHeight;
-    if (!reason && onScreen && overlapAt(element, x, y)) reason = 'covered';
+    if (
+      !reason &&
+      onScreen &&
+      overlapAt(element, x, y, settled ? layers[layers.length - 1]!.element : undefined)
+    ) {
+      reason = 'covered';
+    }
 
     if (reason || !foreground) {
       unknownRow(element, reason ?? 'color');
