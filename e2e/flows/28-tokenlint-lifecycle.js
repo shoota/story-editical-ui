@@ -24,11 +24,11 @@ async (page) => {
       const tool = page.getByRole('button', { name: 'Edit mode (toolbar)' });
       await page.setViewportSize({ width: 1440, height: 1000 });
 
-      const open = async (story, ready = '#tl-stage') => {
+      const open = async (story, ready = '#tl-stage', wait = 60000) => {
         await page.goto(`http://127.0.0.1:6007/?path=/story/screens-tokenlinttemp--${story}`, { timeout: 60000 });
         await page.evaluate(() => sessionStorage.clear());
         await page.reload();
-        await frame.locator(ready).waitFor({ timeout: 60000 });
+        await frame.locator(ready).waitFor({ timeout: wait });
         await page.waitForTimeout(2500);
         const tab = page.getByRole('tab', { name: 'Story Editor' });
         if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click();
@@ -201,7 +201,8 @@ async (page) => {
       expect('and the next check works', (await panel.getByLabel('Coverage').count()) === 1);
 
       // ---- a page that is slow to read -------------------------------------------------------------------------------------------
-      await open('slow', '#tl-stress');
+      // The page itself takes 19 s to show in Chromium and 92 s in WebKit (30,000 rules with :has() on 3,000 elements)
+      await open('slow', '#tl-stress', 240000);
       const t0 = Date.now();
       await check();
       const ms = Date.now() - t0;

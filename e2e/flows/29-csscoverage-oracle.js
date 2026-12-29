@@ -51,11 +51,16 @@ async (page) => {
       const install = () =>
         frame.locator('body').evaluate(() => {
           const props = [...getComputedStyle(document.documentElement)].filter((p) => !p.startsWith('--'));
+          // The pseudo-elements are read in Chromium only: WebKit answers getComputedStyle(el, '::before') with another
+          // `display` (inline, then block) once any rule is written for that pseudo-element, which the injection below is, so
+          // the answer moves for a token that nothing reads (seen with `--accent-1` on Radix's button: 3 stories, every
+          // difference was `display` of a pseudo-element)
+          const pseudos = /Chrome\//.test(navigator.userAgent) ? [null, '::before', '::after'] : [null];
           const elements = () => [...document.querySelectorAll('*')].filter((el) => !el.closest('[data-se-ui]') && el.id !== 'cc-oracle');
           const snapshot = () => {
             const parts = [];
             for (const el of elements()) {
-              for (const pseudo of [null, '::before', '::after']) {
+              for (const pseudo of pseudos) {
                 const cs = getComputedStyle(el, pseudo);
                 let text = '';
                 for (const p of props) text += `${p}:${cs.getPropertyValue(p)};`;

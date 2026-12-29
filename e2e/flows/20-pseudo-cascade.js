@@ -93,6 +93,11 @@ async (page) => {
           .fx-dis:disabled { color: rgb(11, 11, 11); background-color: rgb(11, 11, 11); }
           .fx-class\\:hover { color: rgb(12, 12, 12); background-color: rgb(12, 12, 12); }
           .fx-focus:focus-visible { color: rgb(13, 13, 13); background-color: rgb(13, 13, 13); }
+          @supports (display: block) { .fx-supports:hover { color: rgb(16, 16, 16); background-color: rgb(16, 16, 16); } }
+          .fx-cwrap { container-type: inline-size; }
+          @container (min-width: 1px) { .fx-container:hover { color: rgb(17, 17, 17); background-color: rgb(17, 17, 17); } }
+          @scope (.fx-scope-root) { .fx-scoped:hover { color: rgb(18, 18, 18); background-color: rgb(18, 18, 18); } }
+          @starting-style { .fx-starting:hover { color: rgb(19, 19, 19); background-color: rgb(19, 19, 19); } }
         `;
         head.append(style);
         const add = (html) => {
@@ -117,6 +122,10 @@ async (page) => {
         add(`<button id="fx-dis" class="fx fx-dis" ${at()}>disabled</button>`);
         add(`<div id="fx-class" class="fx fx-class:hover" ${at()}>class</div>`);
         add(`<div id="fx-focus" class="fx fx-focus" tabindex="0" ${at()}>focus</div>`);
+        add(`<div id="fx-supports" class="fx fx-supports" ${at()}>supports</div>`);
+        add(`<div id="fx-cwrap" class="fx fx-cwrap" ${at()}><div id="fx-container" class="fx-container">container</div></div>`);
+        add(`<div id="fx-scope" class="fx fx-scope-root" ${at()}><div id="fx-scoped" class="fx-scoped">scope</div></div>`);
+        add(`<div id="fx-starting" class="fx fx-starting" ${at()}>starting</div>`);
       });
       await page.waitForTimeout(1500);
 
@@ -174,6 +183,16 @@ async (page) => {
       await compare('late', 'fx-late', hoverOver('fx-late'), unhover, { real: pair(1) });
       await compare('media', 'fx-media', hoverOver('fx-media'), unhover, { real: pair(3) });
       await compare('layer', 'fx-layer', hoverOver('fx-layer'), unhover, { real: pair(4) });
+      // Rules inside the other at-rules that can hold a style rule: the copy is inserted into whatever holds the original
+      await compare('@supports', 'fx-supports', hoverOver('fx-supports'), unhover, { real: pair(16) });
+      await compare('@container', 'fx-container', hoverOver('fx-container'), unhover, { real: pair(17) });
+      await compare('@scope', 'fx-scoped', hoverOver('fx-scoped'), unhover, { real: pair(18) });
+      // `@starting-style` holds the style an element has before its first update, not one for a state: the rule is not
+      // met by a real hover, and a copy of it is not either (nothing changes in either way)
+      await compare('@starting-style', 'fx-starting', hoverOver('fx-starting'), unhover, {
+        real: 'rgb(0, 0, 0)|rgb(255, 255, 255)',
+        same: true,
+      });
       await compare('where', 'fx-where', hoverOver('fx-where'), unhover, { real: pair(5) });
       await compare('nesting', 'fx-nest', hoverOver('fx-nest'), unhover, { real: pair(8) });
       await compare('list', 'fx-list', hoverOver('fx-list'), unhover, { real: pair(10) });
