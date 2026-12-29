@@ -254,8 +254,15 @@ async (page) => {
         const portal = document.createElement('div');
         portal.id = 'fx-portal';
         portal.style.cssText = 'position:absolute;right:10px;top:200px;width:200px';
-        portal.innerHTML = '<p id="p-pass" style="margin:0;color:#000;background:#fff">portal-pass</p><p id="p-fail" style="margin:0;color:#777;background:#fff">portal-fail</p>';
+        portal.innerHTML = '<p id="p-pass" style="margin:0;color:#000;background:#fff">portal-pass</p><p id="p-fail" style="margin:0;color:#777;background:#fff">portal-fail</p><p id="p-bare" style="margin:0;color:#777">cannot-portal-bare</p>';
         document.body.append(portal);
+        // A text of a portal with no layer of its own, far below the story and the screen: nothing is
+        // under it, so it is read against the canvas
+        const below = document.createElement('p');
+        below.id = 'p-bare-below';
+        below.style.cssText = 'position:absolute;left:10px;top:3200px;margin:0;color:#777';
+        below.textContent = 'portal-bare-below';
+        document.body.append(below);
         // And one that stays where it is when the page scrolls, as a dialog's panel does
         const fixed = document.createElement('div');
         fixed.id = 'fx-portal-fixed';
@@ -296,6 +303,7 @@ async (page) => {
         'fail-behind-opaque',
         'portal-fail',
         'portal-fixed-fail',
+        'portal-bare-below',
         'edge-fail',
         'edge-almost',
         'edge-notlarge',
@@ -325,6 +333,9 @@ async (page) => {
         ['cannot-clip', 'clipped background'],
         ['cannot-fill', 'fill color is not its color'],
         ['cannot-covered', 'drawn over or under'],
+        // A text with no layer of its own, in a portal that is drawn over the story: the story's boxes
+        // are under it, so what it sits on is not known
+        ['cannot-portal-bare', 'drawn over or under'],
         ['cannot-behind', 'drawn over or under'],
         ['cannot-negz', 'drawn over or under'],
         ['cannot-pseudo', 'drawn over or under'],
@@ -360,6 +371,9 @@ async (page) => {
       expect('exempt', aa.exempt === exemptN, aa);
       expect('rows as many as failing', rows.length === fails.length, rows.length);
 
+      // A text in a portal that has no layer of its own, with nothing under it, is read against the canvas
+      expect('a bare text of a portal is read against the canvas', rowOf('portal-bare-below')?.bg === '#ffffff' && rowOf('portal-bare-below')?.fg === '#777777', rowOf('portal-bare-below'));
+
       // The numbers of the edges
       const e = (word) => rowOf(word);
       expect('#777777 on white is 4.47, needs 4.5', Math.abs(e('edge-fail')?.ratio - 4.478) < 0.011 && e('edge-fail')?.required === 4.5 && !e('edge-fail')?.large && e('edge-fail')?.fg === '#777777' && e('edge-fail')?.bg === '#ffffff', e('edge-fail'));
@@ -388,7 +402,7 @@ async (page) => {
       // lie outside the iframe's window
       const below = await frame.locator('body').evaluate(() => {
         const out = [];
-        for (const el of document.querySelectorAll('#storybook-root *')) {
+        for (const el of document.querySelectorAll('#storybook-root *, #p-bare-below')) {
           const own = [...el.childNodes].find((n) => n.nodeType === 3 && /\S/.test(n.nodeValue));
           if (!own) continue;
           // Texts that are not shown are not judged, so they are not counted
@@ -404,9 +418,10 @@ async (page) => {
         return out;
       });
       const offscreenNote = await panel.getByLabel('Off screen').allInnerTexts();
-      expect('the text that was put below the fold is the only one there', below.length === 1 && below[0] === 'edge-below', below);
-      expect('the panel counts the same texts as outside the visible part', offscreenNote.length === 1 && offscreenNote[0].startsWith('1 text is outside'), offscreenNote);
-      expect('nothing was judged on the canvas: each text has a background of its own', (await panel.getByLabel('On the canvas').count()) === 0);
+      expect('the texts that were put below the fold are the ones there (the tail, and the bare text of a portal)', below.length === 2 && below.includes('edge-below') && below.includes('portal-bare-below'), below);
+      expect('the panel counts the same texts as outside the visible part', offscreenNote.length === 1 && offscreenNote[0].startsWith('2 texts are outside'), offscreenNote);
+      const onCanvas = await panel.getByLabel('On the canvas').allInnerTexts();
+      expect('one text was judged on the canvas: the bare text of a portal, the others have a background of their own', onCanvas.length === 1 && onCanvas[0].startsWith('1 text is'), onCanvas);
       // The deep text: its row is there (its path is far over the 400 characters it was once cut to)
       expect('the deep text is listed', rowOf('edge-deep') !== undefined, rows.length);
 
