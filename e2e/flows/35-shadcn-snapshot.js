@@ -131,6 +131,8 @@ async (page) => {
       const size = /\((\d+) x (\d+) px\)/.exec(png ?? '');
       expect('the image is twice the size the status says', size !== null && drawn.width === 2 * Number(size[1]) && drawn.height === 2 * Number(size[2]), [drawn, png]);
       expect('it has ink on it: the borders and the text, and the dark fill of the main button', drawn.ink > 5000 && drawn.dark > 2000, drawn);
+      // A page of white with text and thin borders: 6% of the pixels have ink (a border of 3px on every box, which a copy without the border rule drew, has 23%)
+      expect('and not more than a page of text and thin borders has', drawn.ink < 0.15 * drawn.width * drawn.height, drawn);
 
       out.errors = errors;
       expect('no console errors', errors.length === 0, errors);

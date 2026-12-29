@@ -54,10 +54,12 @@ const BOX_SIZE: ReadonlySet<string> = new Set(['display', 'width', 'height', 'bo
  * cannot tell: what the browser gives the tag there is what the blank page's text has (measured in
  * Chromium). A button, input, select, textarea, option and optgroup reset the color, the font, the
  * letter and word spacing, the line height, the case, the indent and the shadow of the text; a
- * table resets the indent; a `mark` resets the color to black; a `ul`, `ol` and `menu` reset the
- * marker (`disc`, and `circle` when nested in another list). A page that makes one of them inherit
- * (a CSS reset: `button { color: inherit }`, `ul { list-style: none }`) looks, in a blank page,
- * like a tag that inherits anyway, and the value would be left out of the copy
+ * table resets the indent; a `mark` resets the color to black; a `ul` and a `menu` reset the marker
+ * (`disc`, and `circle` when nested in another list; an `ol` is not here: its `decimal` is not what
+ * the blank page's text has, so the tag's value is not mistaken for an inherited one). A page that
+ * makes one of them inherit (a CSS reset: `button { color: inherit }`, `ul { list-style: none }`)
+ * looks, in a blank page, like a tag that inherits anyway, and the value would be left out of the
+ * copy
  */
 const RESETS_INHERITED: ReadonlySet<string> = new Set([
   'button',
@@ -69,7 +71,6 @@ const RESETS_INHERITED: ReadonlySet<string> = new Set([
   'table',
   'mark',
   'ul',
-  'ol',
   'menu',
 ]);
 

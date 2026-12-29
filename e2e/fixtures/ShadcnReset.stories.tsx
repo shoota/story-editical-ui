@@ -21,7 +21,15 @@ export const Default: StoryObj = {
             <li>Nested too</li>
           </ul>
         </li>
-        <li>Two</li>
+        <li>
+          Two
+          <ol>
+            <li>Ordered in a list</li>
+          </ol>
+          <menu>
+            <li>A menu in a list</li>
+          </menu>
+        </li>
       </ul>
       <ol>
         <li>

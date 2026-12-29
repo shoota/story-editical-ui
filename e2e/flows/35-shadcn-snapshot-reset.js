@@ -4,7 +4,9 @@
 // in the browser (a button's text is black, a nested list has circles), so a copy that leaves out a
 // value because the parent has it shows the browser's value in a page that has no reset. Needs
 // e2e/fixtures/ShadcnReset.stories.tsx copied into examples/shadcn-ui/src/screens/ (and deleted
-// after) and the dev server of `examples/shadcn-ui` on port 6008. Writes no file.
+// after) and the dev server of `examples/shadcn-ui` on port 6008, started after the copy (Tailwind
+// writes the classes of a file that was there when the server started, and the page's reset is
+// what the flow is about). Writes no file.
 //
 // The oracle shares no code with the feature: for every element of the canvas, the computed values
 // of the properties below are read; the copy is put in a blank page and the same values are read
@@ -80,7 +82,7 @@ async (page) => {
       expect('(the canvas: a button has its parent\'s color)', find(original, 'button').values.color === parentColor && parentColor !== 'rgb(0, 0, 0)', [find(original, 'button').values.color, parentColor]);
       expect('(the canvas: a button, a field and a select have their parent\'s letter spacing)', ['button', 'input', 'select', 'textarea'].every((t) => find(original, t).values['letter-spacing'] === spacing) && spacing !== 'normal', spacing);
       expect('(the canvas: a mark has its parent\'s color)', find(original, 'mark').values.color === parentColor, find(original, 'mark').values.color);
-      expect('(the canvas: the lists have no marker, nested or not)', original.filter((e) => e.tag === 'ul' || e.tag === 'ol').every((e) => e.values['list-style-type'] === 'none') && original.filter((e) => e.tag === 'ul').length === 3, original.filter((e) => e.tag === 'ul' || e.tag === 'ol').map((e) => e.values['list-style-type']));
+      expect('(the canvas: the lists have no marker, nested or not)', original.filter((e) => /^(ul|ol|menu)$/.test(e.tag)).every((e) => e.values['list-style-type'] === 'none') && original.filter((e) => e.tag === 'ul').length === 3 && original.filter((e) => e.tag === 'ol').length === 2 && original.filter((e) => e.tag === 'menu').length === 1, original.filter((e) => /^(ul|ol|menu)$/.test(e.tag)).map((e) => e.tag + ':' + e.values['list-style-type']));
 
       // The comparison itself
       const differences = [];
