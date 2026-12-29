@@ -9,6 +9,7 @@ See [docs/design.md](docs/design.md) for the design and verification results, an
 npm install
 npm run storybook         # http://127.0.0.1:6006 (a small hand-written design system)
 npm run storybook:radix   # http://127.0.0.1:6007 (Radix Themes, a design system from npm)
+npm run storybook:shadcn  # http://127.0.0.1:6008 (shadcn/ui on Tailwind CSS v4, components copied into the project)
 npm test
 npm run typecheck
 ```
@@ -53,6 +54,8 @@ Open the **Story Editor** panel (the example puts it on the right).
 | See the story in every theme (optional) | Turn on `features: { themeMatrix: true }` (the Radix example does). The "Themes" button in the toolbar opens a view with the story as it loads and in each theme the style sheets define (a value of an attribute such as `data-theme`, or a class such as `.dark`), side by side. The theme is put on the page of each frame once the story has rendered, and each frame says whether it differs from the page's own look. Rules that wait for the system's color scheme (`prefers-color-scheme`) are counted and cannot be shown. Nothing is saved. [docs/design.md §3.22](docs/design.md#322-the-story-in-every-theme-themematrix) |
 | Check the contrast of the texts (optional) | Turn on `features: { contrast: true }` (the Radix example does). The "Contrast" section checks every text of the story at WCAG AA or AAA from the computed colors: the ones that fail are outlined on the canvas and listed with their ratio, and a color token that would pass can be applied with one click (an ordinary edit, saved only when you save). A text over an image or gradient, under an opacity, a filter or a blend mode, or with something painted over or under it is counted as "cannot be told" with the reason, never given a guessed ratio. [docs/design.md §3.20](docs/design.md#320-contrast-of-the-storys-texts-contrast) |
 | Try it on a design system from npm | `npm run storybook:radix` starts a second example that uses [Radix Themes](https://www.radix-ui.com/themes) as it comes from the package: its 1,200 tokens, its classes (the breakpoint ones too), and its components on a design page, with `Callout.Root` and `Callout.Text` as parts of one component. What it showed and what it still cannot do: [docs/design.md §3.18](docs/design.md#318-a-second-example-on-a-design-system-from-npm-radix-themes) |
+| Try it on shadcn/ui and Tailwind CSS v4 | `npm run storybook:shadcn` starts a third example: the shadcn/ui components are copied into `examples/shadcn-ui/src/components/ui` (as `npx shadcn add` does), styled by Tailwind utility classes and oklch tokens. It has three design pages (`Screens/Sign in`, `Screens/Pricing`, `Screens/Settings`) built from those components, and every optional feature is on. What it showed is in [docs/design.md](docs/design.md#334-a-third-example-on-shadcnui-and-tailwind-css-v4) |
+| Try it without installing anything | The shadcn/ui example is also built as a static Storybook and published on GitHub Pages: <https://shoota.github.io/story-editical-ui/>. Editing in the browser works there (edit mode, classes, tokens, layout, text, Layers, design pages, "Copy as HTML"); saving to files, the AI agent and the optional features need `npm run storybook:shadcn`. See [docs/pages.md](docs/pages.md) |
 | Copy a component to another story | In edit mode, select an element, click "Copy component" (or press Cmd/Ctrl+C), open another story, and click "Paste into this story" (or press Cmd/Ctrl+V). The component is added after what that story renders, and the story file is rewritten (dev server only) |
 | Save edits | "Save to this story" (writes to `parameters.storyEditor` in the story file) |
 | Ask the AI | Write an instruction and click "Run". If an element is selected, its location is passed too |
@@ -102,7 +105,10 @@ addons: [
 packages/addon/      The addon itself (manager / preview / preset) and tests
 examples/react-vite/ A Storybook for manual verification (a small hand-written design system)
 examples/radix-themes/ A second Storybook on a real design system from npm (Radix Themes)
+examples/shadcn-ui/  A third Storybook on shadcn/ui and Tailwind CSS v4; its static build is the sample site
+scripts/             deploy-pages.sh builds the sample site and publishes it to the gh-pages branch
 docs/design.md       Investigation, design, and verification results
+docs/pages.md        The sample site on GitHub Pages: what it is, what works there, how it is published
 docs/roadmap.md      Plan, specification of the next features, security rules
 e2e/flows/           Browser interaction scripts for verification (for Playwright MCP's `browser_run_code_unsafe`)
 ```
