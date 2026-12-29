@@ -108,7 +108,7 @@ async (page) => {
       const seen = await inspect(markup);
       out.data.tags = seen.tags;
       expect('the copy has no handler, no style or link element, no object, embed, iframe or script, no way to load but an address that is http, https or an image', seen.bad.length === 0 && seen.active === 0, seen);
-      const DRAWN = ['a', 'area', 'div', 'form', 'img', 'input', 'map', 'p', 'rect', 'span', 'svg', 'text', 'textarea'];
+      const DRAWN = ['a', 'annotation-xml', 'area', 'canvas', 'div', 'form', 'img', 'input', 'map', 'math', 'mglyph', 'mtext', 'option', 'p', 'rect', 'slot', 'span', 'svg', 'text', 'textarea'];
       expect('and only elements that draw something: the story had a script, a style, a link, a meta, an object and an embed as well', JSON.stringify(seen.tags) === JSON.stringify(DRAWN), seen.tags);
       expect('the links that are not fine have no address, the fine one has', !/javascript:/i.test(markup) && !/data:text/i.test(markup) && /href="https:\/\/example\.com\/fine"/.test(markup));
       expect('the object and the embed are boxes that say what they were', /data-snapshot-omitted="object"/.test(markup) && /data-snapshot-omitted="embed"/.test(markup));
@@ -119,7 +119,7 @@ async (page) => {
           file: doc.querySelector('input[type=file]')?.getAttribute('value') ?? null,
           fileKept: doc.querySelector('input[type=file]') !== null,
           long: doc.querySelector('input[aria-label="long value"]')?.getAttribute('value')?.length ?? null,
-          typed: doc.querySelector('textarea')?.textContent ?? null,
+          typed: doc.querySelector('textarea[aria-label="typed notes"]')?.textContent ?? null,
           area: doc.querySelector('area')?.getAttribute('href') ?? null,
           unsafeImg: doc.querySelector('img[alt="unsafe source"]')?.hasAttribute('src') ?? null,
           imageInput: doc.querySelector('input[type=image]')?.hasAttribute('src') ?? null,
@@ -134,6 +134,17 @@ async (page) => {
       expect('an image whose source is not an address that may be kept has no source, and an input that is an image has none', parts.unsafeImg === false && parts.imageInput === false, [parts.unsafeImg, parts.imageInput]);
       expect('an SVG attribute that has a url( is rewritten as one is anywhere: the address that is kept is written as a string, the one that is not is not written', JSON.stringify(parts.fills.slice(-2)) === JSON.stringify([null, 'url("http://127.0.0.1:6099/paint.svg#p")']), parts.fills);
       // Elements that markup cannot make, and what a serializer would write out as it was given
+      expect('a formula keeps the attributes that lay it out (display, mathvariant) and none that loads, runs or makes a place where a parser reads HTML (href, a handler, definitionURL, encoding)', /<math[^>]* display="block"/.test(markup) && /<mtext[^>]* mathvariant="bold"/.test(markup) && !/mathhref|mathclick|definition|encoding=/i.test(markup), markup.match(/<math[^>]*>/)?.[0]);
+      // A formula (built in its namespaces, with HTML and MathML elements that are raw text in HTML inside it): what the parser makes of the copy has no image of theirs and no handler
+      const formula = await p.evaluate((markup) => {
+        const doc = new DOMParser().parseFromString(`<!doctype html><body>${markup}`, 'text/html');
+        const math = doc.querySelector('math');
+        return { found: math !== null, images: [...(math?.querySelectorAll('img') ?? [])].length, tags: [...new Set([...(math?.querySelectorAll('*') ?? [])].map((e) => `${e.namespaceURI?.endsWith('MathML') ? 'm' : 'h'}:${e.localName}`))].sort(), text: math?.textContent ?? null, body: doc.body.textContent ?? '' };
+      }, markup);
+      out.data.formula = { ...formula, text: undefined, body: undefined };
+      expect('the formula is in the copy as a formula, and nothing in it made an image: the strings are text (escaped), and what is raw text in HTML is not copied', formula.found && formula.images === 0 && !/<img[^>]*(?:xmp|noembed|noframes|style|title|textarea|text)\.png/.test(markup) && !/<(?:xmp|noembed|noframes)/i.test(markup), formula);
+      // (what a parser makes of a formula that has an HTML `div` in a MathML element that is not a text place is not what was built: the `div` ends the formula, and what follows is outside it. That is a parser's way, and the copy is read as it is here)
+      expect('what is in a formula is its own tags, the divs and the text areas, and the elements of the other namespaces that have the names of an HTML element (a text area, a slot, a canvas) are copied with their text, and nothing stopped the copy', formula.tags.every((t) => /^(m:(mtext|mglyph|annotation-xml|textarea|slot|canvas|option|a|img|input)|h:div|h:textarea)$/.test(t)) && /in a formula/.test(formula.text ?? '') && ['textarea', 'slot', 'canvas', 'option'].every((n) => (formula.body ?? '').includes(`a ${n} in a formula`) && (formula.body ?? '').includes(`a ${n} in an SVG`)), formula.tags);
       expect('raw text is not in the copy (a text with markup in it would end the element that holds it)', !/<\/xmp|xmp\.png|noembed\.png|<xmp|<noembed/i.test(markup), markup.match(/.{20}xmp.{20}/i)?.[0]);
       expect('an element written with capitals is looked up as it is parsed: not copied', !/SCRIPT|STYLE|upper\.css/.test(markup), markup.match(/.{20}(?:SCRIPT|STYLE).{20}/)?.[0]);
       expect('an SVG element with a capital is not copied either', !/svgScript/.test(markup));

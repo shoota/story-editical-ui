@@ -308,6 +308,42 @@ function Made() {
     rect.setAttribute('width', '10');
     rect.setAttribute('height', '10');
     rect.setAttribute('fill', '\\75rl(javascript:window.__pwn=1)');
+    // A formula: the parser reads a few HTML names inside it as elements of another namespace, so what
+    // is raw text in HTML (`xmp`, `noembed`, `noframes`) is not, and a copy that is parsed again could
+    // turn text into markup. Each has a string in it that is an image with a handler
+    const mathNs = 'http://www.w3.org/1998/Math/MathML';
+    const evil = (name: string) =>
+      `</${name}><img src="http://127.0.0.1:6099/${name}.png" onerror="window.__pwn='${name}'">`;
+    const math = add(host, mathNs, 'math');
+    const mtext = add(math, mathNs, 'mtext', 'in a formula');
+    const glyph = add(mtext, mathNs, 'mglyph');
+    const annotation = add(math, mathNs, 'annotation-xml');
+    // Attributes that a formula takes: the one that lays it out is kept, the ones that load, run or make
+    // a place where a parser reads HTML (`encoding`) are not
+    math.setAttribute('display', 'block');
+    math.setAttribute('href', "javascript:window.__pwn='mathhref'");
+    math.setAttribute('onclick', "window.__pwn='mathclick'");
+    math.setAttribute('definitionURL', 'http://127.0.0.1:6099/definition');
+    annotation.setAttribute('encoding', 'text/html');
+    mtext.setAttribute('mathvariant', 'bold');
+    for (const holder of [glyph, annotation, mtext]) {
+      for (const name of ['xmp', 'noembed', 'noframes', 'style', 'title', 'textarea']) {
+        add(holder, html, name, evil(name));
+        add(holder, mathNs, name, evil(name));
+      }
+      add(
+        holder,
+        html,
+        'div',
+        '<img src="http://127.0.0.1:6099/text.png" onerror="window.__pwn=\'text\'">',
+      );
+    }
+    // Elements of another namespace that have the name of an HTML element that has a value, slotted
+    // nodes or a picture (`textarea`, `slot`, `canvas`): they have none of them, and are copied as they are
+    for (const name of ['textarea', 'slot', 'canvas', 'img', 'input', 'option', 'a']) {
+      add(math, mathNs, name, `a ${name} in a formula`);
+      add(svg, svgNs, name, `a ${name} in an SVG`);
+    }
     return () => made.forEach((el) => el.remove());
   }, []);
   return <div ref={ref} data-testid="snap-made" />;

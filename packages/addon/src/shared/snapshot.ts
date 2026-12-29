@@ -463,6 +463,37 @@ const HTML_ATTRIBUTES: ReadonlySet<string> = new Set([
   'abbr',
 ]);
 
+/**
+ * The attributes of a MathML element that decide how it is laid out (`display="block"` makes a
+ * formula a block with a larger fraction; `linethickness` is the bar of a fraction). None of them
+ * names an address or runs anything. Not here: `href`, `encoding` (it makes an `annotation-xml` a
+ * place where a parser reads HTML), `definitionURL`, a handler, `style`, `class`
+ */
+const MATHML_ATTRIBUTES: ReadonlySet<string> = new Set([
+  'display',
+  'displaystyle',
+  'scriptlevel',
+  'mathvariant',
+  'columnspan',
+  'rowspan',
+  'form',
+  'fence',
+  'separator',
+  'stretchy',
+  'symmetric',
+  'largeop',
+  'movablelimits',
+  'accent',
+  'accentunder',
+  'linethickness',
+  'lspace',
+  'rspace',
+  'minsize',
+  'maxsize',
+  'depth',
+  'voffset',
+]);
+
 /** Which attributes of an SVG element are never kept (a handler, a style, a way to load) */
 const SVG_NOT_KEPT =
   /^(?:on|style$|class$|src$|srcdoc$|data$|href$|xlink|xmlns|xml:|slot$|part$|is$)/i;
@@ -471,8 +502,9 @@ const SVG_NOT_KEPT =
  * Whether an element's attribute is kept. The URL attributes (`href`, `src`) are not decided here:
  * they are kept when `safeUrl` says so, and by the code that reads the element
  */
-export function keepAttribute(name: string, svg: boolean): boolean {
+export function keepAttribute(name: string, svg: boolean, mathml = false): boolean {
   if (svg) return /^[A-Za-z][A-Za-z0-9-]*$/.test(name) && !SVG_NOT_KEPT.test(name);
+  if (mathml && MATHML_ATTRIBUTES.has(name)) return true;
   return HTML_ATTRIBUTES.has(name) || /^aria-[a-z-]+$/.test(name);
 }
 

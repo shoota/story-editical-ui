@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { declarations } from '../src/preview/snapshot.ts';
+import { readFileSync } from 'node:fs';
+import { declarations, RESETS_INHERITED } from '../src/preview/snapshot.ts';
 import { defaultFeatures, resolveFeatures } from '../src/shared/features.ts';
 import {
   cleanCssValue,
@@ -564,6 +565,36 @@ describe('which attributes are kept', () => {
     assert.equal(keepAttribute('aria', false), false);
   });
 
+  test('of a MathML element: the ones that lay it out, and none that names an address or runs', () => {
+    for (const name of [
+      'display',
+      'displaystyle',
+      'mathvariant',
+      'linethickness',
+      'stretchy',
+      'scriptlevel',
+    ]) {
+      assert.equal(keepAttribute(name, false, true), true, name);
+      assert.equal(keepAttribute(name, false), false, `${name} of an HTML element`);
+    }
+    for (const name of [
+      'href',
+      'encoding',
+      'definitionURL',
+      'definitionurl',
+      'onclick',
+      'onload',
+      'style',
+      'class',
+      'src',
+      'xlink:href',
+      'xmlns',
+      'data-x',
+    ]) {
+      assert.equal(keepAttribute(name, false, true), false, name);
+    }
+  });
+
   test('of an HTML element: not what runs, styles, loads, or belongs to the editor or the framework', () => {
     for (const name of [
       'style',
@@ -1106,6 +1137,33 @@ describe('which styles the copy of an element writes', () => {
     );
   });
 
+  test("an outline of no width is written with its width: its default is 3px, a border's is 0", () => {
+    // An outline and a column rule keep the width `medium` (3px) in the computed style when their
+    // style is `none`, so `outline: 0 solid` is written as it is (a border of no style computes to 0px
+    // and is the one that needs a rule). Measured in Chromium
+    const text = written(
+      { 'outline-width': '0px', 'outline-style': 'solid', 'outline-color': 'rgb(1, 2, 3)' },
+      { 'outline-width': '3px', 'outline-style': 'none', 'outline-color': 'rgb(1, 2, 3)' },
+      {},
+    );
+    assert.ok(text.includes('outline-width:0px;') && text.includes('outline-style:solid;'), text);
+  });
+
+  test('a hidden border is written with its style: it takes the place of the borders next to it', () => {
+    // In a table that collapses its borders `hidden` wins over a solid border of the next cell, so a
+    // copy that left the style out would show that border. Its computed width is 0px, like a reset's
+    const text = written(
+      {
+        'border-top-width': '0px',
+        'border-top-style': 'hidden',
+        'border-top-color': 'rgb(1, 2, 3)',
+      },
+      { 'border-top-width': '0px', 'border-top-style': 'none' },
+      {},
+    );
+    assert.ok(text.includes('border-top-style:hidden;'), text);
+  });
+
   test('a border that has no width writes no style and no color', () => {
     // A reset writes `border: 0 solid` on every element. The copy would give a style the browser's
     // `medium` width (3px) if only the style were written
@@ -1132,6 +1190,28 @@ describe('which styles the copy of an element writes', () => {
         text.includes('border-left-style:solid;') &&
         text.includes('border-left-color:oklch(0.922 0 0);'),
       text,
+    );
+  });
+
+  test('the set of tags that reset what they inherit is the one that the browser probe holds', () => {
+    // e2e/flows/34-snapshot-reset-set.js probes every HTML tag in a blank page and asserts that the
+    // tags with a property that a blank page cannot tell from inheriting are exactly these; its
+    // copy of the list and of the inherited properties has to be this code's
+    const flow = readFileSync(
+      new URL('../../../e2e/flows/34-snapshot-reset-set.js', import.meta.url),
+      'utf8',
+    );
+    const listed =
+      /RESETS_INHERITED begin\s*const EXPECTED = (\[.*?\]);\s*\/\/ RESETS_INHERITED end/s.exec(
+        flow,
+      );
+    assert.ok(listed, 'the flow has the list between its markers');
+    assert.deepEqual(JSON.parse(listed[1]!).sort(), [...RESETS_INHERITED].sort());
+    const props = /const PROPS = (\[.*?\]);/s.exec(flow);
+    assert.ok(props, 'the flow has the list of properties');
+    assert.deepEqual(
+      JSON.parse(props[1]!),
+      SNAPSHOT_PROPERTIES.filter((p) => p.inherited).map((p) => p.name),
     );
   });
 });
