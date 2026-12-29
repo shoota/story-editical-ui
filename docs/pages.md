@@ -50,7 +50,8 @@ scripts/deploy-pages.sh --build  # build and check only; prints the folder that 
   ("Publish the sample site from <sha>"); it never forces a push. `COMMIT_TRAILER` adds a line to the commit message.
   The commit has the author that git is configured with (`user.name` and `user.email`, or `GIT_AUTHOR_NAME` and the
   like, which is how a CI job gives one); the script makes none up, and git stops it with "Author identity unknown"
-  where there is none.
+  where there is none (without `user.useConfigOnly`, which the script sets, git would have made a name and an address from
+  the login and the host name: tried in a repository with no configuration, it gave `<login>@<host>.local`).
 - **A sub-path.** A project site is served under `/<repository>/`; Storybook's build uses relative addresses, and flow
   `e2e/flows/35-shadcn-static.js` checks the build served under `/story-editical-ui/`: every request goes to the same
   origin under that path and none fails.

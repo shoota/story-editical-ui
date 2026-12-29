@@ -20,8 +20,9 @@
 //      text nodes, and a long text makes a card taller
 //   8. The theme matrix on a story whose content is drawn in a portal
 //   9. A portal story: token lint reads what is drawn beside the root (a rule that only an element
-//      on the body has is counted, with controls for a rule no element has and for the same element
-//      inside the root), and a token suggestion of the contrast check, for a text that is in a
+//      on the body has is counted, with controls for a rule no element has, for the same element
+//      inside the root and for both; the `style` attribute of a select's viewport is counted and
+//      its row selects the element), and a token suggestion of the contrast check, for a text that is in a
 //      portal, is applied and gives the ratio that it names
 async (page) => {
   const out = { failed: [], data: {} };
@@ -476,10 +477,19 @@ async (page) => {
       await frame.locator('body').evaluate(() => document.querySelector('#storybook-root').append(document.querySelector('.lint-probe')));
       await page.waitForTimeout(500);
       const lintRoot = await lintAll();
-      out.data.portalLint = { base: lintBase, styleOnly: lintStyle, onBody: lintBody, inRoot: lintRoot, closedRules };
+      // An element on the body again, with the one in the root still there: a rule is counted once
+      await frame.locator('body').evaluate(() => {
+        const el = document.createElement('div');
+        el.className = 'lint-probe';
+        el.textContent = 'probe too';
+        document.body.append(el);
+      });
+      await page.waitForTimeout(500);
+      const lintBoth = await lintAll();
+      out.data.portalLint = { base: lintBase, styleOnly: lintStyle, onBody: lintBody, inRoot: lintRoot, inBoth: lintBoth, closedRules };
       expect(
-        'token lint counts a rule only when an element has it: not with none, once with one on the body, and once with one in the root',
-        Number.isFinite(lintBase) && lintStyle === lintBase && lintBody === lintBase + 1 && lintRoot === lintBase + 1,
+        'token lint counts a rule only when an element has it: not with none, once with one on the body, once with one in the root, and once with both',
+        Number.isFinite(lintBase) && lintStyle === lintBase && lintBody === lintBase + 1 && lintRoot === lintBase + 1 && lintBoth === lintBase + 1,
         out.data.portalLint,
       );
       // The open dialog has far more rules that apply than the closed one, which has its trigger only
@@ -491,6 +501,44 @@ async (page) => {
         lintRules >= closedRules + 10 && openDeclarations >= lintBase + 10,
         { closedRules, closedDeclarations: lintBase, open: out.data.portalLint.open },
       );
+
+      // The `style` attributes of what a portal draws are read too, and a row's example selects the element.
+      // Radix's open select writes `margin-top: 10px` on its viewport, outside the root, and 10px is the value of --radius
+      await open('shadcn-select--closed');
+      await panel.getByRole('button', { name: /^Check (tokens|again)/ }).first().click();
+      await page.waitForTimeout(2500);
+      const closedInline = await text('Token lint');
+      expect('the closed select has no inline style to count', /Inline styles: nothing to count/.test(closedInline), closedInline.slice(0, 300));
+      await open('shadcn-select--open');
+      await frame.locator('[data-slot="select-item"]').first().waitFor({ timeout: 30000 });
+      const inlineOnPage = await frame.locator('body').evaluate(() => {
+        const found = [...document.querySelectorAll('[style]')].filter((e) => e.style.marginTop === '10px');
+        const probe = document.createElement('div');
+        probe.style.cssText = 'position:fixed;width:var(--radius)';
+        document.body.append(probe);
+        const radius = getComputedStyle(probe).width;
+        probe.remove();
+        // The label that the editor gives an element: its tag, its first two classes and the first 24 characters of its text
+        const label = (e) => {
+          const text = e.textContent.replace(/\s+/g, ' ').trim();
+          return `${e.localName}${[...e.classList].slice(0, 2).map((c) => '.' + c).join('')}${text ? ` "${text.length > 24 ? text.slice(0, 24) + '\u2026' : text}"` : ''}`;
+        };
+        return { count: found.length, onBody: found.every((e) => e.parentElement === document.body), label: found[0] && label(found[0]), radius };
+      });
+      expect('the open select has one element with an inline margin-top of 10px, a child of the body, and --radius is 10px', inlineOnPage.count === 1 && inlineOnPage.onBody && inlineOnPage.radius === '10px', inlineOnPage);
+      await panel.getByRole('button', { name: /^Check (tokens|again)/ }).first().click();
+      await page.waitForTimeout(2500);
+      const openInline = await text('Token lint');
+      out.data.portalInline = openInline.slice(0, 520);
+      expect(
+        'token lint counts that inline style and reports it: 10px is --radius, in margin-top',
+        /Inline styles: 0% \(0 of 1 declaration use a token\)/.test(openInline) && /1 written-out value equals a token/.test(openInline) && /10px/.test(openInline) && /--radius/.test(openInline) && /margin-top/.test(openInline),
+        openInline.slice(0, 520),
+      );
+      await section('Token lint').getByRole('button').filter({ hasText: /^div/ }).first().click();
+      await page.waitForTimeout(1000);
+      const selected = await panel.innerText();
+      expect('the row\'s example selects the portal\'s element: the panel names it by the label that the page\'s element has', inlineOnPage.label.length > 5 && selected.includes(inlineOnPage.label), { label: inlineOnPage.label, panel: selected.replace(/\n+/g, ' | ').slice(0, 300) });
 
       await open('shadcn-dialog--open');
       await editMode(true);

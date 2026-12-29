@@ -93,8 +93,9 @@ $COMMIT_TRAILER"; fi
 # The commit is made by whoever runs this, as the commits of this repository are (a fresh clone has
 # no identity of its own, so the configured one is passed on). Where none is configured (a CI job
 # gives its identity through GIT_AUTHOR_NAME and the like) nothing is passed, and nothing is made up:
-# git says "Author identity unknown" and the script stops
-identity=()
+# git would build one from the login and the host name (`user@host.local`) unless told not to, so
+# it is told not to, and says "Author identity unknown" and the script stops
+identity=(-c user.useConfigOnly=true)
 name="$(git config --get user.name || true)"
 email="$(git config --get user.email || true)"
 if [ -n "$name" ]; then identity+=(-c "user.name=$name"); fi
