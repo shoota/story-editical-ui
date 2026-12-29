@@ -104,6 +104,10 @@ async (page) => {
       expect('j to k (inside a scroller) is 40', JSON.stringify(d.labels) === '["40"]', d.labels);
       await frame.locator('#rl-s').evaluate((e) => { e.scrollTop = 15; });
       await page.waitForTimeout(300);
+      // In Chromium the lines are read as they are, with the pointer where it was. In WebKit they were then measured to
+      // other elements (the labels were 10, 10, 110 and 460, and not 40), so there the pointer is put back on k, which
+      // has moved with the scroll, before they are read: what is held is that the lines follow the boxes
+      if (page.context().browser().browserType().name() !== 'chromium') await at('k');
       d = await drawn();
       const J = await boxOf('j');
       const K = await boxOf('k');

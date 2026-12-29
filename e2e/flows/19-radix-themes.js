@@ -80,7 +80,8 @@ async (page) => {
       );
       expect(
         'the accent color has a color value',
-        light.tokens['--accent-9']?.type === 'color' && /^#/.test(light.tokens['--accent-9'].value),
+        // A hex value, or color(display-p3 ...) where the browser says `(color-gamut: p3)`, which Radix writes for wide displays
+        light.tokens['--accent-9']?.type === 'color' && /^(#|color\(display-p3 )/.test(light.tokens['--accent-9'].value),
         light.tokens['--accent-9'],
       );
       await editMode(true);
@@ -143,7 +144,7 @@ async (page) => {
       out.accent = await page.evaluate(() => window.__tokenEvents);
       expect(
         'a new catalog arrived by itself, with the amber value of --accent-9',
-        out.accent.length >= 1 && out.accent.at(-1).accent === '#ffc53d' && out.accent.at(-1).accent !== light.tokens['--accent-9']?.value,
+        out.accent.length >= 1 && ['#ffc53d', 'color(display-p3 1 0.77 0.26)'].includes(out.accent.at(-1).accent) && out.accent.at(-1).accent !== light.tokens['--accent-9']?.value,
         { events: out.accent, light: light.tokens['--accent-9'] },
       );
       await frame.locator('.radix-themes').first().evaluate((e) => e.setAttribute('data-accent-color', 'indigo'));

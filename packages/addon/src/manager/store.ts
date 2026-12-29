@@ -127,6 +127,8 @@ import {
   type UndoResult,
   type ResponsePayload,
   type StoryEditorParameters,
+  type StoryReadyDone,
+  type StoryReadyRequest,
   type TreePayload,
   type ThemesDone,
   type ThemesRequest,
@@ -1862,6 +1864,67 @@ export async function waitUntil(condition: () => boolean, timeoutMs = 15_000) {
     }
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
+}
+
+/** Asks the preview whether it can load a story now; no answer in time is a "no" */
+function askStoryReady(storyId: string, timeoutMs: number): Promise<boolean> {
+  const channel = addons.getChannel();
+  const requestId = createId();
+  return new Promise((resolve) => {
+    const done = (ok: boolean) => {
+      clearTimeout(timer);
+      channel.off(EVENTS.STORY_READY_DONE, onAnswer);
+      resolve(ok);
+    };
+    const onAnswer = (message: StoryReadyDone) => {
+      if (message?.requestId === requestId) done(message.ok === true);
+    };
+    const timer = setTimeout(() => done(false), timeoutMs);
+    channel.on(EVENTS.STORY_READY_DONE, onAnswer);
+    channel.emit(EVENTS.STORY_READY, { requestId, story: storyId } satisfies StoryReadyRequest);
+  });
+}
+
+/** How long the preview is given to learn of a story file that was just written, before it is loaded again */
+export const PREVIEW_CATCH_UP_MS = 4000;
+
+/**
+ * Waits until the preview can load a story, for a story that is in a file that was just created.
+ * The manager lists such a story before the preview's import function has the file, and a story
+ * that is opened in that gap fails (`importers[path] is not a function`) and stays failed. In
+ * Chromium the preview catches up within a fraction of a second; where it does not (it did not in
+ * a third of the tries in WebKit, and in two of ten in Chromium), loading the preview again is
+ * what makes it have the file. Resolves in any case: a story that fails for its own reasons is
+ * opened and shows its error
+ */
+export async function waitForPreview(storyId: string): Promise<'ready' | 'reloaded' | 'unknown'> {
+  const deadline = Date.now() + PREVIEW_CATCH_UP_MS;
+  do {
+    if (await askStoryReady(storyId, 1500)) return 'ready';
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  } while (Date.now() < deadline);
+  const frame = document.getElementById('storybook-preview-iframe');
+  const target = frame instanceof HTMLIFrameElement ? frame.contentWindow : null;
+  if (!target) return 'unknown';
+  // The preview says so when it is set up again, and the story is opened after that: an
+  // event sent while it loads is lost
+  const channel = addons.getChannel();
+  const back = new Promise<void>((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      channel.off(EVENTS.EDITOR_READY, done);
+      resolve();
+    };
+    const timer = setTimeout(done, 10_000);
+    channel.on(EVENTS.EDITOR_READY, done);
+  });
+  try {
+    target.location.reload();
+  } catch {
+    return 'unknown';
+  }
+  await back;
+  return 'reloaded';
 }
 
 // ---- Taking a file write back ----------------------------------------------------------------

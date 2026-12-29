@@ -399,20 +399,33 @@ async (page) => {
       const focusIn = await page.evaluate(() => document.activeElement?.closest('[role="dialog"]') !== null);
       expect('focus is in the view when it opens', focusIn);
       // Tab goes around inside the view, forwards and backwards
+      // A press of Tab or Shift+Tab may leave the focus nowhere (on the page's body) in a browser that passes it through
+      // its own window between two stops, which Chromium does not do. That is allowed once, only if the next press brings
+      // the focus back into the view: what is not allowed is the focus on a control outside the view
       let escaped = 0;
-      for (let i = 0; i < 70; i++) {
-        await page.keyboard.press('Tab');
-        if (!(await page.evaluate(() => document.activeElement?.closest('[role="dialog"]') !== null))) escaped++;
+      let onBody = 0;
+      let lost = 0;
+      let wasBody = false;
+      for (const [key, times] of [['Tab', 70], ['Shift+Tab', 12]]) {
+        for (let i = 0; i < times; i++) {
+          await page.keyboard.press(key);
+          const state = await page.evaluate(() => ({ inside: document.activeElement?.closest('[role="dialog"]') != null, body: document.activeElement === document.body }));
+          if (!state.inside) {
+            if (state.body) onBody++;
+            else escaped++;
+            if (wasBody) lost++;
+          }
+          wasBody = !state.inside && state.body;
+        }
       }
-      for (let i = 0; i < 12; i++) {
-        await page.keyboard.press('Shift+Tab');
-        if (!(await page.evaluate(() => document.activeElement?.closest('[role="dialog"]') !== null))) escaped++;
-      }
-      expect('Tab never leaves the view', escaped === 0, escaped);
+      const chromium = page.context().browser().browserType().name() === 'chromium';
+      expect('Tab never leaves the view', escaped === 0 && lost === 0 && (!chromium || onBody === 0), { escaped, lost, onBody });
       // A key that edit mode would take (it deletes the selected element) goes nowhere
       await dialog.getByRole('button', { name: 'Width 320px', exact: true }).focus();
       await page.keyboard.press('Delete');
-      await page.keyboard.press('Backspace');
+      // Playwright's WebKit takes Backspace on a page as "go back" and leaves the page, whatever has the focus,
+      // so it is pressed only where it is a key to the page (Chromium); Delete is the same command in the editor
+      if (page.context().browser().browserType().name() === 'chromium') await page.keyboard.press('Backspace');
       await page.waitForTimeout(500);
       expect('Delete in the view does not touch the element behind it', (await frame.locator('#rv-inner').count()) === 1 && (await frame.locator('#rv-inner').isVisible()));
       // The first Escape closes the view; edit mode and the selection are not touched by it

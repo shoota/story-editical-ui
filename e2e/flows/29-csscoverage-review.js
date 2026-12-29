@@ -81,12 +81,17 @@ async (page) => {
       const lostAnswer = await ask('screens-csscoveragetemp--review-lost');
       const r2 = lostAnswer.report;
       expect('ReviewLost: the preview answers', lostAnswer.ok === true && r2, lostAnswer.error);
-      expect('ReviewLost: 4 declarations: the rule, the inline style, the @page and the escaped function (not the rule that no element has)', r2.lost === 4, r2.lost);
+      // Chromium keeps the text of `v\\61r(--rv-fn)` as it was written, which the reader cannot see a var() in, so that one is
+      // lost there. WebKit writes it back as `var(--rv-fn)` (its cssText says so), so it is read there
+      // and 3 are lost, and `fn` is a token in use
+      const chromium = page.context().browser().browserType().name() === 'chromium';
+      const lostCount = chromium ? 4 : 3;
+      expect(`ReviewLost: ${lostCount} declarations: the rule, the inline style, the @page${chromium ? ' and the escaped function' : ' (the escaped function is read here)'} (not the rule that no element has)`, r2.lost === lostCount, r2.lost);
       expect('ReviewLost: the report is the only thing that changed: no sheet unread, nothing cut', r2.unreadable === 0 && r2.shadowRoots === 0 && !r2.truncated, flags(r2));
-      expect('ReviewLost: the names are listed as not used, as the report says it is not complete', same(rv(r2.tokens.unused), ['fn', 'gone', 'm', 'm2', 'pg']), rv(r2.tokens.unused));
+      expect('ReviewLost: the names are listed as not used, as the report says it is not complete', same(rv(r2.tokens.unused), chromium ? ['fn', 'gone', 'm', 'm2', 'pg'] : ['gone', 'm', 'm2', 'pg']), rv(r2.tokens.unused));
       await check();
       const lostNote = await incompleteNote();
-      expect('ReviewLost: the panel says 4 declarations could not be read', /4 declarations could not be read for the tokens they use/.test(lostNote), lostNote);
+      expect(`ReviewLost: the panel says ${lostCount} declarations could not be read`, new RegExp(`${lostCount} declarations could not be read for the tokens they use`).test(lostNote), lostNote);
       expect('ReviewLost: and that a name may be used', /may be used/.test(lostNote), lostNote);
       const lostLead = await section.locator('[role=group][aria-label="Tokens"] > p').first().innerText();
       expect('ReviewLost: the percentages say that more may be in use', /more may be in use/.test(lostLead), lostLead);

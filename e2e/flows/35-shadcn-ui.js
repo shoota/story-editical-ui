@@ -79,6 +79,13 @@ async (page) => {
             }),
         );
       const tokenOf = (catalog, name) => catalog.tokens.tokens.find((t) => t.name === name);
+      // Two oklch() colors that are the same to a thousandth: a browser writes a channel its own way (WebKit
+      // says 27.325001 for the 27.325 that the style sheet has). Anything else must be the same text
+      const sameColor = (a, b) => {
+        const pa = /^oklch\(([\d.]+) ([\d.]+) ([\d.]+)\)$/.exec(a);
+        const pb = /^oklch\(([\d.]+) ([\d.]+) ([\d.]+)\)$/.exec(b);
+        return pa && pb ? [1, 2, 3].every((i) => Math.abs(Number(pa[i]) - Number(pb[i])) < 0.001) : a === b;
+      };
 
       // oklch to sRGB, written out here and not taken from the addon, so that the contrast report
       // is held against something that is not the code that made it
@@ -162,7 +169,7 @@ async (page) => {
       const field = await panel.getByRole('textbox', { name: 'background-color', exact: true }).inputValue();
       const bg = await css('#storybook-root button', 'backgroundColor');
       expect('choosing a token writes var(--destructive)', field === 'var(--destructive)', field);
-      expect('the canvas follows, in the token\'s own oklch', bg === tokenOf(light, '--destructive').value, [bg, tokenOf(light, '--destructive').value]);
+      expect('the canvas follows, in the token\'s own oklch', sameColor(bg, tokenOf(light, '--destructive').value), [bg, tokenOf(light, '--destructive').value]);
 
       // The dark theme is a class on <html>: the toolbar sets it, and a catalog arrives by itself
       await page.evaluate(() => {
@@ -248,7 +255,7 @@ async (page) => {
       await prop('variant').selectOption('destructive');
       await page.waitForTimeout(800);
       expect('variant destructive reaches the component', (await second.getAttribute('data-variant')) === 'destructive');
-      expect('and its text is the destructive token', (await second.evaluate((e) => getComputedStyle(e).color)) === tokenOf(light, '--destructive').value);
+      expect('and its text is the destructive token', sameColor(await second.evaluate((e) => getComputedStyle(e).color), tokenOf(light, '--destructive').value));
       await prop('size').selectOption('lg');
       await page.waitForTimeout(800);
       expect('size lg is 40px high', (await second.evaluate((e) => getComputedStyle(e).height)) === '40px');

@@ -77,6 +77,10 @@ export const EVENTS = {
   DESIGN_DESCRIBE: `${ADDON_ID}/design-describe`,
   /** Asks the preview what the component of a story takes (its `argTypes`, reduced to what a field can edit) */
   DESIGN_PROPS: `${ADDON_ID}/design-props`,
+  /** Asks the preview whether it can load a story now (`StoryReadyRequest`); the answer is `STORY_READY_DONE` */
+  STORY_READY: `${ADDON_ID}/story-ready`,
+  /** The answer to `STORY_READY` (`StoryReadyDone`) */
+  STORY_READY_DONE: `${ADDON_ID}/story-ready-done`,
   /** Asks the preview for the HTML of what a story renders now (without the editor's marks) */
   EXPORT_HTML: `${ADDON_ID}/export-html`,
   /** Asks the preview for a snapshot of what a story renders now: its markup with the styles written on it (feature `htmlSnapshot`) */
@@ -410,6 +414,17 @@ export type DesignDescribed =
 export interface DesignPropsRequest {
   requestId: string;
   story: string;
+}
+
+export interface StoryReadyRequest {
+  requestId: string;
+  story: string;
+}
+
+export interface StoryReadyDone {
+  requestId: string;
+  /** The preview loaded the story (its file is one that the preview's import function has) */
+  ok: boolean;
 }
 
 /** `specs` is checked again where it arrives (`parsePropSpecs`): it comes from the preview */

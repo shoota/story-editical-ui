@@ -57,8 +57,9 @@ async (page) => {
           let offset = 0;
           performance.now = () => {
             const stack = new Error().stack ?? '';
-            const asked = /at stopped /.test(stack);
-            const inRules = /at look /.test(stack);
+            // V8 writes a frame as `at stopped (url)`, WebKit as `stopped@url`
+            const asked = /\bstopped(?:@| \()/.test(stack);
+            const inRules = /\blook(?:@| \()/.test(stack);
             if (asked && (phase === 'rules' ? inRules : !inRules)) offset += 250;
             return real() + offset;
           };

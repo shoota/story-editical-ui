@@ -215,6 +215,23 @@ export const storyEntry = (id: string) => entries.get(id);
 const message = (error: unknown) =>
   (error instanceof Error ? error.message : String(error)).replace(/\s+/g, ' ').slice(0, 200);
 
+/**
+ * Whether the preview can load a story now. Nothing is remembered, so a "no" does not stand for a
+ * later "yes": Storybook lists a story file that was just written before the preview's import
+ * function has it, and a story that is opened in that gap fails (`importers[path] is not a
+ * function`) and stays failed until the preview is loaded again
+ */
+export async function canLoadStory(id: string): Promise<boolean> {
+  const store = storeHandle();
+  if (!store) return false;
+  try {
+    await store.loadStory({ storyId: id });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Loads a story once; asking again for one that is loading or loaded costs nothing */
 export function loadStoryEntry(id: string): Promise<StoryEntry> {
   const known = entries.get(id);

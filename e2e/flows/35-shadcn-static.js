@@ -83,7 +83,14 @@ async (page) => {
       await page.getByRole('option', { name: /--destructive/ }).first().click();
       await page.waitForTimeout(700);
       const color = await frame.locator('#storybook-root h1').evaluate((e) => getComputedStyle(e).color);
-      expect('a token applies, in its own oklch', color === 'oklch(0.577 0.245 27.325)', color);
+      // The color is --destructive. Browsers write the same number differently (WebKit says 27.325001), so
+      // the three channels are read and compared to 0.001
+      const channels = color.match(/^oklch\(([\d.]+) ([\d.]+) ([\d.]+)\)$/);
+      expect(
+        'a token applies, in its own oklch',
+        channels !== null && [0.577, 0.245, 27.325].every((v, i) => Math.abs(Number(channels[i + 1]) - v) < 0.001),
+        color,
+      );
 
       // (3) What is not there
       const buttons = await page.getByRole('button').evaluateAll((els) => els.map((e) => (e.getAttribute('aria-label') ?? e.textContent ?? '').trim()));

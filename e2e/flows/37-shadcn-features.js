@@ -338,7 +338,12 @@ async (page) => {
             moved = Math.max(moved, far(seen, plain[i]));
           }
           out.data[`cvd-${theme}-${mode}`] = { plain, worst, moved };
-          expect(`${theme} theme, ${mode}: the six swatches are the worked-out colors, within 2 levels`, worst <= 2, { worst, plain });
+          // Chromium's filter is within 2 levels of the arithmetic. WebKit's is up to 8 levels off in the darkest channel
+          // of a saturated color (the blue of an orange: 0 where the arithmetic says 8), which is the engine's own
+          // rounding in linear light and not the matrix: the others are within 2. So the bound is 2 in Chromium and 8
+          // elsewhere, which still fails for a matrix entry that is wrong (those move a color by tens of levels)
+          const bound = page.context().browser().browserType().name() === 'chromium' ? 2 : 8;
+          expect(`${theme} theme, ${mode}: the six swatches are the worked-out colors, within ${bound} levels`, worst <= bound, { worst, plain });
           // The control: the mode did move a color, so that agreeing with the matrix is not agreeing about nothing
           expect(`${theme} theme, ${mode}: it moved a swatch by more than 20 levels`, moved > 20, { moved, plain });
         }

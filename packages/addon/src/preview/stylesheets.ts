@@ -139,6 +139,14 @@ export function walkStyleSheets(
   };
 
   for (const sheet of Array.from(document.styleSheets)) visit(sheet, [], 0);
+  // WebKit leaves a sheet out of `document.styleSheets` while an `@import` in it has not loaded, though the
+  // element has it (its own rules are there, and the import says it is not loaded). Without this the sheet is
+  // not read and not counted as one that could not be
+  for (const element of document.querySelectorAll<HTMLStyleElement | HTMLLinkElement>(
+    'style, link[rel~="stylesheet" i]',
+  )) {
+    if (element.sheet) visit(element.sheet, [], 0);
+  }
   for (const sheet of document.adoptedStyleSheets) visit(sheet, [], 0);
   return { unreadable, tooDeep };
 }
