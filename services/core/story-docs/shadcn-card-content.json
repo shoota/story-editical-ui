@@ -1,0 +1,38 @@
+{
+  "components": {
+    "shadcn-card-content": {
+      "id": "shadcn-card-content",
+      "name": "CardContent",
+      "path": "./src/components/CardContent.stories.tsx",
+      "import": "import { CardContent } from './ui/card';",
+      "stories": {
+        "shadcn-card-content--default": {
+          "id": "shadcn-card-content--default",
+          "name": "Default",
+          "snippet": "const Default = () => <CardContent>Card content</CardContent>;",
+          "template": [
+            "const Default = () => <CardContent",
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "children"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            ">",
+            {
+              "kind": "text",
+              "arg": "children",
+              "text": "Card content"
+            },
+            "</CardContent>;"
+          ]
+        }
+      }
+    }
+  },
+  "nonManifestStories": {}
+}

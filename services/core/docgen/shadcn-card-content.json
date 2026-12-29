@@ -1,0 +1,17 @@
+{
+  "components": {
+    "shadcn-card-content": {
+      "id": "shadcn-card-content",
+      "path": "./src/components/CardContent.stories.tsx",
+      "name": "CardContent",
+      "jsDocTags": {},
+      "reactComponentMeta": {
+        "displayName": "CardContent",
+        "exportName": "CardContent",
+        "filePath": "src/components/ui/card.tsx",
+        "props": {}
+      },
+      "argTypes": {}
+    }
+  }
+}

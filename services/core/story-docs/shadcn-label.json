@@ -1,0 +1,38 @@
+{
+  "components": {
+    "shadcn-label": {
+      "id": "shadcn-label",
+      "name": "Label",
+      "path": "./src/components/Label.stories.tsx",
+      "import": "import { Label } from './ui/label';",
+      "stories": {
+        "shadcn-label--default": {
+          "id": "shadcn-label--default",
+          "name": "Default",
+          "snippet": "const Default = () => <Label>Email</Label>;",
+          "template": [
+            "const Default = () => <Label",
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "children"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            ">",
+            {
+              "kind": "text",
+              "arg": "children",
+              "text": "Email"
+            },
+            "</Label>;"
+          ]
+        }
+      }
+    }
+  },
+  "nonManifestStories": {}
+}

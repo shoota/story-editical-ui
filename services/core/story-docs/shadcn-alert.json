@@ -1,0 +1,60 @@
+{
+  "components": {
+    "shadcn-alert": {
+      "id": "shadcn-alert",
+      "name": "Alert",
+      "path": "./src/components/Alert.stories.tsx",
+      "import": "import { Alert, AlertDescription, AlertTitle } from './ui/alert';",
+      "stories": {
+        "shadcn-alert--default": {
+          "id": "shadcn-alert--default",
+          "name": "Default",
+          "snippet": "const Default = () => <Alert className=\"max-w-md\">\n  <AlertTitle>Heads up</AlertTitle>\n  <AlertDescription>You can add components to your app with the CLI.</AlertDescription>\n</Alert>;",
+          "template": [
+            "const Default = () => <Alert",
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "className",
+                "children"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            " className=\"max-w-md\">\n  <AlertTitle>Heads up</AlertTitle>\n  <AlertDescription>You can add components to your app with the CLI.</AlertDescription>\n</Alert>;"
+          ]
+        },
+        "shadcn-alert--destructive": {
+          "id": "shadcn-alert--destructive",
+          "name": "Destructive",
+          "snippet": "const Destructive = () => <Alert variant=\"destructive\" className=\"max-w-md\">\n  <AlertTitle>Heads up</AlertTitle>\n  <AlertDescription>You can add components to your app with the CLI.</AlertDescription>\n</Alert>;",
+          "template": [
+            "const Destructive = () => <Alert",
+            {
+              "kind": "attr",
+              "arg": "variant",
+              "text": " variant=\"destructive\"",
+              "space": " "
+            },
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "className",
+                "variant",
+                "children"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            " className=\"max-w-md\">\n  <AlertTitle>Heads up</AlertTitle>\n  <AlertDescription>You can add components to your app with the CLI.</AlertDescription>\n</Alert>;"
+          ]
+        }
+      }
+    }
+  },
+  "nonManifestStories": {}
+}

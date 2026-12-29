@@ -1,0 +1,38 @@
+{
+  "components": {
+    "shadcn-card-footer": {
+      "id": "shadcn-card-footer",
+      "name": "CardFooter",
+      "path": "./src/components/CardFooter.stories.tsx",
+      "import": "import { CardFooter } from './ui/card';",
+      "stories": {
+        "shadcn-card-footer--default": {
+          "id": "shadcn-card-footer--default",
+          "name": "Default",
+          "snippet": "const Default = () => <CardFooter>Card footer</CardFooter>;",
+          "template": [
+            "const Default = () => <CardFooter",
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "children"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            ">",
+            {
+              "kind": "text",
+              "arg": "children",
+              "text": "Card footer"
+            },
+            "</CardFooter>;"
+          ]
+        }
+      }
+    }
+  },
+  "nonManifestStories": {}
+}

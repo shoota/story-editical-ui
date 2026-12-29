@@ -1,0 +1,134 @@
+{
+  "components": {
+    "shadcn-badge": {
+      "id": "shadcn-badge",
+      "name": "Badge",
+      "path": "./src/components/Badge.stories.tsx",
+      "import": "import { Badge } from './ui/badge';",
+      "stories": {
+        "shadcn-badge--default": {
+          "id": "shadcn-badge--default",
+          "name": "Default",
+          "snippet": "const Default = () => <Badge>Badge</Badge>;",
+          "template": [
+            "const Default = () => <Badge",
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "children"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            ">",
+            {
+              "kind": "text",
+              "arg": "children",
+              "text": "Badge"
+            },
+            "</Badge>;"
+          ]
+        },
+        "shadcn-badge--secondary": {
+          "id": "shadcn-badge--secondary",
+          "name": "Secondary",
+          "snippet": "const Secondary = () => <Badge variant=\"secondary\">Badge</Badge>;",
+          "template": [
+            "const Secondary = () => <Badge",
+            {
+              "kind": "attr",
+              "arg": "variant",
+              "text": " variant=\"secondary\"",
+              "space": " "
+            },
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "variant",
+                "children"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            ">",
+            {
+              "kind": "text",
+              "arg": "children",
+              "text": "Badge"
+            },
+            "</Badge>;"
+          ]
+        },
+        "shadcn-badge--destructive": {
+          "id": "shadcn-badge--destructive",
+          "name": "Destructive",
+          "snippet": "const Destructive = () => <Badge variant=\"destructive\">Badge</Badge>;",
+          "template": [
+            "const Destructive = () => <Badge",
+            {
+              "kind": "attr",
+              "arg": "variant",
+              "text": " variant=\"destructive\"",
+              "space": " "
+            },
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "variant",
+                "children"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            ">",
+            {
+              "kind": "text",
+              "arg": "children",
+              "text": "Badge"
+            },
+            "</Badge>;"
+          ]
+        },
+        "shadcn-badge--outline": {
+          "id": "shadcn-badge--outline",
+          "name": "Outline",
+          "snippet": "const Outline = () => <Badge variant=\"outline\">Badge</Badge>;",
+          "template": [
+            "const Outline = () => <Badge",
+            {
+              "kind": "attr",
+              "arg": "variant",
+              "text": " variant=\"outline\"",
+              "space": " "
+            },
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "variant",
+                "children"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            ">",
+            {
+              "kind": "text",
+              "arg": "children",
+              "text": "Badge"
+            },
+            "</Badge>;"
+          ]
+        }
+      }
+    }
+  },
+  "nonManifestStories": {}
+}

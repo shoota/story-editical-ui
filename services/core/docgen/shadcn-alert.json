@@ -1,0 +1,42 @@
+{
+  "components": {
+    "shadcn-alert": {
+      "id": "shadcn-alert",
+      "path": "./src/components/Alert.stories.tsx",
+      "name": "Alert",
+      "jsDocTags": {},
+      "reactComponentMeta": {
+        "displayName": "Alert",
+        "exportName": "Alert",
+        "filePath": "src/components/ui/alert.tsx",
+        "props": {
+          "variant": {
+            "name": "variant",
+            "required": false,
+            "type": {
+              "name": "\"default\" | \"destructive\" | null | undefined"
+            },
+            "description": "",
+            "defaultValue": null
+          }
+        }
+      },
+      "argTypes": {
+        "variant": {
+          "name": "variant",
+          "description": "",
+          "type": {
+            "required": false,
+            "name": "other",
+            "value": "\"default\" | \"destructive\" | null | undefined"
+          },
+          "table": {
+            "type": {
+              "summary": "\"default\" | \"destructive\" | null | undefined"
+            }
+          }
+        }
+      }
+    }
+  }
+}

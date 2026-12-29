@@ -1,0 +1,20 @@
+{
+  "components": {
+    "screens-settings": {
+      "id": "screens-settings",
+      "name": "Settings",
+      "path": "./src/screens/Settings.stories.tsx",
+      "stories": {
+        "screens-settings--default": {
+          "id": "screens-settings--default",
+          "name": "Default",
+          "error": {
+            "name": "Error",
+            "message": "Could not generate snippet without component name."
+          }
+        }
+      }
+    }
+  },
+  "nonManifestStories": {}
+}

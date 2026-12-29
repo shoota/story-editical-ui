@@ -1,0 +1,139 @@
+{
+  "components": {
+    "shadcn-separator": {
+      "id": "shadcn-separator",
+      "path": "./src/components/Separator.stories.tsx",
+      "name": "Separator",
+      "jsDocTags": {},
+      "reactComponentMeta": {
+        "displayName": "Separator",
+        "exportName": "Separator",
+        "filePath": "src/components/ui/separator.tsx",
+        "props": {
+          "orientation": {
+            "name": "orientation",
+            "required": false,
+            "type": {
+              "name": "enum",
+              "raw": "\"horizontal\" | \"vertical\"",
+              "value": [
+                {
+                  "value": "\"horizontal\""
+                },
+                {
+                  "value": "\"vertical\""
+                }
+              ]
+            },
+            "description": "Either `vertical` or `horizontal`. Defaults to `horizontal`.",
+            "defaultValue": {
+              "value": "\"horizontal\""
+            },
+            "parent": {
+              "name": "SeparatorProps",
+              "fileName": "../../node_modules/@radix-ui/react-separator/dist/separator.d.mts"
+            },
+            "declarations": [
+              {
+                "name": "SeparatorProps",
+                "fileName": "../../node_modules/@radix-ui/react-separator/dist/separator.d.mts"
+              }
+            ]
+          },
+          "decorative": {
+            "name": "decorative",
+            "required": false,
+            "type": {
+              "name": "boolean"
+            },
+            "description": "Whether or not the component is purely decorative. When true, accessibility-related attributes\nare updated so that the rendered element is removed from the accessibility tree.",
+            "defaultValue": {
+              "value": "true"
+            },
+            "parent": {
+              "name": "SeparatorProps",
+              "fileName": "../../node_modules/@radix-ui/react-separator/dist/separator.d.mts"
+            },
+            "declarations": [
+              {
+                "name": "SeparatorProps",
+                "fileName": "../../node_modules/@radix-ui/react-separator/dist/separator.d.mts"
+              }
+            ]
+          },
+          "asChild": {
+            "name": "asChild",
+            "required": false,
+            "type": {
+              "name": "boolean"
+            },
+            "description": "",
+            "defaultValue": null,
+            "parent": {
+              "name": "PrimitivePropsWithRef",
+              "fileName": "../../node_modules/@radix-ui/react-primitive/dist/primitive.d.mts"
+            },
+            "declarations": [
+              {
+                "name": "TypeLiteral",
+                "fileName": "../../node_modules/@radix-ui/react-primitive/dist/primitive.d.mts"
+              }
+            ]
+          }
+        }
+      },
+      "argTypes": {
+        "orientation": {
+          "name": "orientation",
+          "description": "Either `vertical` or `horizontal`. Defaults to `horizontal`.",
+          "type": {
+            "required": false,
+            "raw": "\"horizontal\" | \"vertical\"",
+            "name": "enum",
+            "value": [
+              "horizontal",
+              "vertical"
+            ]
+          },
+          "table": {
+            "type": {
+              "summary": "\"horizontal\" | \"vertical\""
+            },
+            "defaultValue": {
+              "summary": "\"horizontal\""
+            }
+          }
+        },
+        "decorative": {
+          "name": "decorative",
+          "description": "Whether or not the component is purely decorative. When true, accessibility-related attributes\nare updated so that the rendered element is removed from the accessibility tree.",
+          "type": {
+            "required": false,
+            "name": "boolean"
+          },
+          "table": {
+            "type": {
+              "summary": "boolean"
+            },
+            "defaultValue": {
+              "summary": "true"
+            }
+          }
+        },
+        "asChild": {
+          "name": "asChild",
+          "description": "",
+          "type": {
+            "required": false,
+            "name": "boolean"
+          },
+          "table": {
+            "type": {
+              "summary": "boolean"
+            }
+          }
+        }
+      }
+    }
+  }
+}

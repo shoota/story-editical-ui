@@ -1,0 +1,17 @@
+{
+  "components": {
+    "shadcn-alert-title": {
+      "id": "shadcn-alert-title",
+      "path": "./src/components/AlertTitle.stories.tsx",
+      "name": "AlertTitle",
+      "jsDocTags": {},
+      "reactComponentMeta": {
+        "displayName": "AlertTitle",
+        "exportName": "AlertTitle",
+        "filePath": "src/components/ui/alert.tsx",
+        "props": {}
+      },
+      "argTypes": {}
+    }
+  }
+}

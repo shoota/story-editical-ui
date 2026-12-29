@@ -1,0 +1,5676 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Components Manifest</title>
+  <style>
+      :root {
+          --bg: #0b0c10;
+          --panel: #121318;
+          --muted: #9aa0a6;
+          --fg: #e8eaed;
+          --ok: #22c55e;
+          --info: #1e88e5;
+          --err: #c62828;
+          --ok-bg: #0c1a13;
+          --info-bg: #0c1624;
+          --err-bg: #1a0e0e;
+          --chip: #1f2330;
+          --border: #2b2f3a;
+          --link: #8ab4f8;
+          --active-ring: 1px; /* 1px active ring for pills and toggles */
+      }
+
+      * {
+          box-sizing: border-box;
+      }
+
+      html,
+      body {
+          margin: 0;
+          background: var(--bg);
+          color: var(--fg);
+          font: 14px/1.5 system-ui,
+          -apple-system,
+          Segoe UI,
+          Roboto,
+          Ubuntu,
+          Cantarell,
+          'Helvetica Neue',
+          Arial,
+          'Noto Sans';
+      }
+
+      .wrap {
+          max-width: 1100px;
+          margin: 0 auto;
+          padding: 16px 20px;
+      }
+
+      header {
+          position: sticky;
+          top: 0;
+          backdrop-filter: blur(6px);
+          background: color-mix(in srgb, var(--bg) 84%, transparent);
+          border-bottom: 1px solid var(--border);
+          z-index: 10;
+      }
+
+      h1 {
+          font-size: 20px;
+          margin: 0 0 6px;
+      }
+
+      .summary {
+          display: flex;
+          gap: 12px;
+          flex-wrap: wrap;
+          align-items: center;
+      }
+
+      /* Top filter pills */
+      .filter-pill {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 6px 12px;
+          border: 1px solid var(--border);
+          border-radius: 999px;
+          background: var(--panel);
+          text-decoration: none;
+          cursor: pointer;
+          user-select: none;
+          color: var(--fg);
+      }
+
+      .filter-pill.ok {
+          color: #b9f6ca;
+          border-color: color-mix(in srgb, var(--ok) 55%, var(--border));
+          background: color-mix(in srgb, var(--ok) 18%, #000);
+      }
+
+      .filter-pill.info {
+          color: #b3d9ff;
+          border-color: color-mix(in srgb, var(--info) 55%, var(--border));
+          background: var(--info-bg);
+      }
+
+      .filter-pill.err {
+          color: #ff9aa0;
+          border-color: color-mix(in srgb, var(--err) 55%, var(--border));
+          background: var(--err-bg);
+      }
+
+      .filter-pill.all {
+          color: #d7dbe0;
+          border-color: var(--border);
+          background: var(--panel);
+      }
+
+      .filter-pill[aria-disabled='true'] {
+          cursor: default;
+          text-decoration: none;
+      }
+
+      .filter-pill:focus,
+      .filter-pill:active {
+          outline: none;
+          box-shadow: none;
+      }
+
+      /* Selected top pill ring via :target */
+      #filter-all:target ~ header .filter-pill[data-k='all'],
+      #filter-errors:target ~ header .filter-pill[data-k='errors'],
+      #filter-infos:target ~ header .filter-pill[data-k='infos'],
+      #filter-story-errors:target ~ header .filter-pill[data-k='story-errors'],
+      #filter-story-warnings:target ~ header .filter-pill[data-k='story-warnings'],
+      #filter-no-api:target ~ header .filter-pill[data-k='no-api'],
+      #filter-doc-errors:target ~ header .filter-pill[data-k='docs'],
+      #filter-docs:target ~ header .filter-pill[data-k='docs'] {
+          box-shadow: 0 0 0 var(--active-ring) currentColor;
+          border-color: currentColor;
+      }
+
+      /* Hidden targets for filtering */
+      #filter-all,
+      #filter-errors,
+      #filter-infos,
+      #filter-story-errors,
+      #filter-story-warnings,
+      #filter-no-api,
+      #filter-doc-errors,
+      #filter-docs {
+          display: none;
+      }
+
+      main {
+          padding: 36px 0 40px;
+      }
+
+      .grid {
+          display: grid;
+          grid-template-columns: 1fr;
+          gap: 18px;
+      }
+
+      /* one card per row */
+
+      .card {
+          border: 1px solid var(--border);
+          background: var(--panel);
+          border-radius: 14px;
+          padding: 14px;
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+          /* Keep a deep-linked card clear of the sticky header when scrolled into view */
+          scroll-margin-top: 110px;
+      }
+
+      /* Highlight the card deep-linked via components.html#<manifest-id> */
+      .card:target {
+          box-shadow: 0 0 0 2px var(--info);
+          border-color: var(--info);
+      }
+
+      .head {
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+      }
+
+      .title {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+      }
+
+      .title h2 {
+          font-size: 16px;
+          margin: 0;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+      }
+
+      .meta {
+          font-size: 12px;
+          color: var(--muted);
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+      }
+
+      .kv {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 6px;
+      }
+
+      .chip {
+          font-size: 12px;
+          padding: 4px 8px;
+          border-radius: 999px;
+          background: var(--chip);
+          border: 1px solid var(--border);
+      }
+
+      .hint {
+          color: var(--muted);
+          font-size: 12px;
+      }
+
+      .badges {
+          display: flex;
+          gap: 8px;
+          flex-wrap: wrap;
+      }
+
+      /* Per-card badges: labels become toggles when clickable */
+      .badge {
+          font-size: 12px;
+          padding: 3px 8px;
+          border-radius: 999px;
+          border: 1px solid var(--border);
+          background: var(--chip);
+          color: #d7dbe0;
+      }
+
+      .badge.ok {
+          color: #b9f6ca;
+          border-color: color-mix(in srgb, var(--ok) 55%, var(--border));
+      }
+
+      .badge.info {
+          color: #b3d9ff;
+          border-color: color-mix(in srgb, var(--info) 55%, var(--border));
+      }
+
+      .badge.err {
+          color: #ff9aa0;
+          border-color: color-mix(in srgb, var(--err) 55%, var(--border));
+      }
+
+      .snippet-warning {
+          margin-top: 8px;
+          padding: 8px 10px;
+          border-radius: 8px;
+          border: 1px solid color-mix(in srgb, var(--info) 45%, var(--border));
+          background: var(--info-bg);
+          color: #b3d9ff;
+          font-size: 12px;
+      }
+
+      .as-toggle {
+          cursor: pointer;
+      }
+
+      /* 1px ring on active toggle */
+      .tg-err:checked + label.as-toggle,
+      .tg-info:checked + label.as-toggle,
+      .tg-stories:checked + label.as-toggle,
+      .tg-docs:checked + label.as-toggle,
+      .tg-subcomponents:checked + label.as-toggle,
+      .tg-content:checked + label.as-toggle,
+      .tg-props:checked + label.as-toggle {
+          box-shadow: 0 0 0 var(--active-ring) currentColor;
+          border-color: currentColor;
+      }
+
+      /* Panels: hidden by default, shown when respective toggle checked */
+      .panels {
+          display: grid;
+          gap: 10px;
+      }
+
+      .panel {
+          display: none;
+      }
+
+      .tg-err:checked ~ .panels .panel-err {
+          display: grid;
+      }
+
+      .tg-info:checked ~ .panels .panel-info {
+          display: grid;
+          gap: 8px;
+      }
+
+      .tg-stories:checked ~ .panels .panel-stories {
+          display: grid;
+          gap: 8px;
+      }
+
+      .tg-docs:checked ~ .panels .panel-docs {
+          display: grid;
+          gap: 8px;
+      }
+
+      .tg-subcomponents:checked ~ .panels .panel-subcomponents {
+          display: grid;
+          gap: 8px;
+      }
+
+      .tg-content:checked ~ .panels .panel-content {
+          display: grid;
+          gap: 8px;
+      }
+
+      .tg-props:checked ~ .panels .panel-props {
+          display: grid;
+      }
+
+      /* Colored notes for API error + info */
+      .note {
+          padding: 12px;
+          border: 1px solid var(--border);
+          border-radius: 10px;
+      }
+
+      .note.err {
+          border-color: color-mix(in srgb, var(--err) 55%, var(--border));
+          background: var(--err-bg);
+          color: #ffd1d4;
+      }
+
+      .note.info {
+          border-color: color-mix(in srgb, var(--info) 55%, var(--border));
+          background: var(--info-bg);
+          color: #d6e8ff;
+      }
+
+      .note.ok {
+          border-color: color-mix(in srgb, var(--ok) 55%, var(--border));
+          background: var(--ok-bg);
+          color: var(--fg);
+      }
+
+      .note-title {
+          font-weight: 600;
+          margin-bottom: 6px;
+      }
+
+      .note-body {
+          white-space: normal;
+      }
+
+      /* Story error cards */
+      .ex {
+          padding: 10px;
+          border: 1px solid var(--border);
+          border-radius: 10px;
+          background: #0f131b;
+      }
+
+      .ex.err {
+          border-color: color-mix(in srgb, var(--err) 55%, var(--border));
+      }
+
+      .row {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          flex-wrap: wrap;
+      }
+
+      .status-dot {
+          width: 8px;
+          height: 8px;
+          border-radius: 50%;
+          display: inline-block;
+      }
+
+      .dot-ok {
+          background: var(--ok);
+      }
+
+      .dot-err {
+          background: var(--err);
+      }
+
+      .ex-name {
+          font-weight: 600;
+      }
+
+      /* Error groups (visible in errors filter) */
+      .error-groups {
+          display: none;
+          margin-bottom: 16px;
+      }
+
+      .group {
+          border: 1px solid var(--border);
+          background: var(--panel);
+          border-radius: 14px;
+          overflow: hidden;
+      }
+
+      .group + .group {
+          margin-top: 12px;
+      }
+
+      .group-header {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 12px 14px;
+          cursor: pointer;
+          border-bottom: 1px solid var(--border);
+      }
+
+      .group-header:hover {
+          background: #141722;
+      }
+
+      .group-title {
+          font-weight: 600;
+          flex: 1;
+      }
+
+      .group-count {
+          font-size: 12px;
+          color: var(--muted);
+      }
+
+      .group-cards {
+          display: none;
+          padding: 12px;
+      }
+
+      .group .card {
+          margin: 12px 0;
+      }
+
+      .group .card:first-child {
+          margin-top: 0;
+      }
+
+      .group .card:last-child {
+          margin-bottom: 0;
+      }
+
+      /* caret rotation */
+      .group-tg:checked + label .caret {
+          transform: rotate(90deg);
+      }
+
+      .caret {
+          transition: transform 0.15s ease;
+      }
+
+      /* toggle body */
+      .group-tg:checked ~ .group-cards {
+          display: block;
+      }
+
+      /* CSS-only filtering of cards via top pills */
+      #filter-errors:target ~ main .card:not(.has-error):not(.has-story-error) {
+          display: none;
+      }
+
+      #filter-infos:target ~ main .card:not(.has-info) {
+          display: none;
+      }
+
+      #filter-story-errors:target ~ main .card:not(.has-story-error) {
+          display: none;
+      }
+
+      #filter-story-warnings:target ~ main .card:not(.has-story-warning) {
+          display: none;
+      }
+
+      #filter-no-api:target ~ main .card:not(.missing-api) {
+          display: none;
+      }
+
+      #filter-doc-errors:target ~ main .card:not(.has-doc-error) {
+          display: none;
+      }
+
+      #filter-docs:target ~ main .card:has(> .tg-docs),
+      #filter-docs:target ~ main .card.is-doc {
+          display: block;
+      }
+
+      #filter-docs:target ~ main .card:not(:has(> .tg-docs)):not(.is-doc) {
+          display: none;
+      }
+
+      #filter-all:target ~ main .card {
+          display: block;
+      }
+
+      /* In errors view, hide standalone component-error cards in the regular grid (they will appear in groups) */
+      #filter-errors:target ~ main .grid .card.has-error {
+          display: none;
+      }
+
+      /* Show grouped section only in errors view */
+      #filter-errors:target ~ main .error-groups {
+          display: block;
+      }
+
+      /* Section titles */
+      .section-title {
+          font-size: 16px;
+          font-weight: 600;
+          color: var(--muted);
+          margin: 24px 0 12px;
+          padding-bottom: 8px;
+          border-bottom: 1px solid var(--border);
+      }
+      .section-title:first-child {
+          margin-top: 0;
+      }
+
+      /* When a toggle is checked, show the corresponding panel */
+      .card > .tg-err:checked ~ .panels .panel-err {
+          display: grid;
+      }
+      
+      .card > .tg-info:checked ~ .panels .panel-info {
+          display: grid;
+      }
+      
+      .card > .tg-stories:checked ~ .panels .panel-stories {
+          display: grid;
+      }
+
+      .card > .tg-docs:checked ~ .panels .panel-docs {
+          display: grid;
+      }
+
+      .card > .tg-subcomponents:checked ~ .panels .panel-subcomponents {
+          display: grid;
+      }
+
+      .card > .tg-content:checked ~ .panels .panel-content {
+          display: grid;
+      }
+
+      /* Add vertical spacing around panels only when any panel is visible */
+      .card > .tg-err:checked ~ .panels,
+      .card > .tg-info:checked ~ .panels,
+      .card > .tg-stories:checked ~ .panels,
+      .card > .tg-docs:checked ~ .panels,
+      .card > .tg-subcomponents:checked ~ .panels,
+      .card > .tg-content:checked ~ .panels,
+      .card > .tg-props:checked ~ .panels {
+          margin: 10px 0;
+      }
+
+      /* Optional: a subtle 1px ring on the active badge, using :has() if available */
+      @supports selector(.card:has(.tg-err:checked)) {
+          .card:has(.tg-err:checked) label[for$='-err'],
+          .card:has(.tg-info:checked) label[for$='-info'],
+          .card:has(.tg-stories:checked) label[for$='-stories'],
+          .card:has(.tg-docs:checked) label[for$='-docs'],
+          .card:has(.tg-subcomponents:checked) label[for$='-subcomponents'],
+          .card:has(.tg-content:checked) label[for$='-content'],
+          .card:has(.tg-props:checked) label[for$='-props'] {
+              box-shadow: 0 0 0 1px currentColor;
+              border-color: currentColor;
+          }
+      }
+
+      /* Wrap long lines in code blocks at ~120 characters */
+      pre, code {
+          font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      }
+      pre {
+          white-space: pre-wrap;
+          overflow-wrap: anywhere;
+          word-break: break-word;
+          overflow-x: auto; /* fallback for extremely long tokens */
+          margin: 8px 0 0;
+      }
+      pre > code {
+          display: block;
+          white-space: inherit;
+          overflow-wrap: inherit;
+          word-break: inherit;
+          inline-size: min(100%, 120ch);
+      }
+
+      /* MDX content container for docs */
+      .mdx-content {
+          background: #0f131b;
+          border: 1px solid var(--border);
+          border-radius: 10px;
+          padding: 12px;
+          max-height: 400px;
+          overflow-y: auto;
+          margin-top: 8px;
+      }
+  </style>
+</head>
+<body>
+<!-- Hidden targets for the top-level filters -->
+<span id="filter-all"></span>
+<span id="filter-errors"></span>
+<span id="filter-infos"></span>
+<span id="filter-story-errors"></span>
+<span id="filter-story-warnings"></span>
+<span id="filter-no-api"></span>
+<span id="filter-doc-errors"></span>
+<span id="filter-docs"></span>
+<header>
+  <div class="wrap">
+    <h1>Manifest Debugger</h1>
+    <div class="summary"><a class="filter-pill all" data-k="all" href="#filter-all">All</a><a class="filter-pill err" data-k="errors" href="#filter-errors">4/22 API errors</a><a class="filter-pill info" data-k="infos" href="#filter-infos">22/22 infos</a><a class="filter-pill" data-k="no-api" href="#filter-no-api">9/22 without API description</a><a class="filter-pill err" data-k="story-errors" href="#filter-story-errors">3/42 story errors</a></div>
+  </div>
+</header>
+<main>
+  <div class="wrap">
+    <div class="note ok" style="margin-bottom: 16px;">
+              Using <code>react-component-meta</code>. Generation took <strong>0.1s</strong>.
+            </div>
+    <h2 class="section-title">Components</h2>
+    <div class="grid" role="list">
+      
+<article
+  id="shadcn-alert"
+  class="card 
+  no-error
+  has-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="Alert">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-ok"></span> Alert</h2>
+      <div class="badges">
+        <label for="c-0-shadcn-alert-props" class="badge ok as-toggle">1 prop type</label>
+        <label for="c-0-shadcn-alert-info" class="badge info as-toggle">1 info</label>
+        <label for="c-0-shadcn-alert-stories" class="badge ok as-toggle">2 stories</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/components/Alert.stories.tsx">shadcn-alert · ./src/components/Alert.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  
+  <input id="c-0-shadcn-alert-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-0-shadcn-alert-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  <input id="c-0-shadcn-alert-props" class="tg tg-props" type="checkbox" hidden />
+
+  <div class="panels">
+    
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+        <div class="panel panel-props">
+          <div class="note ok">
+            <div class="row">
+              <span class="ex-name">Prop types <small>(react-component-meta)</small></span>
+              <span class="badge ok">1 prop type</span>
+            </div>
+            <pre><code>Component: src/components/ui/alert.tsx::Alert</code></pre>
+            <pre><code>Props:</code></pre>
+            <pre><code>variant?: &quot;default&quot; | &quot;destructive&quot; | null | undefined</code></pre>
+          </div>
+        </div>
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { Alert, AlertDescription, AlertTitle } from './ui/alert';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Default</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Default = () =&gt; &lt;Alert className=&quot;max-w-md&quot;&gt;
+  &lt;AlertTitle&gt;Heads up&lt;/AlertTitle&gt;
+  &lt;AlertDescription&gt;You can add components to your app with the CLI.&lt;/AlertDescription&gt;
+&lt;/Alert&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Destructive</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Destructive = () =&gt; &lt;Alert variant=&quot;destructive&quot; className=&quot;max-w-md&quot;&gt;
+  &lt;AlertTitle&gt;Heads up&lt;/AlertTitle&gt;
+  &lt;AlertDescription&gt;You can add components to your app with the CLI.&lt;/AlertDescription&gt;
+&lt;/Alert&gt;;</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  id="shadcn-alert-description"
+  class="card 
+  no-error
+  has-info
+  no-story-error
+  no-story-warning
+  missing-api
+  no-doc-error"
+  role="listitem"
+  aria-label="AlertDescription">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-ok"></span> AlertDescription</h2>
+      <div class="badges">
+        <span class="badge">no API description</span>
+        <label for="c-1-shadcn-alert-description-info" class="badge info as-toggle">1 info</label>
+        <label for="c-1-shadcn-alert-description-stories" class="badge ok as-toggle">1 story</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/components/AlertDescription.stories.tsx">shadcn-alert-description · ./src/components/AlertDescription.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  
+  <input id="c-1-shadcn-alert-description-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-1-shadcn-alert-description-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  
+
+  <div class="panels">
+    
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { AlertDescription } from './ui/alert';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Default</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Default = () =&gt; (
+  &lt;AlertDescription&gt;
+    You can add components to your app with the CLI.
+  &lt;/AlertDescription&gt;
+);</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  id="shadcn-alert-title"
+  class="card 
+  no-error
+  has-info
+  no-story-error
+  no-story-warning
+  missing-api
+  no-doc-error"
+  role="listitem"
+  aria-label="AlertTitle">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-ok"></span> AlertTitle</h2>
+      <div class="badges">
+        <span class="badge">no API description</span>
+        <label for="c-2-shadcn-alert-title-info" class="badge info as-toggle">1 info</label>
+        <label for="c-2-shadcn-alert-title-stories" class="badge ok as-toggle">1 story</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/components/AlertTitle.stories.tsx">shadcn-alert-title · ./src/components/AlertTitle.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  
+  <input id="c-2-shadcn-alert-title-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-2-shadcn-alert-title-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  
+
+  <div class="panels">
+    
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { AlertTitle } from './ui/alert';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Default</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Default = () =&gt; &lt;AlertTitle&gt;Heads up&lt;/AlertTitle&gt;;</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  id="shadcn-badge"
+  class="card 
+  no-error
+  has-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="Badge">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-ok"></span> Badge</h2>
+      <div class="badges">
+        <label for="c-3-shadcn-badge-props" class="badge ok as-toggle">2 prop types</label>
+        <label for="c-3-shadcn-badge-info" class="badge info as-toggle">1 info</label>
+        <label for="c-3-shadcn-badge-stories" class="badge ok as-toggle">4 stories</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/components/Badge.stories.tsx">shadcn-badge · ./src/components/Badge.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  
+  <input id="c-3-shadcn-badge-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-3-shadcn-badge-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  <input id="c-3-shadcn-badge-props" class="tg tg-props" type="checkbox" hidden />
+
+  <div class="panels">
+    
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+        <div class="panel panel-props">
+          <div class="note ok">
+            <div class="row">
+              <span class="ex-name">Prop types <small>(react-component-meta)</small></span>
+              <span class="badge ok">2 prop types</span>
+            </div>
+            <pre><code>Component: src/components/ui/badge.tsx::Badge</code></pre>
+            <pre><code>Props:</code></pre>
+            <pre><code>asChild?: boolean = false
+
+variant?: &quot;link&quot; | &quot;default&quot; | &quot;destructive&quot; | &quot;secondary&quot; | &quot;outline&quot; | &quot;ghost&quot; | null | undefined = &quot;default&quot;</code></pre>
+          </div>
+        </div>
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { Badge } from './ui/badge';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Default</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Default = () =&gt; &lt;Badge&gt;Badge&lt;/Badge&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Secondary</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Secondary = () =&gt; &lt;Badge variant=&quot;secondary&quot;&gt;Badge&lt;/Badge&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Destructive</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Destructive = () =&gt; &lt;Badge variant=&quot;destructive&quot;&gt;Badge&lt;/Badge&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Outline</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Outline = () =&gt; &lt;Badge variant=&quot;outline&quot;&gt;Badge&lt;/Badge&gt;;</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  id="shadcn-button"
+  class="card 
+  no-error
+  has-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="Button">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-ok"></span> Button</h2>
+      <div class="badges">
+        <label for="c-4-shadcn-button-props" class="badge ok as-toggle">3 prop types</label>
+        <label for="c-4-shadcn-button-info" class="badge info as-toggle">1 info</label>
+        <label for="c-4-shadcn-button-stories" class="badge ok as-toggle">8 stories</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/components/Button.stories.tsx">shadcn-button · ./src/components/Button.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  
+  <input id="c-4-shadcn-button-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-4-shadcn-button-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  <input id="c-4-shadcn-button-props" class="tg tg-props" type="checkbox" hidden />
+
+  <div class="panels">
+    
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+        <div class="panel panel-props">
+          <div class="note ok">
+            <div class="row">
+              <span class="ex-name">Prop types <small>(react-component-meta)</small></span>
+              <span class="badge ok">3 prop types</span>
+            </div>
+            <pre><code>Component: src/components/ui/button.tsx::Button</code></pre>
+            <pre><code>Props:</code></pre>
+            <pre><code>asChild?: boolean = false
+
+size?: &quot;default&quot; | &quot;xs&quot; | &quot;sm&quot; | &quot;lg&quot; | &quot;icon&quot; | &quot;icon-xs&quot; | &quot;icon-sm&quot; | &quot;icon-lg&quot; | null | undefined = &quot;default&quot;
+
+variant?: &quot;link&quot; | &quot;default&quot; | &quot;destructive&quot; | &quot;secondary&quot; | &quot;outline&quot; | &quot;ghost&quot; | null | undefined = &quot;default&quot;</code></pre>
+          </div>
+        </div>
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { Button } from './ui/button';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Default</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Default = () =&gt; &lt;Button&gt;Button&lt;/Button&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Outline</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Outline = () =&gt; &lt;Button variant=&quot;outline&quot;&gt;Button&lt;/Button&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Secondary</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Secondary = () =&gt; &lt;Button variant=&quot;secondary&quot;&gt;Button&lt;/Button&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Ghost</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Ghost = () =&gt; &lt;Button variant=&quot;ghost&quot;&gt;Button&lt;/Button&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Destructive</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Destructive = () =&gt; &lt;Button variant=&quot;destructive&quot;&gt;Button&lt;/Button&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Link</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Link = () =&gt; &lt;Button variant=&quot;link&quot;&gt;Button&lt;/Button&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Small</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Small = () =&gt; &lt;Button size=&quot;sm&quot;&gt;Button&lt;/Button&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Large</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Large = () =&gt; &lt;Button size=&quot;lg&quot;&gt;Button&lt;/Button&gt;;</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  id="shadcn-card"
+  class="card 
+  no-error
+  has-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="Card">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-ok"></span> Card</h2>
+      <div class="badges">
+        <label for="c-5-shadcn-card-props" class="badge ok as-toggle">1 prop type</label>
+        <label for="c-5-shadcn-card-info" class="badge info as-toggle">1 info</label>
+        <label for="c-5-shadcn-card-stories" class="badge ok as-toggle">2 stories</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/components/Card.stories.tsx">shadcn-card · ./src/components/Card.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  
+  <input id="c-5-shadcn-card-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-5-shadcn-card-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  <input id="c-5-shadcn-card-props" class="tg tg-props" type="checkbox" hidden />
+
+  <div class="panels">
+    
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+        <div class="panel panel-props">
+          <div class="note ok">
+            <div class="row">
+              <span class="ex-name">Prop types <small>(react-component-meta)</small></span>
+              <span class="badge ok">1 prop type</span>
+            </div>
+            <pre><code>Component: src/components/ui/card.tsx::Card</code></pre>
+            <pre><code>Props:</code></pre>
+            <pre><code>size?: &quot;default&quot; | &quot;sm&quot; = &quot;default&quot;</code></pre>
+          </div>
+        </div>
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { Button } from './ui/button';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from './ui/card';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Default</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Default = () =&gt; &lt;Card className=&quot;max-w-sm&quot;&gt;
+  &lt;CardHeader&gt;
+    &lt;CardTitle&gt;Project settings&lt;/CardTitle&gt;
+    &lt;CardDescription&gt;Rename the project or change who can see it.&lt;/CardDescription&gt;
+  &lt;/CardHeader&gt;
+  &lt;CardContent&gt;Only members of the workspace can open this project.&lt;/CardContent&gt;
+  &lt;CardFooter&gt;
+    &lt;Button size=&quot;sm&quot;&gt;Save&lt;/Button&gt;
+  &lt;/CardFooter&gt;
+&lt;/Card&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Small</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Small = () =&gt; &lt;Card size=&quot;sm&quot; className=&quot;max-w-sm&quot;&gt;
+  &lt;CardHeader&gt;
+    &lt;CardTitle&gt;Project settings&lt;/CardTitle&gt;
+    &lt;CardDescription&gt;Rename the project or change who can see it.&lt;/CardDescription&gt;
+  &lt;/CardHeader&gt;
+  &lt;CardContent&gt;Only members of the workspace can open this project.&lt;/CardContent&gt;
+  &lt;CardFooter&gt;
+    &lt;Button size=&quot;sm&quot;&gt;Save&lt;/Button&gt;
+  &lt;/CardFooter&gt;
+&lt;/Card&gt;;</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  id="shadcn-card-content"
+  class="card 
+  no-error
+  has-info
+  no-story-error
+  no-story-warning
+  missing-api
+  no-doc-error"
+  role="listitem"
+  aria-label="CardContent">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-ok"></span> CardContent</h2>
+      <div class="badges">
+        <span class="badge">no API description</span>
+        <label for="c-6-shadcn-card-content-info" class="badge info as-toggle">1 info</label>
+        <label for="c-6-shadcn-card-content-stories" class="badge ok as-toggle">1 story</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/components/CardContent.stories.tsx">shadcn-card-content · ./src/components/CardContent.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  
+  <input id="c-6-shadcn-card-content-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-6-shadcn-card-content-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  
+
+  <div class="panels">
+    
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { CardContent } from './ui/card';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Default</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Default = () =&gt; &lt;CardContent&gt;Card content&lt;/CardContent&gt;;</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  id="shadcn-card-description"
+  class="card 
+  no-error
+  has-info
+  no-story-error
+  no-story-warning
+  missing-api
+  no-doc-error"
+  role="listitem"
+  aria-label="CardDescription">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-ok"></span> CardDescription</h2>
+      <div class="badges">
+        <span class="badge">no API description</span>
+        <label for="c-7-shadcn-card-description-info" class="badge info as-toggle">1 info</label>
+        <label for="c-7-shadcn-card-description-stories" class="badge ok as-toggle">1 story</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/components/CardDescription.stories.tsx">shadcn-card-description · ./src/components/CardDescription.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  
+  <input id="c-7-shadcn-card-description-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-7-shadcn-card-description-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  
+
+  <div class="panels">
+    
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { CardDescription } from './ui/card';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Default</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Default = () =&gt; (
+  &lt;CardDescription&gt;
+    A short description under the title.
+  &lt;/CardDescription&gt;
+);</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  id="shadcn-card-footer"
+  class="card 
+  no-error
+  has-info
+  no-story-error
+  no-story-warning
+  missing-api
+  no-doc-error"
+  role="listitem"
+  aria-label="CardFooter">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-ok"></span> CardFooter</h2>
+      <div class="badges">
+        <span class="badge">no API description</span>
+        <label for="c-8-shadcn-card-footer-info" class="badge info as-toggle">1 info</label>
+        <label for="c-8-shadcn-card-footer-stories" class="badge ok as-toggle">1 story</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/components/CardFooter.stories.tsx">shadcn-card-footer · ./src/components/CardFooter.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  
+  <input id="c-8-shadcn-card-footer-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-8-shadcn-card-footer-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  
+
+  <div class="panels">
+    
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { CardFooter } from './ui/card';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Default</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Default = () =&gt; &lt;CardFooter&gt;Card footer&lt;/CardFooter&gt;;</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  id="shadcn-card-header"
+  class="card 
+  no-error
+  has-info
+  no-story-error
+  no-story-warning
+  missing-api
+  no-doc-error"
+  role="listitem"
+  aria-label="CardHeader">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-ok"></span> CardHeader</h2>
+      <div class="badges">
+        <span class="badge">no API description</span>
+        <label for="c-9-shadcn-card-header-info" class="badge info as-toggle">1 info</label>
+        <label for="c-9-shadcn-card-header-stories" class="badge ok as-toggle">1 story</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/components/CardHeader.stories.tsx">shadcn-card-header · ./src/components/CardHeader.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  
+  <input id="c-9-shadcn-card-header-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-9-shadcn-card-header-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  
+
+  <div class="panels">
+    
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { CardHeader } from './ui/card';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Default</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Default = () =&gt; &lt;CardHeader&gt;Card header&lt;/CardHeader&gt;;</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  id="shadcn-card-title"
+  class="card 
+  no-error
+  has-info
+  no-story-error
+  no-story-warning
+  missing-api
+  no-doc-error"
+  role="listitem"
+  aria-label="CardTitle">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-ok"></span> CardTitle</h2>
+      <div class="badges">
+        <span class="badge">no API description</span>
+        <label for="c-10-shadcn-card-title-info" class="badge info as-toggle">1 info</label>
+        <label for="c-10-shadcn-card-title-stories" class="badge ok as-toggle">1 story</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/components/CardTitle.stories.tsx">shadcn-card-title · ./src/components/CardTitle.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  
+  <input id="c-10-shadcn-card-title-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-10-shadcn-card-title-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  
+
+  <div class="panels">
+    
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { CardTitle } from './ui/card';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Default</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Default = () =&gt; &lt;CardTitle&gt;Card title&lt;/CardTitle&gt;;</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  id="shadcn-checkbox"
+  class="card 
+  no-error
+  has-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="Checkbox">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-ok"></span> Checkbox</h2>
+      <div class="badges">
+        <label for="c-11-shadcn-checkbox-props" class="badge ok as-toggle">5 prop types</label>
+        <label for="c-11-shadcn-checkbox-info" class="badge info as-toggle">1 info</label>
+        <label for="c-11-shadcn-checkbox-stories" class="badge ok as-toggle">3 stories</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/components/Checkbox.stories.tsx">shadcn-checkbox · ./src/components/Checkbox.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  
+  <input id="c-11-shadcn-checkbox-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-11-shadcn-checkbox-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  <input id="c-11-shadcn-checkbox-props" class="tg tg-props" type="checkbox" hidden />
+
+  <div class="panels">
+    
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+        <div class="panel panel-props">
+          <div class="note ok">
+            <div class="row">
+              <span class="ex-name">Prop types <small>(react-component-meta)</small></span>
+              <span class="badge ok">5 prop types</span>
+            </div>
+            <pre><code>Component: src/components/ui/checkbox.tsx::Checkbox</code></pre>
+            <pre><code>Props:</code></pre>
+            <pre><code>asChild?: boolean
+
+checked?: CheckedState | undefined
+
+defaultChecked?: CheckedState | undefined
+
+onCheckedChange?: (checked: CheckedState) =&gt; void
+
+required?: boolean</code></pre>
+          </div>
+        </div>
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { Checkbox } from './ui/checkbox';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Default</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Default = () =&gt; &lt;Checkbox /&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Checked</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Checked = () =&gt; &lt;Checkbox defaultChecked /&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Disabled</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Disabled = () =&gt; &lt;Checkbox disabled /&gt;;</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  id="shadcn-input"
+  class="card 
+  no-error
+  has-info
+  no-story-error
+  no-story-warning
+  missing-api
+  no-doc-error"
+  role="listitem"
+  aria-label="Input">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-ok"></span> Input</h2>
+      <div class="badges">
+        <span class="badge">no API description</span>
+        <label for="c-12-shadcn-input-info" class="badge info as-toggle">1 info</label>
+        <label for="c-12-shadcn-input-stories" class="badge ok as-toggle">3 stories</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/components/Input.stories.tsx">shadcn-input · ./src/components/Input.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  
+  <input id="c-12-shadcn-input-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-12-shadcn-input-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  
+
+  <div class="panels">
+    
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { Input } from './ui/input';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Default</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Default = () =&gt; &lt;Input placeholder=&quot;name@example.com&quot; /&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Email</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Email = () =&gt; &lt;Input placeholder=&quot;name@example.com&quot; type=&quot;email&quot; /&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Disabled</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Disabled = () =&gt; &lt;Input placeholder=&quot;name@example.com&quot; disabled /&gt;;</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  id="introduction"
+  class="card 
+  has-error
+  has-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="Introduction">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-err"></span> Introduction</h2>
+      <div class="badges">
+        <label for="c-13-introduction-err" class="badge err as-toggle">API error</label>
+        <label for="c-13-introduction-info" class="badge info as-toggle">1 info</label>
+        <label for="c-13-introduction-stories" class="badge ok as-toggle">1 story</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/Introduction.stories.tsx">introduction · ./src/Introduction.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  <input id="c-13-introduction-err" class="tg tg-err" type="checkbox" hidden />
+  <input id="c-13-introduction-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-13-introduction-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  
+
+  <div class="panels">
+    
+        <div class="panel panel-err">
+          
+    <div class="note err">
+      <div class="note-title">API error</div>
+      <div class="note-body"><pre><code>We could not detect the component from your story file. Specify meta.component.
+src/Introduction.stories.tsx: (7:0)
+&gt; 7 | const meta = {
+    | ^
+
+./src/Introduction.stories.tsx:
+import type { Meta, StoryObj } from &#39;@storybook/react-vite&#39;;
+import { Badge } from &#39;./components/ui/badge&#39;;
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from &#39;./components/ui/card&#39;;
+
+// The page the sample site opens on: what it is and what to try. It is a plain story, written
+// with the same components as the rest
+const meta = {
+  title: &#39;Introduction&#39;,
+} satisfies Meta;
+
+export default meta;
+type Story = StoryObj&lt;typeof meta&gt;;
+
+export const Welcome: Story = {
+  render: () =&gt; (
+    &lt;div className=&quot;mx-auto flex max-w-2xl flex-col gap-4 py-6&quot;&gt;
+      &lt;div className=&quot;flex flex-col gap-2&quot;&gt;
+        &lt;Badge variant=&quot;secondary&quot; className=&quot;w-fit&quot;&gt;
+          Sample site
+        &lt;/Badge&gt;
+        &lt;h1 className=&quot;text-2xl font-semibold&quot;&gt;Story Editor on shadcn/ui&lt;/h1&gt;
+        &lt;p className=&quot;text-muted-foreground&quot;&gt;
+          A Storybook of shadcn/ui components, with the Story Editor addon on it. The editor changes
+          a story the way a design tool changes a frame: you pick an element and change its text,
+          its spacing, its classes or its tokens, and the canvas follows.
+        &lt;/p&gt;
+      &lt;/div&gt;
+      &lt;Card&gt;
+        &lt;CardHeader&gt;
+          &lt;CardTitle&gt;Try it&lt;/CardTitle&gt;
+          &lt;CardDescription&gt;Three minutes, no install.&lt;/CardDescription&gt;
+        &lt;/CardHeader&gt;
+        &lt;CardContent&gt;
+          &lt;ol className=&quot;flex list-decimal flex-col gap-2 pl-5 text-sm&quot;&gt;
+            &lt;li&gt;
+              Open &lt;strong&gt;Screens / Pricing&lt;/strong&gt; in the sidebar. Each screen is a design page:
+              a document of shadcn/ui components and plain elements.
+            &lt;/li&gt;
+            &lt;li&gt;
+              Open the &lt;strong&gt;Story Editor&lt;/strong&gt; tab of the panel and turn on{&#39; &#39;}
+              &lt;strong&gt;Edit mode&lt;/strong&gt;, in the toolbar or at the top of the panel.
+            &lt;/li&gt;
+            &lt;li&gt;
+              Click an element on the canvas. Change its text, give it a spacing from the scale, a
+              color from a token such as &lt;code&gt;--primary&lt;/code&gt;, or a class.
+            &lt;/li&gt;
+            &lt;li&gt;
+              Switch the &lt;strong&gt;Theme&lt;/strong&gt; in the toolbar to see the dark palette.
+            &lt;/li&gt;
+          &lt;/ol&gt;
+        &lt;/CardContent&gt;
+      &lt;/Card&gt;
+      &lt;Card size=&quot;sm&quot;&gt;
+        &lt;CardHeader&gt;
+          &lt;CardTitle&gt;What this page cannot do&lt;/CardTitle&gt;
+          &lt;CardDescription&gt;It is a static site, with no dev server behind it.&lt;/CardDescription&gt;
+        &lt;/CardHeader&gt;
+        &lt;CardContent&gt;
+          &lt;p className=&quot;text-sm text-muted-foreground&quot;&gt;
+            Edits stay in your browser. Saving to the story files, the AI agent and the optional
+            checks (contrast, accessibility, token lint, the theme matrix and the rest) need{&#39; &#39;}
+            &lt;code&gt;npm run storybook:shadcn&lt;/code&gt; on your machine.
+          &lt;/p&gt;
+        &lt;/CardContent&gt;
+      &lt;/Card&gt;
+    &lt;/div&gt;
+  ),
+};
+</code></pre></div>
+    </div>
+        </div>
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { Badge } from './components/ui/badge';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './components/ui/card';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Welcome</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Welcome = () =&gt; (
+  &lt;div className=&quot;mx-auto flex max-w-2xl flex-col gap-4 py-6&quot;&gt;
+    &lt;div className=&quot;flex flex-col gap-2&quot;&gt;
+      &lt;Badge variant=&quot;secondary&quot; className=&quot;w-fit&quot;&gt;
+        Sample site
+      &lt;/Badge&gt;
+      &lt;h1 className=&quot;text-2xl font-semibold&quot;&gt;Story Editor on shadcn/ui&lt;/h1&gt;
+      &lt;p className=&quot;text-muted-foreground&quot;&gt;
+        A Storybook of shadcn/ui components, with the Story Editor addon on it. The editor changes
+        a story the way a design tool changes a frame: you pick an element and change its text,
+        its spacing, its classes or its tokens, and the canvas follows.
+      &lt;/p&gt;
+    &lt;/div&gt;
+    &lt;Card&gt;
+      &lt;CardHeader&gt;
+        &lt;CardTitle&gt;Try it&lt;/CardTitle&gt;
+        &lt;CardDescription&gt;Three minutes, no install.&lt;/CardDescription&gt;
+      &lt;/CardHeader&gt;
+      &lt;CardContent&gt;
+        &lt;ol className=&quot;flex list-decimal flex-col gap-2 pl-5 text-sm&quot;&gt;
+          &lt;li&gt;
+            Open &lt;strong&gt;Screens / Pricing&lt;/strong&gt; in the sidebar. Each screen is a design page:
+            a document of shadcn/ui components and plain elements.
+          &lt;/li&gt;
+          &lt;li&gt;
+            Open the &lt;strong&gt;Story Editor&lt;/strong&gt; tab of the panel and turn on{&#39; &#39;}
+            &lt;strong&gt;Edit mode&lt;/strong&gt;, in the toolbar or at the top of the panel.
+          &lt;/li&gt;
+          &lt;li&gt;
+            Click an element on the canvas. Change its text, give it a spacing from the scale, a
+            color from a token such as &lt;code&gt;--primary&lt;/code&gt;, or a class.
+          &lt;/li&gt;
+          &lt;li&gt;
+            Switch the &lt;strong&gt;Theme&lt;/strong&gt; in the toolbar to see the dark palette.
+          &lt;/li&gt;
+        &lt;/ol&gt;
+      &lt;/CardContent&gt;
+    &lt;/Card&gt;
+    &lt;Card size=&quot;sm&quot;&gt;
+      &lt;CardHeader&gt;
+        &lt;CardTitle&gt;What this page cannot do&lt;/CardTitle&gt;
+        &lt;CardDescription&gt;It is a static site, with no dev server behind it.&lt;/CardDescription&gt;
+      &lt;/CardHeader&gt;
+      &lt;CardContent&gt;
+        &lt;p className=&quot;text-sm text-muted-foreground&quot;&gt;
+          Edits stay in your browser. Saving to the story files, the AI agent and the optional
+          checks (contrast, accessibility, token lint, the theme matrix and the rest) need{&#39; &#39;}
+          &lt;code&gt;npm run storybook:shadcn&lt;/code&gt; on your machine.
+        &lt;/p&gt;
+      &lt;/CardContent&gt;
+    &lt;/Card&gt;
+  &lt;/div&gt;
+);</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  id="shadcn-label"
+  class="card 
+  no-error
+  has-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="Label">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-ok"></span> Label</h2>
+      <div class="badges">
+        <label for="c-14-shadcn-label-props" class="badge ok as-toggle">1 prop type</label>
+        <label for="c-14-shadcn-label-info" class="badge info as-toggle">1 info</label>
+        <label for="c-14-shadcn-label-stories" class="badge ok as-toggle">1 story</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/components/Label.stories.tsx">shadcn-label · ./src/components/Label.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  
+  <input id="c-14-shadcn-label-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-14-shadcn-label-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  <input id="c-14-shadcn-label-props" class="tg tg-props" type="checkbox" hidden />
+
+  <div class="panels">
+    
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+        <div class="panel panel-props">
+          <div class="note ok">
+            <div class="row">
+              <span class="ex-name">Prop types <small>(react-component-meta)</small></span>
+              <span class="badge ok">1 prop type</span>
+            </div>
+            <pre><code>Component: src/components/ui/label.tsx::Label</code></pre>
+            <pre><code>Props:</code></pre>
+            <pre><code>asChild?: boolean</code></pre>
+          </div>
+        </div>
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { Label } from './ui/label';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Default</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Default = () =&gt; &lt;Label&gt;Email&lt;/Label&gt;;</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  id="screens-pricing"
+  class="card 
+  has-error
+  has-info
+  has-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="Pricing">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-err"></span> Pricing</h2>
+      <div class="badges">
+        <label for="c-15-screens-pricing-err" class="badge err as-toggle">API error</label>
+        <label for="c-15-screens-pricing-info" class="badge info as-toggle">2 infos</label>
+        <label for="c-15-screens-pricing-stories" class="badge err as-toggle">1/1 story errors</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/screens/Pricing.stories.tsx">screens-pricing · ./src/screens/Pricing.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  <input id="c-15-screens-pricing-err" class="tg tg-err" type="checkbox" hidden />
+  <input id="c-15-screens-pricing-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-15-screens-pricing-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  
+
+  <div class="panels">
+    
+        <div class="panel panel-err">
+          
+    <div class="note err">
+      <div class="note-title">API error</div>
+      <div class="note-body"><pre><code>We could not detect the component from your story file. Specify meta.component.
+src/screens/Pricing.stories.tsx: (2:0)
+&gt; 2 | export default {
+    | ^
+
+./src/screens/Pricing.stories.tsx:
+// Three plans on one design page: the same `Card` parts, three times, with one card made to stand out by a class
+export default {
+  title: &#39;Screens/Pricing&#39;,
+};
+
+export const Default = {
+  parameters: {
+    storyEditor: {
+      design: {
+        version: 1,
+        nodes: [
+          {
+            id: &#39;n1&#39;,
+            kind: &#39;element&#39;,
+            tag: &#39;div&#39;,
+            name: &#39;Page&#39;,
+            children: [
+              {
+                id: &#39;n2&#39;,
+                kind: &#39;element&#39;,
+                tag: &#39;h1&#39;,
+                name: &#39;Heading&#39;,
+                children: [
+                  {
+                    id: &#39;n3&#39;,
+                    kind: &#39;text&#39;,
+                    text: &#39;Pricing&#39;,
+                  },
+                ],
+              },
+              {
+                id: &#39;n4&#39;,
+                kind: &#39;element&#39;,
+                tag: &#39;p&#39;,
+                name: &#39;Intro&#39;,
+                children: [
+                  {
+                    id: &#39;n5&#39;,
+                    kind: &#39;text&#39;,
+                    text: &#39;Start free and upgrade when your team grows.&#39;,
+                  },
+                ],
+              },
+              {
+                id: &#39;n6&#39;,
+                kind: &#39;element&#39;,
+                tag: &#39;div&#39;,
+                name: &#39;Plans&#39;,
+                children: [
+                  {
+                    id: &#39;n7&#39;,
+                    kind: &#39;component&#39;,
+                    story: &#39;shadcn-card--default&#39;,
+                    name: &#39;Card&#39;,
+                    children: [
+                      {
+                        id: &#39;n8&#39;,
+                        kind: &#39;component&#39;,
+                        story: &#39;shadcn-card-header--default&#39;,
+                        name: &#39;CardHeader&#39;,
+                        children: [
+                          {
+                            id: &#39;n9&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-card-title--default&#39;,
+                            name: &#39;CardTitle&#39;,
+                            children: [
+                              {
+                                id: &#39;n10&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;Free&#39;,
+                              },
+                            ],
+                          },
+                          {
+                            id: &#39;n11&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-card-description--default&#39;,
+                            name: &#39;CardDescription&#39;,
+                            children: [
+                              {
+                                id: &#39;n12&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;For trying things out&#39;,
+                              },
+                            ],
+                          },
+                        ],
+                      },
+                      {
+                        id: &#39;n13&#39;,
+                        kind: &#39;component&#39;,
+                        story: &#39;shadcn-card-content--default&#39;,
+                        name: &#39;CardContent&#39;,
+                        children: [
+                          {
+                            id: &#39;n14&#39;,
+                            kind: &#39;element&#39;,
+                            tag: &#39;p&#39;,
+                            name: &#39;Price&#39;,
+                            children: [
+                              {
+                                id: &#39;n15&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;$0&#39;,
+                              },
+                            ],
+                          },
+                          {
+                            id: &#39;n16&#39;,
+                            kind: &#39;element&#39;,
+                            tag: &#39;ul&#39;,
+                            name: &#39;Features&#39;,
+                            children: [
+                              {
+                                id: &#39;n17&#39;,
+                                kind: &#39;element&#39;,
+                                tag: &#39;li&#39;,
+                                children: [
+                                  {
+                                    id: &#39;n18&#39;,
+                                    kind: &#39;text&#39;,
+                                    text: &#39;1 project&#39;,
+                                  },
+                                ],
+                              },
+                              {
+                                id: &#39;n19&#39;,
+                                kind: &#39;element&#39;,
+                                tag: &#39;li&#39;,
+                                children: [
+                                  {
+                                    id: &#39;n20&#39;,
+                                    kind: &#39;text&#39;,
+                                    text: &#39;Community support&#39;,
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                        ],
+                      },
+                      {
+                        id: &#39;n21&#39;,
+                        kind: &#39;component&#39;,
+                        story: &#39;shadcn-card-footer--default&#39;,
+                        name: &#39;CardFooter&#39;,
+                        children: [
+                          {
+                            id: &#39;n22&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-button--default&#39;,
+                            name: &#39;Button&#39;,
+                            props: {
+                              variant: &#39;outline&#39;,
+                            },
+                            children: [
+                              {
+                                id: &#39;n23&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;Get started&#39;,
+                              },
+                            ],
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                  {
+                    id: &#39;n24&#39;,
+                    kind: &#39;component&#39;,
+                    story: &#39;shadcn-card--default&#39;,
+                    name: &#39;Card&#39;,
+                    children: [
+                      {
+                        id: &#39;n25&#39;,
+                        kind: &#39;component&#39;,
+                        story: &#39;shadcn-card-header--default&#39;,
+                        name: &#39;CardHeader&#39;,
+                        children: [
+                          {
+                            id: &#39;n26&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-badge--default&#39;,
+                            name: &#39;Badge&#39;,
+                            children: [
+                              {
+                                id: &#39;n27&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;Most popular&#39;,
+                              },
+                            ],
+                          },
+                          {
+                            id: &#39;n28&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-card-title--default&#39;,
+                            name: &#39;CardTitle&#39;,
+                            children: [
+                              {
+                                id: &#39;n29&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;Pro&#39;,
+                              },
+                            ],
+                          },
+                          {
+                            id: &#39;n30&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-card-description--default&#39;,
+                            name: &#39;CardDescription&#39;,
+                            children: [
+                              {
+                                id: &#39;n31&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;For growing teams&#39;,
+                              },
+                            ],
+                          },
+                        ],
+                      },
+                      {
+                        id: &#39;n32&#39;,
+                        kind: &#39;component&#39;,
+                        story: &#39;shadcn-card-content--default&#39;,
+                        name: &#39;CardContent&#39;,
+                        children: [
+                          {
+                            id: &#39;n33&#39;,
+                            kind: &#39;element&#39;,
+                            tag: &#39;p&#39;,
+                            name: &#39;Price&#39;,
+                            children: [
+                              {
+                                id: &#39;n34&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;$12&#39;,
+                              },
+                            ],
+                          },
+                          {
+                            id: &#39;n35&#39;,
+                            kind: &#39;element&#39;,
+                            tag: &#39;ul&#39;,
+                            name: &#39;Features&#39;,
+                            children: [
+                              {
+                                id: &#39;n36&#39;,
+                                kind: &#39;element&#39;,
+                                tag: &#39;li&#39;,
+                                children: [
+                                  {
+                                    id: &#39;n37&#39;,
+                                    kind: &#39;text&#39;,
+                                    text: &#39;Unlimited projects&#39;,
+                                  },
+                                ],
+                              },
+                              {
+                                id: &#39;n38&#39;,
+                                kind: &#39;element&#39;,
+                                tag: &#39;li&#39;,
+                                children: [
+                                  {
+                                    id: &#39;n39&#39;,
+                                    kind: &#39;text&#39;,
+                                    text: &#39;Email support&#39;,
+                                  },
+                                ],
+                              },
+                              {
+                                id: &#39;n40&#39;,
+                                kind: &#39;element&#39;,
+                                tag: &#39;li&#39;,
+                                children: [
+                                  {
+                                    id: &#39;n41&#39;,
+                                    kind: &#39;text&#39;,
+                                    text: &#39;Shared libraries&#39;,
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                        ],
+                      },
+                      {
+                        id: &#39;n42&#39;,
+                        kind: &#39;component&#39;,
+                        story: &#39;shadcn-card-footer--default&#39;,
+                        name: &#39;CardFooter&#39;,
+                        children: [
+                          {
+                            id: &#39;n43&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-button--default&#39;,
+                            name: &#39;Button&#39;,
+                            children: [
+                              {
+                                id: &#39;n44&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;Get started&#39;,
+                              },
+                            ],
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                  {
+                    id: &#39;n45&#39;,
+                    kind: &#39;component&#39;,
+                    story: &#39;shadcn-card--default&#39;,
+                    name: &#39;Card&#39;,
+                    children: [
+                      {
+                        id: &#39;n46&#39;,
+                        kind: &#39;component&#39;,
+                        story: &#39;shadcn-card-header--default&#39;,
+                        name: &#39;CardHeader&#39;,
+                        children: [
+                          {
+                            id: &#39;n47&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-card-title--default&#39;,
+                            name: &#39;CardTitle&#39;,
+                            children: [
+                              {
+                                id: &#39;n48&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;Team&#39;,
+                              },
+                            ],
+                          },
+                          {
+                            id: &#39;n49&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-card-description--default&#39;,
+                            name: &#39;CardDescription&#39;,
+                            children: [
+                              {
+                                id: &#39;n50&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;For larger organizations&#39;,
+                              },
+                            ],
+                          },
+                        ],
+                      },
+                      {
+                        id: &#39;n51&#39;,
+                        kind: &#39;component&#39;,
+                        story: &#39;shadcn-card-content--default&#39;,
+                        name: &#39;CardContent&#39;,
+                        children: [
+                          {
+                            id: &#39;n52&#39;,
+                            kind: &#39;element&#39;,
+                            tag: &#39;p&#39;,
+                            name: &#39;Price&#39;,
+                            children: [
+                              {
+                                id: &#39;n53&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;$48&#39;,
+                              },
+                            ],
+                          },
+                          {
+                            id: &#39;n54&#39;,
+                            kind: &#39;element&#39;,
+                            tag: &#39;ul&#39;,
+                            name: &#39;Features&#39;,
+                            children: [
+                              {
+                                id: &#39;n55&#39;,
+                                kind: &#39;element&#39;,
+                                tag: &#39;li&#39;,
+                                children: [
+                                  {
+                                    id: &#39;n56&#39;,
+                                    kind: &#39;text&#39;,
+                                    text: &#39;Everything in Pro&#39;,
+                                  },
+                                ],
+                              },
+                              {
+                                id: &#39;n57&#39;,
+                                kind: &#39;element&#39;,
+                                tag: &#39;li&#39;,
+                                children: [
+                                  {
+                                    id: &#39;n58&#39;,
+                                    kind: &#39;text&#39;,
+                                    text: &#39;Single sign-on&#39;,
+                                  },
+                                ],
+                              },
+                              {
+                                id: &#39;n59&#39;,
+                                kind: &#39;element&#39;,
+                                tag: &#39;li&#39;,
+                                children: [
+                                  {
+                                    id: &#39;n60&#39;,
+                                    kind: &#39;text&#39;,
+                                    text: &#39;Audit log&#39;,
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                        ],
+                      },
+                      {
+                        id: &#39;n61&#39;,
+                        kind: &#39;component&#39;,
+                        story: &#39;shadcn-card-footer--default&#39;,
+                        name: &#39;CardFooter&#39;,
+                        children: [
+                          {
+                            id: &#39;n62&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-button--default&#39;,
+                            name: &#39;Button&#39;,
+                            props: {
+                              variant: &#39;outline&#39;,
+                            },
+                            children: [
+                              {
+                                id: &#39;n63&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;Get started&#39;,
+                              },
+                            ],
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      overrides: [
+        {
+          selector: &#39;[data-se-node=&quot;n1&quot;]&#39;,
+          tag: &#39;div&#39;,
+          label: &#39;div &quot;Page&quot;&#39;,
+          classes: {
+            add: [&#39;mx-auto&#39;, &#39;w-full&#39;, &#39;max-w-4xl&#39;, &#39;py-8&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n2&quot;]&#39;,
+          tag: &#39;h1&#39;,
+          label: &#39;h1 &quot;Heading&quot;&#39;,
+          classes: {
+            add: [&#39;text-2xl&#39;, &#39;font-semibold&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n4&quot;]&#39;,
+          tag: &#39;p&#39;,
+          label: &#39;p &quot;Intro&quot;&#39;,
+          classes: {
+            add: [&#39;text-muted-foreground&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n6&quot;]&#39;,
+          tag: &#39;div&#39;,
+          label: &#39;div &quot;Plans&quot;&#39;,
+          classes: {
+            add: [&#39;mt-6&#39;, &#39;grid&#39;, &#39;gap-6&#39;, &#39;md:grid-cols-3&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n14&quot;]&#39;,
+          tag: &#39;p&#39;,
+          label: &#39;p &quot;Price&quot;&#39;,
+          classes: {
+            add: [&#39;text-3xl&#39;, &#39;font-bold&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n16&quot;]&#39;,
+          tag: &#39;ul&#39;,
+          label: &#39;ul &quot;Features&quot;&#39;,
+          classes: {
+            add: [&#39;mt-4&#39;, &#39;flex&#39;, &#39;flex-col&#39;, &#39;gap-1&#39;, &#39;text-sm&#39;, &#39;text-muted-foreground&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n22&quot;]&#39;,
+          tag: &#39;button&#39;,
+          label: &#39;Button&#39;,
+          classes: {
+            add: [&#39;w-full&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n24&quot;]&#39;,
+          tag: &#39;div&#39;,
+          label: &#39;Card&#39;,
+          classes: {
+            add: [&#39;ring-2&#39;, &#39;ring-primary&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n25&quot;]&#39;,
+          tag: &#39;div&#39;,
+          label: &#39;CardHeader&#39;,
+          classes: {
+            add: [&#39;gap-2&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n33&quot;]&#39;,
+          tag: &#39;p&#39;,
+          label: &#39;p &quot;Price&quot;&#39;,
+          classes: {
+            add: [&#39;text-3xl&#39;, &#39;font-bold&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n35&quot;]&#39;,
+          tag: &#39;ul&#39;,
+          label: &#39;ul &quot;Features&quot;&#39;,
+          classes: {
+            add: [&#39;mt-4&#39;, &#39;flex&#39;, &#39;flex-col&#39;, &#39;gap-1&#39;, &#39;text-sm&#39;, &#39;text-muted-foreground&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n43&quot;]&#39;,
+          tag: &#39;button&#39;,
+          label: &#39;Button&#39;,
+          classes: {
+            add: [&#39;w-full&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n52&quot;]&#39;,
+          tag: &#39;p&#39;,
+          label: &#39;p &quot;Price&quot;&#39;,
+          classes: {
+            add: [&#39;text-3xl&#39;, &#39;font-bold&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n54&quot;]&#39;,
+          tag: &#39;ul&#39;,
+          label: &#39;ul &quot;Features&quot;&#39;,
+          classes: {
+            add: [&#39;mt-4&#39;, &#39;flex&#39;, &#39;flex-col&#39;, &#39;gap-1&#39;, &#39;text-sm&#39;, &#39;text-muted-foreground&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n62&quot;]&#39;,
+          tag: &#39;button&#39;,
+          label: &#39;Button&#39;,
+          classes: {
+            add: [&#39;w-full&#39;],
+          },
+        },
+      ],
+    },
+  },
+};
+</code></pre></div>
+    </div>
+        </div>
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">Specify an @import jsdoc tag on your component or your stories meta such as @import import { Pricing } from &#39;my-design-system&#39;;</div>
+    </div>
+        </div>
+    
+    
+        <div class="panel panel-stories">
+          
+            <div class="note err">
+              <div class="row">
+                <span class="ex-name">Default</span>
+                <span class="badge err">story error</span>
+                
+              </div>
+              
+              
+              
+              
+              <pre><code>Could not generate snippet without component name.</code></pre>
+            </div>
+          
+          
+          
+          
+          
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  id="shadcn-progress"
+  class="card 
+  no-error
+  has-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="Progress">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-ok"></span> Progress</h2>
+      <div class="badges">
+        <label for="c-16-shadcn-progress-props" class="badge ok as-toggle">4 prop types</label>
+        <label for="c-16-shadcn-progress-info" class="badge info as-toggle">1 info</label>
+        <label for="c-16-shadcn-progress-stories" class="badge ok as-toggle">2 stories</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/components/Progress.stories.tsx">shadcn-progress · ./src/components/Progress.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  
+  <input id="c-16-shadcn-progress-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-16-shadcn-progress-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  <input id="c-16-shadcn-progress-props" class="tg tg-props" type="checkbox" hidden />
+
+  <div class="panels">
+    
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+        <div class="panel panel-props">
+          <div class="note ok">
+            <div class="row">
+              <span class="ex-name">Prop types <small>(react-component-meta)</small></span>
+              <span class="badge ok">4 prop types</span>
+            </div>
+            <pre><code>Component: src/components/ui/progress.tsx::Progress</code></pre>
+            <pre><code>Props:</code></pre>
+            <pre><code>asChild?: boolean
+
+getValueLabel?: (value: number, max: number) =&gt; string
+
+max?: number
+
+value?: number | null | undefined</code></pre>
+          </div>
+        </div>
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { Progress } from './ui/progress';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Default</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Default = () =&gt; &lt;Progress value={60} /&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Done</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Done = () =&gt; &lt;Progress value={100} /&gt;;</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  id="shadcn-separator"
+  class="card 
+  no-error
+  has-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="Separator">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-ok"></span> Separator</h2>
+      <div class="badges">
+        <label for="c-17-shadcn-separator-props" class="badge ok as-toggle">3 prop types</label>
+        <label for="c-17-shadcn-separator-info" class="badge info as-toggle">1 info</label>
+        <label for="c-17-shadcn-separator-stories" class="badge ok as-toggle">1 story</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/components/Separator.stories.tsx">shadcn-separator · ./src/components/Separator.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  
+  <input id="c-17-shadcn-separator-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-17-shadcn-separator-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  <input id="c-17-shadcn-separator-props" class="tg tg-props" type="checkbox" hidden />
+
+  <div class="panels">
+    
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+        <div class="panel panel-props">
+          <div class="note ok">
+            <div class="row">
+              <span class="ex-name">Prop types <small>(react-component-meta)</small></span>
+              <span class="badge ok">3 prop types</span>
+            </div>
+            <pre><code>Component: src/components/ui/separator.tsx::Separator</code></pre>
+            <pre><code>Props:</code></pre>
+            <pre><code>asChild?: boolean
+
+/**
+ * Whether or not the component is purely decorative. When true, accessibility-related attributes
+ * are updated so that the rendered element is removed from the accessibility tree.
+ */
+decorative?: boolean = true
+
+/**
+ * Either `vertical` or `horizontal`. Defaults to `horizontal`.
+ */
+orientation?: &quot;horizontal&quot; | &quot;vertical&quot; = &quot;horizontal&quot;</code></pre>
+          </div>
+        </div>
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { Separator } from './ui/separator';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Default</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Default = () =&gt; &lt;Separator /&gt;;</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  id="screens-settings"
+  class="card 
+  has-error
+  has-info
+  has-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="Settings">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-err"></span> Settings</h2>
+      <div class="badges">
+        <label for="c-18-screens-settings-err" class="badge err as-toggle">API error</label>
+        <label for="c-18-screens-settings-info" class="badge info as-toggle">2 infos</label>
+        <label for="c-18-screens-settings-stories" class="badge err as-toggle">1/1 story errors</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/screens/Settings.stories.tsx">screens-settings · ./src/screens/Settings.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  <input id="c-18-screens-settings-err" class="tg tg-err" type="checkbox" hidden />
+  <input id="c-18-screens-settings-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-18-screens-settings-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  
+
+  <div class="panels">
+    
+        <div class="panel panel-err">
+          
+    <div class="note err">
+      <div class="note-title">API error</div>
+      <div class="note-body"><pre><code>We could not detect the component from your story file. Specify meta.component.
+src/screens/Settings.stories.tsx: (2:0)
+&gt; 2 | export default {
+    | ^
+
+./src/screens/Settings.stories.tsx:
+// A settings page: an `Alert`, switches, a `Separator`, a `Progress` bar and a footer with two buttons
+export default {
+  title: &#39;Screens/Settings&#39;,
+};
+
+export const Default = {
+  parameters: {
+    storyEditor: {
+      design: {
+        version: 1,
+        nodes: [
+          {
+            id: &#39;n1&#39;,
+            kind: &#39;element&#39;,
+            tag: &#39;div&#39;,
+            name: &#39;Page&#39;,
+            children: [
+              {
+                id: &#39;n2&#39;,
+                kind: &#39;component&#39;,
+                story: &#39;shadcn-alert--default&#39;,
+                name: &#39;Alert&#39;,
+                children: [
+                  {
+                    id: &#39;n3&#39;,
+                    kind: &#39;component&#39;,
+                    story: &#39;shadcn-alert-title--default&#39;,
+                    name: &#39;AlertTitle&#39;,
+                    children: [
+                      {
+                        id: &#39;n4&#39;,
+                        kind: &#39;text&#39;,
+                        text: &#39;Heads up&#39;,
+                      },
+                    ],
+                  },
+                  {
+                    id: &#39;n5&#39;,
+                    kind: &#39;component&#39;,
+                    story: &#39;shadcn-alert-description--default&#39;,
+                    name: &#39;AlertDescription&#39;,
+                    children: [
+                      {
+                        id: &#39;n6&#39;,
+                        kind: &#39;text&#39;,
+                        text: &#39;Changes apply to every project in this workspace.&#39;,
+                      },
+                    ],
+                  },
+                ],
+              },
+              {
+                id: &#39;n7&#39;,
+                kind: &#39;component&#39;,
+                story: &#39;shadcn-card--default&#39;,
+                name: &#39;Card&#39;,
+                children: [
+                  {
+                    id: &#39;n8&#39;,
+                    kind: &#39;component&#39;,
+                    story: &#39;shadcn-card-header--default&#39;,
+                    name: &#39;CardHeader&#39;,
+                    children: [
+                      {
+                        id: &#39;n9&#39;,
+                        kind: &#39;component&#39;,
+                        story: &#39;shadcn-card-title--default&#39;,
+                        name: &#39;CardTitle&#39;,
+                        children: [
+                          {
+                            id: &#39;n10&#39;,
+                            kind: &#39;text&#39;,
+                            text: &#39;Notifications&#39;,
+                          },
+                        ],
+                      },
+                      {
+                        id: &#39;n11&#39;,
+                        kind: &#39;component&#39;,
+                        story: &#39;shadcn-card-description--default&#39;,
+                        name: &#39;CardDescription&#39;,
+                        children: [
+                          {
+                            id: &#39;n12&#39;,
+                            kind: &#39;text&#39;,
+                            text: &#39;Choose what you hear about.&#39;,
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                  {
+                    id: &#39;n13&#39;,
+                    kind: &#39;component&#39;,
+                    story: &#39;shadcn-card-content--default&#39;,
+                    name: &#39;CardContent&#39;,
+                    children: [
+                      {
+                        id: &#39;n14&#39;,
+                        kind: &#39;element&#39;,
+                        tag: &#39;div&#39;,
+                        name: &#39;Email digest&#39;,
+                        children: [
+                          {
+                            id: &#39;n15&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-label--default&#39;,
+                            name: &#39;Label&#39;,
+                            props: {
+                              htmlFor: &#39;digest&#39;,
+                            },
+                            children: [
+                              {
+                                id: &#39;n16&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;Email digest&#39;,
+                              },
+                            ],
+                          },
+                          {
+                            id: &#39;n17&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-switch--default&#39;,
+                            name: &#39;Switch&#39;,
+                            props: {
+                              id: &#39;digest&#39;,
+                              defaultChecked: true,
+                            },
+                          },
+                        ],
+                      },
+                      {
+                        id: &#39;n18&#39;,
+                        kind: &#39;element&#39;,
+                        tag: &#39;div&#39;,
+                        name: &#39;Product updates&#39;,
+                        children: [
+                          {
+                            id: &#39;n19&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-label--default&#39;,
+                            name: &#39;Label&#39;,
+                            props: {
+                              htmlFor: &#39;updates&#39;,
+                            },
+                            children: [
+                              {
+                                id: &#39;n20&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;Product updates&#39;,
+                              },
+                            ],
+                          },
+                          {
+                            id: &#39;n21&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-switch--default&#39;,
+                            name: &#39;Switch&#39;,
+                            props: {
+                              id: &#39;updates&#39;,
+                              defaultChecked: false,
+                            },
+                          },
+                        ],
+                      },
+                      {
+                        id: &#39;n22&#39;,
+                        kind: &#39;component&#39;,
+                        story: &#39;shadcn-separator--default&#39;,
+                        name: &#39;Separator&#39;,
+                      },
+                      {
+                        id: &#39;n23&#39;,
+                        kind: &#39;element&#39;,
+                        tag: &#39;div&#39;,
+                        name: &#39;Storage&#39;,
+                        children: [
+                          {
+                            id: &#39;n24&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-label--default&#39;,
+                            name: &#39;Label&#39;,
+                            props: {
+                              htmlFor: &#39;storage&#39;,
+                            },
+                            children: [
+                              {
+                                id: &#39;n25&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;Storage used&#39;,
+                              },
+                            ],
+                          },
+                          {
+                            id: &#39;n26&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-progress--default&#39;,
+                            name: &#39;Progress&#39;,
+                            props: {
+                              value: 64,
+                            },
+                          },
+                          {
+                            id: &#39;n27&#39;,
+                            kind: &#39;element&#39;,
+                            tag: &#39;p&#39;,
+                            name: &#39;Usage&#39;,
+                            children: [
+                              {
+                                id: &#39;n28&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;6.4 GB of 10 GB&#39;,
+                              },
+                            ],
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                  {
+                    id: &#39;n29&#39;,
+                    kind: &#39;component&#39;,
+                    story: &#39;shadcn-card-footer--default&#39;,
+                    name: &#39;CardFooter&#39;,
+                    children: [
+                      {
+                        id: &#39;n30&#39;,
+                        kind: &#39;component&#39;,
+                        story: &#39;shadcn-button--default&#39;,
+                        name: &#39;Button&#39;,
+                        props: {
+                          variant: &#39;outline&#39;,
+                        },
+                        children: [
+                          {
+                            id: &#39;n31&#39;,
+                            kind: &#39;text&#39;,
+                            text: &#39;Cancel&#39;,
+                          },
+                        ],
+                      },
+                      {
+                        id: &#39;n32&#39;,
+                        kind: &#39;component&#39;,
+                        story: &#39;shadcn-button--default&#39;,
+                        name: &#39;Button&#39;,
+                        children: [
+                          {
+                            id: &#39;n33&#39;,
+                            kind: &#39;text&#39;,
+                            text: &#39;Save changes&#39;,
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      overrides: [
+        {
+          selector: &#39;[data-se-node=&quot;n1&quot;]&#39;,
+          tag: &#39;div&#39;,
+          label: &#39;div &quot;Page&quot;&#39;,
+          classes: {
+            add: [&#39;mx-auto&#39;, &#39;flex&#39;, &#39;w-full&#39;, &#39;max-w-xl&#39;, &#39;flex-col&#39;, &#39;gap-6&#39;, &#39;py-8&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n13&quot;]&#39;,
+          tag: &#39;div&#39;,
+          label: &#39;CardContent&#39;,
+          classes: {
+            add: [&#39;flex&#39;, &#39;flex-col&#39;, &#39;gap-4&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n14&quot;]&#39;,
+          tag: &#39;div&#39;,
+          label: &#39;div &quot;Email digest&quot;&#39;,
+          classes: {
+            add: [&#39;flex&#39;, &#39;items-center&#39;, &#39;justify-between&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n18&quot;]&#39;,
+          tag: &#39;div&#39;,
+          label: &#39;div &quot;Product updates&quot;&#39;,
+          classes: {
+            add: [&#39;flex&#39;, &#39;items-center&#39;, &#39;justify-between&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n23&quot;]&#39;,
+          tag: &#39;div&#39;,
+          label: &#39;div &quot;Storage&quot;&#39;,
+          classes: {
+            add: [&#39;grid&#39;, &#39;gap-2&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n27&quot;]&#39;,
+          tag: &#39;p&#39;,
+          label: &#39;p &quot;Usage&quot;&#39;,
+          classes: {
+            add: [&#39;text-xs&#39;, &#39;text-muted-foreground&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n29&quot;]&#39;,
+          tag: &#39;div&#39;,
+          label: &#39;CardFooter&#39;,
+          classes: {
+            add: [&#39;justify-end&#39;, &#39;gap-2&#39;],
+          },
+        },
+      ],
+    },
+  },
+};
+</code></pre></div>
+    </div>
+        </div>
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">Specify an @import jsdoc tag on your component or your stories meta such as @import import { Settings } from &#39;my-design-system&#39;;</div>
+    </div>
+        </div>
+    
+    
+        <div class="panel panel-stories">
+          
+            <div class="note err">
+              <div class="row">
+                <span class="ex-name">Default</span>
+                <span class="badge err">story error</span>
+                
+              </div>
+              
+              
+              
+              
+              <pre><code>Could not generate snippet without component name.</code></pre>
+            </div>
+          
+          
+          
+          
+          
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  id="screens-sign-in"
+  class="card 
+  has-error
+  has-info
+  has-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="Signin">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-err"></span> Signin</h2>
+      <div class="badges">
+        <label for="c-19-screens-sign-in-err" class="badge err as-toggle">API error</label>
+        <label for="c-19-screens-sign-in-info" class="badge info as-toggle">2 infos</label>
+        <label for="c-19-screens-sign-in-stories" class="badge err as-toggle">1/1 story errors</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/screens/SignIn.stories.tsx">screens-sign-in · ./src/screens/SignIn.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  <input id="c-19-screens-sign-in-err" class="tg tg-err" type="checkbox" hidden />
+  <input id="c-19-screens-sign-in-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-19-screens-sign-in-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  
+
+  <div class="panels">
+    
+        <div class="panel panel-err">
+          
+    <div class="note err">
+      <div class="note-title">API error</div>
+      <div class="note-body"><pre><code>We could not detect the component from your story file. Specify meta.component.
+src/screens/SignIn.stories.tsx: (4:0)
+&gt; 4 | export default {
+    | ^
+
+./src/screens/SignIn.stories.tsx:
+// A design page built from shadcn/ui components. Each node names a story of the design system; the
+// layout classes are the page&#39;s own edits (`overrides`), which Tailwind CSS finds in this file.
+// Edit it in the &quot;Design page&quot; section of the Story Editor panel, or by hand
+export default {
+  title: &#39;Screens/Sign in&#39;,
+};
+
+export const Default = {
+  parameters: {
+    storyEditor: {
+      design: {
+        version: 1,
+        nodes: [
+          {
+            id: &#39;n1&#39;,
+            kind: &#39;element&#39;,
+            tag: &#39;div&#39;,
+            name: &#39;Page&#39;,
+            children: [
+              {
+                id: &#39;n2&#39;,
+                kind: &#39;component&#39;,
+                story: &#39;shadcn-card--default&#39;,
+                name: &#39;Card&#39;,
+                children: [
+                  {
+                    id: &#39;n3&#39;,
+                    kind: &#39;component&#39;,
+                    story: &#39;shadcn-card-header--default&#39;,
+                    name: &#39;CardHeader&#39;,
+                    children: [
+                      {
+                        id: &#39;n4&#39;,
+                        kind: &#39;component&#39;,
+                        story: &#39;shadcn-card-title--default&#39;,
+                        name: &#39;CardTitle&#39;,
+                        children: [
+                          {
+                            id: &#39;n5&#39;,
+                            kind: &#39;text&#39;,
+                            text: &#39;Sign in to your account&#39;,
+                          },
+                        ],
+                      },
+                      {
+                        id: &#39;n6&#39;,
+                        kind: &#39;component&#39;,
+                        story: &#39;shadcn-card-description--default&#39;,
+                        name: &#39;CardDescription&#39;,
+                        children: [
+                          {
+                            id: &#39;n7&#39;,
+                            kind: &#39;text&#39;,
+                            text: &#39;Enter your email and password to continue.&#39;,
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                  {
+                    id: &#39;n8&#39;,
+                    kind: &#39;component&#39;,
+                    story: &#39;shadcn-card-content--default&#39;,
+                    name: &#39;CardContent&#39;,
+                    children: [
+                      {
+                        id: &#39;n9&#39;,
+                        kind: &#39;element&#39;,
+                        tag: &#39;div&#39;,
+                        name: &#39;Email field&#39;,
+                        children: [
+                          {
+                            id: &#39;n10&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-label--default&#39;,
+                            name: &#39;Label&#39;,
+                            props: {
+                              htmlFor: &#39;email&#39;,
+                            },
+                            children: [
+                              {
+                                id: &#39;n11&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;Email&#39;,
+                              },
+                            ],
+                          },
+                          {
+                            id: &#39;n12&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-input--default&#39;,
+                            name: &#39;Input&#39;,
+                            props: {
+                              id: &#39;email&#39;,
+                              type: &#39;email&#39;,
+                              placeholder: &#39;you@example.com&#39;,
+                            },
+                          },
+                        ],
+                      },
+                      {
+                        id: &#39;n13&#39;,
+                        kind: &#39;element&#39;,
+                        tag: &#39;div&#39;,
+                        name: &#39;Password field&#39;,
+                        children: [
+                          {
+                            id: &#39;n14&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-label--default&#39;,
+                            name: &#39;Label&#39;,
+                            props: {
+                              htmlFor: &#39;password&#39;,
+                            },
+                            children: [
+                              {
+                                id: &#39;n15&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;Password&#39;,
+                              },
+                            ],
+                          },
+                          {
+                            id: &#39;n16&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-input--default&#39;,
+                            name: &#39;Input&#39;,
+                            props: {
+                              id: &#39;password&#39;,
+                              type: &#39;password&#39;,
+                            },
+                          },
+                        ],
+                      },
+                      {
+                        id: &#39;n17&#39;,
+                        kind: &#39;element&#39;,
+                        tag: &#39;div&#39;,
+                        name: &#39;Remember me&#39;,
+                        children: [
+                          {
+                            id: &#39;n18&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-checkbox--default&#39;,
+                            name: &#39;Checkbox&#39;,
+                            props: {
+                              id: &#39;remember&#39;,
+                            },
+                          },
+                          {
+                            id: &#39;n19&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-label--default&#39;,
+                            name: &#39;Label&#39;,
+                            props: {
+                              htmlFor: &#39;remember&#39;,
+                            },
+                            children: [
+                              {
+                                id: &#39;n20&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;Remember me&#39;,
+                              },
+                            ],
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                  {
+                    id: &#39;n21&#39;,
+                    kind: &#39;component&#39;,
+                    story: &#39;shadcn-card-footer--default&#39;,
+                    name: &#39;CardFooter&#39;,
+                    children: [
+                      {
+                        id: &#39;n22&#39;,
+                        kind: &#39;component&#39;,
+                        story: &#39;shadcn-button--default&#39;,
+                        name: &#39;Button&#39;,
+                        children: [
+                          {
+                            id: &#39;n23&#39;,
+                            kind: &#39;text&#39;,
+                            text: &#39;Sign in&#39;,
+                          },
+                        ],
+                      },
+                      {
+                        id: &#39;n24&#39;,
+                        kind: &#39;component&#39;,
+                        story: &#39;shadcn-button--default&#39;,
+                        name: &#39;Button&#39;,
+                        props: {
+                          variant: &#39;outline&#39;,
+                        },
+                        children: [
+                          {
+                            id: &#39;n25&#39;,
+                            kind: &#39;text&#39;,
+                            text: &#39;Create an account&#39;,
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      overrides: [
+        {
+          selector: &#39;[data-se-node=&quot;n1&quot;]&#39;,
+          tag: &#39;div&#39;,
+          label: &#39;div &quot;Page&quot;&#39;,
+          classes: {
+            add: [&#39;mx-auto&#39;, &#39;flex&#39;, &#39;w-full&#39;, &#39;max-w-sm&#39;, &#39;flex-col&#39;, &#39;py-8&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n8&quot;]&#39;,
+          tag: &#39;div&#39;,
+          label: &#39;CardContent&#39;,
+          classes: {
+            add: [&#39;flex&#39;, &#39;flex-col&#39;, &#39;gap-4&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n9&quot;]&#39;,
+          tag: &#39;div&#39;,
+          label: &#39;div &quot;Email field&quot;&#39;,
+          classes: {
+            add: [&#39;grid&#39;, &#39;gap-2&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n13&quot;]&#39;,
+          tag: &#39;div&#39;,
+          label: &#39;div &quot;Password field&quot;&#39;,
+          classes: {
+            add: [&#39;grid&#39;, &#39;gap-2&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n17&quot;]&#39;,
+          tag: &#39;div&#39;,
+          label: &#39;div &quot;Remember me&quot;&#39;,
+          classes: {
+            add: [&#39;flex&#39;, &#39;items-center&#39;, &#39;gap-2&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n21&quot;]&#39;,
+          tag: &#39;div&#39;,
+          label: &#39;CardFooter&#39;,
+          classes: {
+            add: [&#39;flex-col&#39;, &#39;gap-2&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n22&quot;]&#39;,
+          tag: &#39;button&#39;,
+          label: &#39;Button&#39;,
+          classes: {
+            add: [&#39;w-full&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n24&quot;]&#39;,
+          tag: &#39;button&#39;,
+          label: &#39;Button&#39;,
+          classes: {
+            add: [&#39;w-full&#39;],
+          },
+        },
+      ],
+    },
+  },
+};
+</code></pre></div>
+    </div>
+        </div>
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">Specify an @import jsdoc tag on your component or your stories meta such as @import import { Signin } from &#39;my-design-system&#39;;</div>
+    </div>
+        </div>
+    
+    
+        <div class="panel panel-stories">
+          
+            <div class="note err">
+              <div class="row">
+                <span class="ex-name">Default</span>
+                <span class="badge err">story error</span>
+                
+              </div>
+              
+              
+              
+              
+              <pre><code>Could not generate snippet without component name.</code></pre>
+            </div>
+          
+          
+          
+          
+          
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  id="shadcn-switch"
+  class="card 
+  no-error
+  has-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="Switch">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-ok"></span> Switch</h2>
+      <div class="badges">
+        <label for="c-20-shadcn-switch-props" class="badge ok as-toggle">6 prop types</label>
+        <label for="c-20-shadcn-switch-info" class="badge info as-toggle">1 info</label>
+        <label for="c-20-shadcn-switch-stories" class="badge ok as-toggle">3 stories</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/components/Switch.stories.tsx">shadcn-switch · ./src/components/Switch.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  
+  <input id="c-20-shadcn-switch-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-20-shadcn-switch-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  <input id="c-20-shadcn-switch-props" class="tg tg-props" type="checkbox" hidden />
+
+  <div class="panels">
+    
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+        <div class="panel panel-props">
+          <div class="note ok">
+            <div class="row">
+              <span class="ex-name">Prop types <small>(react-component-meta)</small></span>
+              <span class="badge ok">6 prop types</span>
+            </div>
+            <pre><code>Component: src/components/ui/switch.tsx::Switch</code></pre>
+            <pre><code>Props:</code></pre>
+            <pre><code>asChild?: boolean
+
+checked?: boolean
+
+defaultChecked?: boolean
+
+onCheckedChange?: (checked: boolean) =&gt; void
+
+required?: boolean
+
+size?: &quot;sm&quot; | &quot;default&quot; = &quot;default&quot;</code></pre>
+          </div>
+        </div>
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { Switch } from './ui/switch';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Default</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Default = () =&gt; &lt;Switch /&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">On</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const On = () =&gt; &lt;Switch defaultChecked /&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Small</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Small = () =&gt; &lt;Switch size=&quot;sm&quot; /&gt;;</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  id="shadcn-textarea"
+  class="card 
+  no-error
+  has-info
+  no-story-error
+  no-story-warning
+  missing-api
+  no-doc-error"
+  role="listitem"
+  aria-label="Textarea">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-ok"></span> Textarea</h2>
+      <div class="badges">
+        <span class="badge">no API description</span>
+        <label for="c-21-shadcn-textarea-info" class="badge info as-toggle">1 info</label>
+        <label for="c-21-shadcn-textarea-stories" class="badge ok as-toggle">2 stories</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/components/Textarea.stories.tsx">shadcn-textarea · ./src/components/Textarea.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  
+  <input id="c-21-shadcn-textarea-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-21-shadcn-textarea-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  
+
+  <div class="panels">
+    
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { Textarea } from './ui/textarea';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Default</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Default = () =&gt; &lt;Textarea placeholder=&quot;Write a message&quot; /&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Disabled</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Disabled = () =&gt; &lt;Textarea placeholder=&quot;Write a message&quot; disabled /&gt;;</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+    </div>
+    <div class="error-groups" role="region" aria-label="API error groups">
+        <section class="group">
+          <input id="no-component-found-toggle" class="group-tg" type="checkbox" hidden />
+          <label for="no-component-found-toggle" class="group-header">
+            <span class="caret">▸</span>
+            <span class="group-title">No component found</span>
+            <span class="group-count">4</span>
+          </label>
+          <div class="group-cards">
+<article
+  
+  class="card 
+  has-error
+  has-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="Introduction">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-err"></span> Introduction</h2>
+      <div class="badges">
+        <label for="c-error-0-introduction-err" class="badge err as-toggle">API error</label>
+        <label for="c-error-0-introduction-info" class="badge info as-toggle">1 info</label>
+        <label for="c-error-0-introduction-stories" class="badge ok as-toggle">1 story</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/Introduction.stories.tsx">introduction · ./src/Introduction.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  <input id="c-error-0-introduction-err" class="tg tg-err" type="checkbox" hidden />
+  <input id="c-error-0-introduction-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-error-0-introduction-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  
+
+  <div class="panels">
+    
+        <div class="panel panel-err">
+          
+    <div class="note err">
+      <div class="note-title">API error</div>
+      <div class="note-body"><pre><code>We could not detect the component from your story file. Specify meta.component.
+src/Introduction.stories.tsx: (7:0)
+&gt; 7 | const meta = {
+    | ^
+
+./src/Introduction.stories.tsx:
+import type { Meta, StoryObj } from &#39;@storybook/react-vite&#39;;
+import { Badge } from &#39;./components/ui/badge&#39;;
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from &#39;./components/ui/card&#39;;
+
+// The page the sample site opens on: what it is and what to try. It is a plain story, written
+// with the same components as the rest
+const meta = {
+  title: &#39;Introduction&#39;,
+} satisfies Meta;
+
+export default meta;
+type Story = StoryObj&lt;typeof meta&gt;;
+
+export const Welcome: Story = {
+  render: () =&gt; (
+    &lt;div className=&quot;mx-auto flex max-w-2xl flex-col gap-4 py-6&quot;&gt;
+      &lt;div className=&quot;flex flex-col gap-2&quot;&gt;
+        &lt;Badge variant=&quot;secondary&quot; className=&quot;w-fit&quot;&gt;
+          Sample site
+        &lt;/Badge&gt;
+        &lt;h1 className=&quot;text-2xl font-semibold&quot;&gt;Story Editor on shadcn/ui&lt;/h1&gt;
+        &lt;p className=&quot;text-muted-foreground&quot;&gt;
+          A Storybook of shadcn/ui components, with the Story Editor addon on it. The editor changes
+          a story the way a design tool changes a frame: you pick an element and change its text,
+          its spacing, its classes or its tokens, and the canvas follows.
+        &lt;/p&gt;
+      &lt;/div&gt;
+      &lt;Card&gt;
+        &lt;CardHeader&gt;
+          &lt;CardTitle&gt;Try it&lt;/CardTitle&gt;
+          &lt;CardDescription&gt;Three minutes, no install.&lt;/CardDescription&gt;
+        &lt;/CardHeader&gt;
+        &lt;CardContent&gt;
+          &lt;ol className=&quot;flex list-decimal flex-col gap-2 pl-5 text-sm&quot;&gt;
+            &lt;li&gt;
+              Open &lt;strong&gt;Screens / Pricing&lt;/strong&gt; in the sidebar. Each screen is a design page:
+              a document of shadcn/ui components and plain elements.
+            &lt;/li&gt;
+            &lt;li&gt;
+              Open the &lt;strong&gt;Story Editor&lt;/strong&gt; tab of the panel and turn on{&#39; &#39;}
+              &lt;strong&gt;Edit mode&lt;/strong&gt;, in the toolbar or at the top of the panel.
+            &lt;/li&gt;
+            &lt;li&gt;
+              Click an element on the canvas. Change its text, give it a spacing from the scale, a
+              color from a token such as &lt;code&gt;--primary&lt;/code&gt;, or a class.
+            &lt;/li&gt;
+            &lt;li&gt;
+              Switch the &lt;strong&gt;Theme&lt;/strong&gt; in the toolbar to see the dark palette.
+            &lt;/li&gt;
+          &lt;/ol&gt;
+        &lt;/CardContent&gt;
+      &lt;/Card&gt;
+      &lt;Card size=&quot;sm&quot;&gt;
+        &lt;CardHeader&gt;
+          &lt;CardTitle&gt;What this page cannot do&lt;/CardTitle&gt;
+          &lt;CardDescription&gt;It is a static site, with no dev server behind it.&lt;/CardDescription&gt;
+        &lt;/CardHeader&gt;
+        &lt;CardContent&gt;
+          &lt;p className=&quot;text-sm text-muted-foreground&quot;&gt;
+            Edits stay in your browser. Saving to the story files, the AI agent and the optional
+            checks (contrast, accessibility, token lint, the theme matrix and the rest) need{&#39; &#39;}
+            &lt;code&gt;npm run storybook:shadcn&lt;/code&gt; on your machine.
+          &lt;/p&gt;
+        &lt;/CardContent&gt;
+      &lt;/Card&gt;
+    &lt;/div&gt;
+  ),
+};
+</code></pre></div>
+    </div>
+        </div>
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { Badge } from './components/ui/badge';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './components/ui/card';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Welcome</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Welcome = () =&gt; (
+  &lt;div className=&quot;mx-auto flex max-w-2xl flex-col gap-4 py-6&quot;&gt;
+    &lt;div className=&quot;flex flex-col gap-2&quot;&gt;
+      &lt;Badge variant=&quot;secondary&quot; className=&quot;w-fit&quot;&gt;
+        Sample site
+      &lt;/Badge&gt;
+      &lt;h1 className=&quot;text-2xl font-semibold&quot;&gt;Story Editor on shadcn/ui&lt;/h1&gt;
+      &lt;p className=&quot;text-muted-foreground&quot;&gt;
+        A Storybook of shadcn/ui components, with the Story Editor addon on it. The editor changes
+        a story the way a design tool changes a frame: you pick an element and change its text,
+        its spacing, its classes or its tokens, and the canvas follows.
+      &lt;/p&gt;
+    &lt;/div&gt;
+    &lt;Card&gt;
+      &lt;CardHeader&gt;
+        &lt;CardTitle&gt;Try it&lt;/CardTitle&gt;
+        &lt;CardDescription&gt;Three minutes, no install.&lt;/CardDescription&gt;
+      &lt;/CardHeader&gt;
+      &lt;CardContent&gt;
+        &lt;ol className=&quot;flex list-decimal flex-col gap-2 pl-5 text-sm&quot;&gt;
+          &lt;li&gt;
+            Open &lt;strong&gt;Screens / Pricing&lt;/strong&gt; in the sidebar. Each screen is a design page:
+            a document of shadcn/ui components and plain elements.
+          &lt;/li&gt;
+          &lt;li&gt;
+            Open the &lt;strong&gt;Story Editor&lt;/strong&gt; tab of the panel and turn on{&#39; &#39;}
+            &lt;strong&gt;Edit mode&lt;/strong&gt;, in the toolbar or at the top of the panel.
+          &lt;/li&gt;
+          &lt;li&gt;
+            Click an element on the canvas. Change its text, give it a spacing from the scale, a
+            color from a token such as &lt;code&gt;--primary&lt;/code&gt;, or a class.
+          &lt;/li&gt;
+          &lt;li&gt;
+            Switch the &lt;strong&gt;Theme&lt;/strong&gt; in the toolbar to see the dark palette.
+          &lt;/li&gt;
+        &lt;/ol&gt;
+      &lt;/CardContent&gt;
+    &lt;/Card&gt;
+    &lt;Card size=&quot;sm&quot;&gt;
+      &lt;CardHeader&gt;
+        &lt;CardTitle&gt;What this page cannot do&lt;/CardTitle&gt;
+        &lt;CardDescription&gt;It is a static site, with no dev server behind it.&lt;/CardDescription&gt;
+      &lt;/CardHeader&gt;
+      &lt;CardContent&gt;
+        &lt;p className=&quot;text-sm text-muted-foreground&quot;&gt;
+          Edits stay in your browser. Saving to the story files, the AI agent and the optional
+          checks (contrast, accessibility, token lint, the theme matrix and the rest) need{&#39; &#39;}
+          &lt;code&gt;npm run storybook:shadcn&lt;/code&gt; on your machine.
+        &lt;/p&gt;
+      &lt;/CardContent&gt;
+    &lt;/Card&gt;
+  &lt;/div&gt;
+);</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  
+  class="card 
+  has-error
+  has-info
+  has-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="Pricing">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-err"></span> Pricing</h2>
+      <div class="badges">
+        <label for="c-error-1-screens-pricing-err" class="badge err as-toggle">API error</label>
+        <label for="c-error-1-screens-pricing-info" class="badge info as-toggle">2 infos</label>
+        <label for="c-error-1-screens-pricing-stories" class="badge err as-toggle">1/1 story errors</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/screens/Pricing.stories.tsx">screens-pricing · ./src/screens/Pricing.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  <input id="c-error-1-screens-pricing-err" class="tg tg-err" type="checkbox" hidden />
+  <input id="c-error-1-screens-pricing-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-error-1-screens-pricing-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  
+
+  <div class="panels">
+    
+        <div class="panel panel-err">
+          
+    <div class="note err">
+      <div class="note-title">API error</div>
+      <div class="note-body"><pre><code>We could not detect the component from your story file. Specify meta.component.
+src/screens/Pricing.stories.tsx: (2:0)
+&gt; 2 | export default {
+    | ^
+
+./src/screens/Pricing.stories.tsx:
+// Three plans on one design page: the same `Card` parts, three times, with one card made to stand out by a class
+export default {
+  title: &#39;Screens/Pricing&#39;,
+};
+
+export const Default = {
+  parameters: {
+    storyEditor: {
+      design: {
+        version: 1,
+        nodes: [
+          {
+            id: &#39;n1&#39;,
+            kind: &#39;element&#39;,
+            tag: &#39;div&#39;,
+            name: &#39;Page&#39;,
+            children: [
+              {
+                id: &#39;n2&#39;,
+                kind: &#39;element&#39;,
+                tag: &#39;h1&#39;,
+                name: &#39;Heading&#39;,
+                children: [
+                  {
+                    id: &#39;n3&#39;,
+                    kind: &#39;text&#39;,
+                    text: &#39;Pricing&#39;,
+                  },
+                ],
+              },
+              {
+                id: &#39;n4&#39;,
+                kind: &#39;element&#39;,
+                tag: &#39;p&#39;,
+                name: &#39;Intro&#39;,
+                children: [
+                  {
+                    id: &#39;n5&#39;,
+                    kind: &#39;text&#39;,
+                    text: &#39;Start free and upgrade when your team grows.&#39;,
+                  },
+                ],
+              },
+              {
+                id: &#39;n6&#39;,
+                kind: &#39;element&#39;,
+                tag: &#39;div&#39;,
+                name: &#39;Plans&#39;,
+                children: [
+                  {
+                    id: &#39;n7&#39;,
+                    kind: &#39;component&#39;,
+                    story: &#39;shadcn-card--default&#39;,
+                    name: &#39;Card&#39;,
+                    children: [
+                      {
+                        id: &#39;n8&#39;,
+                        kind: &#39;component&#39;,
+                        story: &#39;shadcn-card-header--default&#39;,
+                        name: &#39;CardHeader&#39;,
+                        children: [
+                          {
+                            id: &#39;n9&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-card-title--default&#39;,
+                            name: &#39;CardTitle&#39;,
+                            children: [
+                              {
+                                id: &#39;n10&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;Free&#39;,
+                              },
+                            ],
+                          },
+                          {
+                            id: &#39;n11&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-card-description--default&#39;,
+                            name: &#39;CardDescription&#39;,
+                            children: [
+                              {
+                                id: &#39;n12&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;For trying things out&#39;,
+                              },
+                            ],
+                          },
+                        ],
+                      },
+                      {
+                        id: &#39;n13&#39;,
+                        kind: &#39;component&#39;,
+                        story: &#39;shadcn-card-content--default&#39;,
+                        name: &#39;CardContent&#39;,
+                        children: [
+                          {
+                            id: &#39;n14&#39;,
+                            kind: &#39;element&#39;,
+                            tag: &#39;p&#39;,
+                            name: &#39;Price&#39;,
+                            children: [
+                              {
+                                id: &#39;n15&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;$0&#39;,
+                              },
+                            ],
+                          },
+                          {
+                            id: &#39;n16&#39;,
+                            kind: &#39;element&#39;,
+                            tag: &#39;ul&#39;,
+                            name: &#39;Features&#39;,
+                            children: [
+                              {
+                                id: &#39;n17&#39;,
+                                kind: &#39;element&#39;,
+                                tag: &#39;li&#39;,
+                                children: [
+                                  {
+                                    id: &#39;n18&#39;,
+                                    kind: &#39;text&#39;,
+                                    text: &#39;1 project&#39;,
+                                  },
+                                ],
+                              },
+                              {
+                                id: &#39;n19&#39;,
+                                kind: &#39;element&#39;,
+                                tag: &#39;li&#39;,
+                                children: [
+                                  {
+                                    id: &#39;n20&#39;,
+                                    kind: &#39;text&#39;,
+                                    text: &#39;Community support&#39;,
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                        ],
+                      },
+                      {
+                        id: &#39;n21&#39;,
+                        kind: &#39;component&#39;,
+                        story: &#39;shadcn-card-footer--default&#39;,
+                        name: &#39;CardFooter&#39;,
+                        children: [
+                          {
+                            id: &#39;n22&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-button--default&#39;,
+                            name: &#39;Button&#39;,
+                            props: {
+                              variant: &#39;outline&#39;,
+                            },
+                            children: [
+                              {
+                                id: &#39;n23&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;Get started&#39;,
+                              },
+                            ],
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                  {
+                    id: &#39;n24&#39;,
+                    kind: &#39;component&#39;,
+                    story: &#39;shadcn-card--default&#39;,
+                    name: &#39;Card&#39;,
+                    children: [
+                      {
+                        id: &#39;n25&#39;,
+                        kind: &#39;component&#39;,
+                        story: &#39;shadcn-card-header--default&#39;,
+                        name: &#39;CardHeader&#39;,
+                        children: [
+                          {
+                            id: &#39;n26&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-badge--default&#39;,
+                            name: &#39;Badge&#39;,
+                            children: [
+                              {
+                                id: &#39;n27&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;Most popular&#39;,
+                              },
+                            ],
+                          },
+                          {
+                            id: &#39;n28&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-card-title--default&#39;,
+                            name: &#39;CardTitle&#39;,
+                            children: [
+                              {
+                                id: &#39;n29&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;Pro&#39;,
+                              },
+                            ],
+                          },
+                          {
+                            id: &#39;n30&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-card-description--default&#39;,
+                            name: &#39;CardDescription&#39;,
+                            children: [
+                              {
+                                id: &#39;n31&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;For growing teams&#39;,
+                              },
+                            ],
+                          },
+                        ],
+                      },
+                      {
+                        id: &#39;n32&#39;,
+                        kind: &#39;component&#39;,
+                        story: &#39;shadcn-card-content--default&#39;,
+                        name: &#39;CardContent&#39;,
+                        children: [
+                          {
+                            id: &#39;n33&#39;,
+                            kind: &#39;element&#39;,
+                            tag: &#39;p&#39;,
+                            name: &#39;Price&#39;,
+                            children: [
+                              {
+                                id: &#39;n34&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;$12&#39;,
+                              },
+                            ],
+                          },
+                          {
+                            id: &#39;n35&#39;,
+                            kind: &#39;element&#39;,
+                            tag: &#39;ul&#39;,
+                            name: &#39;Features&#39;,
+                            children: [
+                              {
+                                id: &#39;n36&#39;,
+                                kind: &#39;element&#39;,
+                                tag: &#39;li&#39;,
+                                children: [
+                                  {
+                                    id: &#39;n37&#39;,
+                                    kind: &#39;text&#39;,
+                                    text: &#39;Unlimited projects&#39;,
+                                  },
+                                ],
+                              },
+                              {
+                                id: &#39;n38&#39;,
+                                kind: &#39;element&#39;,
+                                tag: &#39;li&#39;,
+                                children: [
+                                  {
+                                    id: &#39;n39&#39;,
+                                    kind: &#39;text&#39;,
+                                    text: &#39;Email support&#39;,
+                                  },
+                                ],
+                              },
+                              {
+                                id: &#39;n40&#39;,
+                                kind: &#39;element&#39;,
+                                tag: &#39;li&#39;,
+                                children: [
+                                  {
+                                    id: &#39;n41&#39;,
+                                    kind: &#39;text&#39;,
+                                    text: &#39;Shared libraries&#39;,
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                        ],
+                      },
+                      {
+                        id: &#39;n42&#39;,
+                        kind: &#39;component&#39;,
+                        story: &#39;shadcn-card-footer--default&#39;,
+                        name: &#39;CardFooter&#39;,
+                        children: [
+                          {
+                            id: &#39;n43&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-button--default&#39;,
+                            name: &#39;Button&#39;,
+                            children: [
+                              {
+                                id: &#39;n44&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;Get started&#39;,
+                              },
+                            ],
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                  {
+                    id: &#39;n45&#39;,
+                    kind: &#39;component&#39;,
+                    story: &#39;shadcn-card--default&#39;,
+                    name: &#39;Card&#39;,
+                    children: [
+                      {
+                        id: &#39;n46&#39;,
+                        kind: &#39;component&#39;,
+                        story: &#39;shadcn-card-header--default&#39;,
+                        name: &#39;CardHeader&#39;,
+                        children: [
+                          {
+                            id: &#39;n47&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-card-title--default&#39;,
+                            name: &#39;CardTitle&#39;,
+                            children: [
+                              {
+                                id: &#39;n48&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;Team&#39;,
+                              },
+                            ],
+                          },
+                          {
+                            id: &#39;n49&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-card-description--default&#39;,
+                            name: &#39;CardDescription&#39;,
+                            children: [
+                              {
+                                id: &#39;n50&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;For larger organizations&#39;,
+                              },
+                            ],
+                          },
+                        ],
+                      },
+                      {
+                        id: &#39;n51&#39;,
+                        kind: &#39;component&#39;,
+                        story: &#39;shadcn-card-content--default&#39;,
+                        name: &#39;CardContent&#39;,
+                        children: [
+                          {
+                            id: &#39;n52&#39;,
+                            kind: &#39;element&#39;,
+                            tag: &#39;p&#39;,
+                            name: &#39;Price&#39;,
+                            children: [
+                              {
+                                id: &#39;n53&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;$48&#39;,
+                              },
+                            ],
+                          },
+                          {
+                            id: &#39;n54&#39;,
+                            kind: &#39;element&#39;,
+                            tag: &#39;ul&#39;,
+                            name: &#39;Features&#39;,
+                            children: [
+                              {
+                                id: &#39;n55&#39;,
+                                kind: &#39;element&#39;,
+                                tag: &#39;li&#39;,
+                                children: [
+                                  {
+                                    id: &#39;n56&#39;,
+                                    kind: &#39;text&#39;,
+                                    text: &#39;Everything in Pro&#39;,
+                                  },
+                                ],
+                              },
+                              {
+                                id: &#39;n57&#39;,
+                                kind: &#39;element&#39;,
+                                tag: &#39;li&#39;,
+                                children: [
+                                  {
+                                    id: &#39;n58&#39;,
+                                    kind: &#39;text&#39;,
+                                    text: &#39;Single sign-on&#39;,
+                                  },
+                                ],
+                              },
+                              {
+                                id: &#39;n59&#39;,
+                                kind: &#39;element&#39;,
+                                tag: &#39;li&#39;,
+                                children: [
+                                  {
+                                    id: &#39;n60&#39;,
+                                    kind: &#39;text&#39;,
+                                    text: &#39;Audit log&#39;,
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                        ],
+                      },
+                      {
+                        id: &#39;n61&#39;,
+                        kind: &#39;component&#39;,
+                        story: &#39;shadcn-card-footer--default&#39;,
+                        name: &#39;CardFooter&#39;,
+                        children: [
+                          {
+                            id: &#39;n62&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-button--default&#39;,
+                            name: &#39;Button&#39;,
+                            props: {
+                              variant: &#39;outline&#39;,
+                            },
+                            children: [
+                              {
+                                id: &#39;n63&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;Get started&#39;,
+                              },
+                            ],
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      overrides: [
+        {
+          selector: &#39;[data-se-node=&quot;n1&quot;]&#39;,
+          tag: &#39;div&#39;,
+          label: &#39;div &quot;Page&quot;&#39;,
+          classes: {
+            add: [&#39;mx-auto&#39;, &#39;w-full&#39;, &#39;max-w-4xl&#39;, &#39;py-8&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n2&quot;]&#39;,
+          tag: &#39;h1&#39;,
+          label: &#39;h1 &quot;Heading&quot;&#39;,
+          classes: {
+            add: [&#39;text-2xl&#39;, &#39;font-semibold&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n4&quot;]&#39;,
+          tag: &#39;p&#39;,
+          label: &#39;p &quot;Intro&quot;&#39;,
+          classes: {
+            add: [&#39;text-muted-foreground&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n6&quot;]&#39;,
+          tag: &#39;div&#39;,
+          label: &#39;div &quot;Plans&quot;&#39;,
+          classes: {
+            add: [&#39;mt-6&#39;, &#39;grid&#39;, &#39;gap-6&#39;, &#39;md:grid-cols-3&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n14&quot;]&#39;,
+          tag: &#39;p&#39;,
+          label: &#39;p &quot;Price&quot;&#39;,
+          classes: {
+            add: [&#39;text-3xl&#39;, &#39;font-bold&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n16&quot;]&#39;,
+          tag: &#39;ul&#39;,
+          label: &#39;ul &quot;Features&quot;&#39;,
+          classes: {
+            add: [&#39;mt-4&#39;, &#39;flex&#39;, &#39;flex-col&#39;, &#39;gap-1&#39;, &#39;text-sm&#39;, &#39;text-muted-foreground&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n22&quot;]&#39;,
+          tag: &#39;button&#39;,
+          label: &#39;Button&#39;,
+          classes: {
+            add: [&#39;w-full&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n24&quot;]&#39;,
+          tag: &#39;div&#39;,
+          label: &#39;Card&#39;,
+          classes: {
+            add: [&#39;ring-2&#39;, &#39;ring-primary&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n25&quot;]&#39;,
+          tag: &#39;div&#39;,
+          label: &#39;CardHeader&#39;,
+          classes: {
+            add: [&#39;gap-2&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n33&quot;]&#39;,
+          tag: &#39;p&#39;,
+          label: &#39;p &quot;Price&quot;&#39;,
+          classes: {
+            add: [&#39;text-3xl&#39;, &#39;font-bold&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n35&quot;]&#39;,
+          tag: &#39;ul&#39;,
+          label: &#39;ul &quot;Features&quot;&#39;,
+          classes: {
+            add: [&#39;mt-4&#39;, &#39;flex&#39;, &#39;flex-col&#39;, &#39;gap-1&#39;, &#39;text-sm&#39;, &#39;text-muted-foreground&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n43&quot;]&#39;,
+          tag: &#39;button&#39;,
+          label: &#39;Button&#39;,
+          classes: {
+            add: [&#39;w-full&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n52&quot;]&#39;,
+          tag: &#39;p&#39;,
+          label: &#39;p &quot;Price&quot;&#39;,
+          classes: {
+            add: [&#39;text-3xl&#39;, &#39;font-bold&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n54&quot;]&#39;,
+          tag: &#39;ul&#39;,
+          label: &#39;ul &quot;Features&quot;&#39;,
+          classes: {
+            add: [&#39;mt-4&#39;, &#39;flex&#39;, &#39;flex-col&#39;, &#39;gap-1&#39;, &#39;text-sm&#39;, &#39;text-muted-foreground&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n62&quot;]&#39;,
+          tag: &#39;button&#39;,
+          label: &#39;Button&#39;,
+          classes: {
+            add: [&#39;w-full&#39;],
+          },
+        },
+      ],
+    },
+  },
+};
+</code></pre></div>
+    </div>
+        </div>
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">Specify an @import jsdoc tag on your component or your stories meta such as @import import { Pricing } from &#39;my-design-system&#39;;</div>
+    </div>
+        </div>
+    
+    
+        <div class="panel panel-stories">
+          
+            <div class="note err">
+              <div class="row">
+                <span class="ex-name">Default</span>
+                <span class="badge err">story error</span>
+                
+              </div>
+              
+              
+              
+              
+              <pre><code>Could not generate snippet without component name.</code></pre>
+            </div>
+          
+          
+          
+          
+          
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  
+  class="card 
+  has-error
+  has-info
+  has-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="Settings">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-err"></span> Settings</h2>
+      <div class="badges">
+        <label for="c-error-2-screens-settings-err" class="badge err as-toggle">API error</label>
+        <label for="c-error-2-screens-settings-info" class="badge info as-toggle">2 infos</label>
+        <label for="c-error-2-screens-settings-stories" class="badge err as-toggle">1/1 story errors</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/screens/Settings.stories.tsx">screens-settings · ./src/screens/Settings.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  <input id="c-error-2-screens-settings-err" class="tg tg-err" type="checkbox" hidden />
+  <input id="c-error-2-screens-settings-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-error-2-screens-settings-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  
+
+  <div class="panels">
+    
+        <div class="panel panel-err">
+          
+    <div class="note err">
+      <div class="note-title">API error</div>
+      <div class="note-body"><pre><code>We could not detect the component from your story file. Specify meta.component.
+src/screens/Settings.stories.tsx: (2:0)
+&gt; 2 | export default {
+    | ^
+
+./src/screens/Settings.stories.tsx:
+// A settings page: an `Alert`, switches, a `Separator`, a `Progress` bar and a footer with two buttons
+export default {
+  title: &#39;Screens/Settings&#39;,
+};
+
+export const Default = {
+  parameters: {
+    storyEditor: {
+      design: {
+        version: 1,
+        nodes: [
+          {
+            id: &#39;n1&#39;,
+            kind: &#39;element&#39;,
+            tag: &#39;div&#39;,
+            name: &#39;Page&#39;,
+            children: [
+              {
+                id: &#39;n2&#39;,
+                kind: &#39;component&#39;,
+                story: &#39;shadcn-alert--default&#39;,
+                name: &#39;Alert&#39;,
+                children: [
+                  {
+                    id: &#39;n3&#39;,
+                    kind: &#39;component&#39;,
+                    story: &#39;shadcn-alert-title--default&#39;,
+                    name: &#39;AlertTitle&#39;,
+                    children: [
+                      {
+                        id: &#39;n4&#39;,
+                        kind: &#39;text&#39;,
+                        text: &#39;Heads up&#39;,
+                      },
+                    ],
+                  },
+                  {
+                    id: &#39;n5&#39;,
+                    kind: &#39;component&#39;,
+                    story: &#39;shadcn-alert-description--default&#39;,
+                    name: &#39;AlertDescription&#39;,
+                    children: [
+                      {
+                        id: &#39;n6&#39;,
+                        kind: &#39;text&#39;,
+                        text: &#39;Changes apply to every project in this workspace.&#39;,
+                      },
+                    ],
+                  },
+                ],
+              },
+              {
+                id: &#39;n7&#39;,
+                kind: &#39;component&#39;,
+                story: &#39;shadcn-card--default&#39;,
+                name: &#39;Card&#39;,
+                children: [
+                  {
+                    id: &#39;n8&#39;,
+                    kind: &#39;component&#39;,
+                    story: &#39;shadcn-card-header--default&#39;,
+                    name: &#39;CardHeader&#39;,
+                    children: [
+                      {
+                        id: &#39;n9&#39;,
+                        kind: &#39;component&#39;,
+                        story: &#39;shadcn-card-title--default&#39;,
+                        name: &#39;CardTitle&#39;,
+                        children: [
+                          {
+                            id: &#39;n10&#39;,
+                            kind: &#39;text&#39;,
+                            text: &#39;Notifications&#39;,
+                          },
+                        ],
+                      },
+                      {
+                        id: &#39;n11&#39;,
+                        kind: &#39;component&#39;,
+                        story: &#39;shadcn-card-description--default&#39;,
+                        name: &#39;CardDescription&#39;,
+                        children: [
+                          {
+                            id: &#39;n12&#39;,
+                            kind: &#39;text&#39;,
+                            text: &#39;Choose what you hear about.&#39;,
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                  {
+                    id: &#39;n13&#39;,
+                    kind: &#39;component&#39;,
+                    story: &#39;shadcn-card-content--default&#39;,
+                    name: &#39;CardContent&#39;,
+                    children: [
+                      {
+                        id: &#39;n14&#39;,
+                        kind: &#39;element&#39;,
+                        tag: &#39;div&#39;,
+                        name: &#39;Email digest&#39;,
+                        children: [
+                          {
+                            id: &#39;n15&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-label--default&#39;,
+                            name: &#39;Label&#39;,
+                            props: {
+                              htmlFor: &#39;digest&#39;,
+                            },
+                            children: [
+                              {
+                                id: &#39;n16&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;Email digest&#39;,
+                              },
+                            ],
+                          },
+                          {
+                            id: &#39;n17&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-switch--default&#39;,
+                            name: &#39;Switch&#39;,
+                            props: {
+                              id: &#39;digest&#39;,
+                              defaultChecked: true,
+                            },
+                          },
+                        ],
+                      },
+                      {
+                        id: &#39;n18&#39;,
+                        kind: &#39;element&#39;,
+                        tag: &#39;div&#39;,
+                        name: &#39;Product updates&#39;,
+                        children: [
+                          {
+                            id: &#39;n19&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-label--default&#39;,
+                            name: &#39;Label&#39;,
+                            props: {
+                              htmlFor: &#39;updates&#39;,
+                            },
+                            children: [
+                              {
+                                id: &#39;n20&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;Product updates&#39;,
+                              },
+                            ],
+                          },
+                          {
+                            id: &#39;n21&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-switch--default&#39;,
+                            name: &#39;Switch&#39;,
+                            props: {
+                              id: &#39;updates&#39;,
+                              defaultChecked: false,
+                            },
+                          },
+                        ],
+                      },
+                      {
+                        id: &#39;n22&#39;,
+                        kind: &#39;component&#39;,
+                        story: &#39;shadcn-separator--default&#39;,
+                        name: &#39;Separator&#39;,
+                      },
+                      {
+                        id: &#39;n23&#39;,
+                        kind: &#39;element&#39;,
+                        tag: &#39;div&#39;,
+                        name: &#39;Storage&#39;,
+                        children: [
+                          {
+                            id: &#39;n24&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-label--default&#39;,
+                            name: &#39;Label&#39;,
+                            props: {
+                              htmlFor: &#39;storage&#39;,
+                            },
+                            children: [
+                              {
+                                id: &#39;n25&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;Storage used&#39;,
+                              },
+                            ],
+                          },
+                          {
+                            id: &#39;n26&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-progress--default&#39;,
+                            name: &#39;Progress&#39;,
+                            props: {
+                              value: 64,
+                            },
+                          },
+                          {
+                            id: &#39;n27&#39;,
+                            kind: &#39;element&#39;,
+                            tag: &#39;p&#39;,
+                            name: &#39;Usage&#39;,
+                            children: [
+                              {
+                                id: &#39;n28&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;6.4 GB of 10 GB&#39;,
+                              },
+                            ],
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                  {
+                    id: &#39;n29&#39;,
+                    kind: &#39;component&#39;,
+                    story: &#39;shadcn-card-footer--default&#39;,
+                    name: &#39;CardFooter&#39;,
+                    children: [
+                      {
+                        id: &#39;n30&#39;,
+                        kind: &#39;component&#39;,
+                        story: &#39;shadcn-button--default&#39;,
+                        name: &#39;Button&#39;,
+                        props: {
+                          variant: &#39;outline&#39;,
+                        },
+                        children: [
+                          {
+                            id: &#39;n31&#39;,
+                            kind: &#39;text&#39;,
+                            text: &#39;Cancel&#39;,
+                          },
+                        ],
+                      },
+                      {
+                        id: &#39;n32&#39;,
+                        kind: &#39;component&#39;,
+                        story: &#39;shadcn-button--default&#39;,
+                        name: &#39;Button&#39;,
+                        children: [
+                          {
+                            id: &#39;n33&#39;,
+                            kind: &#39;text&#39;,
+                            text: &#39;Save changes&#39;,
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      overrides: [
+        {
+          selector: &#39;[data-se-node=&quot;n1&quot;]&#39;,
+          tag: &#39;div&#39;,
+          label: &#39;div &quot;Page&quot;&#39;,
+          classes: {
+            add: [&#39;mx-auto&#39;, &#39;flex&#39;, &#39;w-full&#39;, &#39;max-w-xl&#39;, &#39;flex-col&#39;, &#39;gap-6&#39;, &#39;py-8&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n13&quot;]&#39;,
+          tag: &#39;div&#39;,
+          label: &#39;CardContent&#39;,
+          classes: {
+            add: [&#39;flex&#39;, &#39;flex-col&#39;, &#39;gap-4&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n14&quot;]&#39;,
+          tag: &#39;div&#39;,
+          label: &#39;div &quot;Email digest&quot;&#39;,
+          classes: {
+            add: [&#39;flex&#39;, &#39;items-center&#39;, &#39;justify-between&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n18&quot;]&#39;,
+          tag: &#39;div&#39;,
+          label: &#39;div &quot;Product updates&quot;&#39;,
+          classes: {
+            add: [&#39;flex&#39;, &#39;items-center&#39;, &#39;justify-between&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n23&quot;]&#39;,
+          tag: &#39;div&#39;,
+          label: &#39;div &quot;Storage&quot;&#39;,
+          classes: {
+            add: [&#39;grid&#39;, &#39;gap-2&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n27&quot;]&#39;,
+          tag: &#39;p&#39;,
+          label: &#39;p &quot;Usage&quot;&#39;,
+          classes: {
+            add: [&#39;text-xs&#39;, &#39;text-muted-foreground&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n29&quot;]&#39;,
+          tag: &#39;div&#39;,
+          label: &#39;CardFooter&#39;,
+          classes: {
+            add: [&#39;justify-end&#39;, &#39;gap-2&#39;],
+          },
+        },
+      ],
+    },
+  },
+};
+</code></pre></div>
+    </div>
+        </div>
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">Specify an @import jsdoc tag on your component or your stories meta such as @import import { Settings } from &#39;my-design-system&#39;;</div>
+    </div>
+        </div>
+    
+    
+        <div class="panel panel-stories">
+          
+            <div class="note err">
+              <div class="row">
+                <span class="ex-name">Default</span>
+                <span class="badge err">story error</span>
+                
+              </div>
+              
+              
+              
+              
+              <pre><code>Could not generate snippet without component name.</code></pre>
+            </div>
+          
+          
+          
+          
+          
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  
+  class="card 
+  has-error
+  has-info
+  has-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="Signin">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-err"></span> Signin</h2>
+      <div class="badges">
+        <label for="c-error-3-screens-sign-in-err" class="badge err as-toggle">API error</label>
+        <label for="c-error-3-screens-sign-in-info" class="badge info as-toggle">2 infos</label>
+        <label for="c-error-3-screens-sign-in-stories" class="badge err as-toggle">1/1 story errors</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/screens/SignIn.stories.tsx">screens-sign-in · ./src/screens/SignIn.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  <input id="c-error-3-screens-sign-in-err" class="tg tg-err" type="checkbox" hidden />
+  <input id="c-error-3-screens-sign-in-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-error-3-screens-sign-in-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  
+
+  <div class="panels">
+    
+        <div class="panel panel-err">
+          
+    <div class="note err">
+      <div class="note-title">API error</div>
+      <div class="note-body"><pre><code>We could not detect the component from your story file. Specify meta.component.
+src/screens/SignIn.stories.tsx: (4:0)
+&gt; 4 | export default {
+    | ^
+
+./src/screens/SignIn.stories.tsx:
+// A design page built from shadcn/ui components. Each node names a story of the design system; the
+// layout classes are the page&#39;s own edits (`overrides`), which Tailwind CSS finds in this file.
+// Edit it in the &quot;Design page&quot; section of the Story Editor panel, or by hand
+export default {
+  title: &#39;Screens/Sign in&#39;,
+};
+
+export const Default = {
+  parameters: {
+    storyEditor: {
+      design: {
+        version: 1,
+        nodes: [
+          {
+            id: &#39;n1&#39;,
+            kind: &#39;element&#39;,
+            tag: &#39;div&#39;,
+            name: &#39;Page&#39;,
+            children: [
+              {
+                id: &#39;n2&#39;,
+                kind: &#39;component&#39;,
+                story: &#39;shadcn-card--default&#39;,
+                name: &#39;Card&#39;,
+                children: [
+                  {
+                    id: &#39;n3&#39;,
+                    kind: &#39;component&#39;,
+                    story: &#39;shadcn-card-header--default&#39;,
+                    name: &#39;CardHeader&#39;,
+                    children: [
+                      {
+                        id: &#39;n4&#39;,
+                        kind: &#39;component&#39;,
+                        story: &#39;shadcn-card-title--default&#39;,
+                        name: &#39;CardTitle&#39;,
+                        children: [
+                          {
+                            id: &#39;n5&#39;,
+                            kind: &#39;text&#39;,
+                            text: &#39;Sign in to your account&#39;,
+                          },
+                        ],
+                      },
+                      {
+                        id: &#39;n6&#39;,
+                        kind: &#39;component&#39;,
+                        story: &#39;shadcn-card-description--default&#39;,
+                        name: &#39;CardDescription&#39;,
+                        children: [
+                          {
+                            id: &#39;n7&#39;,
+                            kind: &#39;text&#39;,
+                            text: &#39;Enter your email and password to continue.&#39;,
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                  {
+                    id: &#39;n8&#39;,
+                    kind: &#39;component&#39;,
+                    story: &#39;shadcn-card-content--default&#39;,
+                    name: &#39;CardContent&#39;,
+                    children: [
+                      {
+                        id: &#39;n9&#39;,
+                        kind: &#39;element&#39;,
+                        tag: &#39;div&#39;,
+                        name: &#39;Email field&#39;,
+                        children: [
+                          {
+                            id: &#39;n10&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-label--default&#39;,
+                            name: &#39;Label&#39;,
+                            props: {
+                              htmlFor: &#39;email&#39;,
+                            },
+                            children: [
+                              {
+                                id: &#39;n11&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;Email&#39;,
+                              },
+                            ],
+                          },
+                          {
+                            id: &#39;n12&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-input--default&#39;,
+                            name: &#39;Input&#39;,
+                            props: {
+                              id: &#39;email&#39;,
+                              type: &#39;email&#39;,
+                              placeholder: &#39;you@example.com&#39;,
+                            },
+                          },
+                        ],
+                      },
+                      {
+                        id: &#39;n13&#39;,
+                        kind: &#39;element&#39;,
+                        tag: &#39;div&#39;,
+                        name: &#39;Password field&#39;,
+                        children: [
+                          {
+                            id: &#39;n14&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-label--default&#39;,
+                            name: &#39;Label&#39;,
+                            props: {
+                              htmlFor: &#39;password&#39;,
+                            },
+                            children: [
+                              {
+                                id: &#39;n15&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;Password&#39;,
+                              },
+                            ],
+                          },
+                          {
+                            id: &#39;n16&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-input--default&#39;,
+                            name: &#39;Input&#39;,
+                            props: {
+                              id: &#39;password&#39;,
+                              type: &#39;password&#39;,
+                            },
+                          },
+                        ],
+                      },
+                      {
+                        id: &#39;n17&#39;,
+                        kind: &#39;element&#39;,
+                        tag: &#39;div&#39;,
+                        name: &#39;Remember me&#39;,
+                        children: [
+                          {
+                            id: &#39;n18&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-checkbox--default&#39;,
+                            name: &#39;Checkbox&#39;,
+                            props: {
+                              id: &#39;remember&#39;,
+                            },
+                          },
+                          {
+                            id: &#39;n19&#39;,
+                            kind: &#39;component&#39;,
+                            story: &#39;shadcn-label--default&#39;,
+                            name: &#39;Label&#39;,
+                            props: {
+                              htmlFor: &#39;remember&#39;,
+                            },
+                            children: [
+                              {
+                                id: &#39;n20&#39;,
+                                kind: &#39;text&#39;,
+                                text: &#39;Remember me&#39;,
+                              },
+                            ],
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                  {
+                    id: &#39;n21&#39;,
+                    kind: &#39;component&#39;,
+                    story: &#39;shadcn-card-footer--default&#39;,
+                    name: &#39;CardFooter&#39;,
+                    children: [
+                      {
+                        id: &#39;n22&#39;,
+                        kind: &#39;component&#39;,
+                        story: &#39;shadcn-button--default&#39;,
+                        name: &#39;Button&#39;,
+                        children: [
+                          {
+                            id: &#39;n23&#39;,
+                            kind: &#39;text&#39;,
+                            text: &#39;Sign in&#39;,
+                          },
+                        ],
+                      },
+                      {
+                        id: &#39;n24&#39;,
+                        kind: &#39;component&#39;,
+                        story: &#39;shadcn-button--default&#39;,
+                        name: &#39;Button&#39;,
+                        props: {
+                          variant: &#39;outline&#39;,
+                        },
+                        children: [
+                          {
+                            id: &#39;n25&#39;,
+                            kind: &#39;text&#39;,
+                            text: &#39;Create an account&#39;,
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      overrides: [
+        {
+          selector: &#39;[data-se-node=&quot;n1&quot;]&#39;,
+          tag: &#39;div&#39;,
+          label: &#39;div &quot;Page&quot;&#39;,
+          classes: {
+            add: [&#39;mx-auto&#39;, &#39;flex&#39;, &#39;w-full&#39;, &#39;max-w-sm&#39;, &#39;flex-col&#39;, &#39;py-8&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n8&quot;]&#39;,
+          tag: &#39;div&#39;,
+          label: &#39;CardContent&#39;,
+          classes: {
+            add: [&#39;flex&#39;, &#39;flex-col&#39;, &#39;gap-4&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n9&quot;]&#39;,
+          tag: &#39;div&#39;,
+          label: &#39;div &quot;Email field&quot;&#39;,
+          classes: {
+            add: [&#39;grid&#39;, &#39;gap-2&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n13&quot;]&#39;,
+          tag: &#39;div&#39;,
+          label: &#39;div &quot;Password field&quot;&#39;,
+          classes: {
+            add: [&#39;grid&#39;, &#39;gap-2&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n17&quot;]&#39;,
+          tag: &#39;div&#39;,
+          label: &#39;div &quot;Remember me&quot;&#39;,
+          classes: {
+            add: [&#39;flex&#39;, &#39;items-center&#39;, &#39;gap-2&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n21&quot;]&#39;,
+          tag: &#39;div&#39;,
+          label: &#39;CardFooter&#39;,
+          classes: {
+            add: [&#39;flex-col&#39;, &#39;gap-2&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n22&quot;]&#39;,
+          tag: &#39;button&#39;,
+          label: &#39;Button&#39;,
+          classes: {
+            add: [&#39;w-full&#39;],
+          },
+        },
+        {
+          selector: &#39;[data-se-node=&quot;n24&quot;]&#39;,
+          tag: &#39;button&#39;,
+          label: &#39;Button&#39;,
+          classes: {
+            add: [&#39;w-full&#39;],
+          },
+        },
+      ],
+    },
+  },
+};
+</code></pre></div>
+    </div>
+        </div>
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">Specify an @import jsdoc tag on your component or your stories meta such as @import import { Signin } from &#39;my-design-system&#39;;</div>
+    </div>
+        </div>
+    
+    
+        <div class="panel panel-stories">
+          
+            <div class="note err">
+              <div class="row">
+                <span class="ex-name">Default</span>
+                <span class="badge err">story error</span>
+                
+              </div>
+              
+              
+              
+              
+              <pre><code>Could not generate snippet without component name.</code></pre>
+            </div>
+          
+          
+          
+          
+          
+        </div>
+    
+    
+  </div>
+</article></div>
+        </section>
+      </div>
+    
+    
+  </div>
+</main>
+</body>
+</html>  

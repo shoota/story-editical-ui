@@ -1,0 +1,20 @@
+{
+  "components": {
+    "screens-sign-in": {
+      "id": "screens-sign-in",
+      "name": "Signin",
+      "path": "./src/screens/SignIn.stories.tsx",
+      "stories": {
+        "screens-sign-in--default": {
+          "id": "screens-sign-in--default",
+          "name": "Default",
+          "error": {
+            "name": "Error",
+            "message": "Could not generate snippet without component name."
+          }
+        }
+      }
+    }
+  },
+  "nonManifestStories": {}
+}

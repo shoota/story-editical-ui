@@ -1,0 +1,1 @@
+import{n as e}from"./rolldown-runtime-Dxh6kD9_.js";import{i as t,r as n}from"./alert-C3YPjxrl.js";var r,i,a;function o(){return(o=e((()=>{t(),r={title:`shadcn/Alert Title`,component:n,args:{children:`Heads up`}},i={},a=[`Default`]})))()}o();export{i as Default,a as __namedExportsOrder,r as default};

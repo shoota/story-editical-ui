@@ -1,0 +1,80 @@
+{
+  "components": {
+    "shadcn-switch": {
+      "id": "shadcn-switch",
+      "name": "Switch",
+      "path": "./src/components/Switch.stories.tsx",
+      "import": "import { Switch } from './ui/switch';",
+      "stories": {
+        "shadcn-switch--default": {
+          "id": "shadcn-switch--default",
+          "name": "Default",
+          "snippet": "const Default = () => <Switch />;",
+          "template": [
+            "const Default = () => <Switch",
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            " />;"
+          ]
+        },
+        "shadcn-switch--on": {
+          "id": "shadcn-switch--on",
+          "name": "On",
+          "snippet": "const On = () => <Switch defaultChecked />;",
+          "template": [
+            "const On = () => <Switch",
+            {
+              "kind": "attr",
+              "arg": "defaultChecked",
+              "text": " defaultChecked",
+              "space": " "
+            },
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "defaultChecked"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            " />;"
+          ]
+        },
+        "shadcn-switch--small": {
+          "id": "shadcn-switch--small",
+          "name": "Small",
+          "snippet": "const Small = () => <Switch size=\"sm\" />;",
+          "template": [
+            "const Small = () => <Switch",
+            {
+              "kind": "attr",
+              "arg": "size",
+              "text": " size=\"sm\"",
+              "space": " "
+            },
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "size"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            " />;"
+          ]
+        }
+      }
+    }
+  },
+  "nonManifestStories": {}
+}

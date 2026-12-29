@@ -1,0 +1,17 @@
+{
+  "components": {
+    "shadcn-input": {
+      "id": "shadcn-input",
+      "path": "./src/components/Input.stories.tsx",
+      "name": "Input",
+      "jsDocTags": {},
+      "reactComponentMeta": {
+        "displayName": "Input",
+        "exportName": "Input",
+        "filePath": "src/components/ui/input.tsx",
+        "props": {}
+      },
+      "argTypes": {}
+    }
+  }
+}

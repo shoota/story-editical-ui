@@ -1,0 +1,63 @@
+{
+  "components": {
+    "shadcn-progress": {
+      "id": "shadcn-progress",
+      "name": "Progress",
+      "path": "./src/components/Progress.stories.tsx",
+      "import": "import { Progress } from './ui/progress';",
+      "stories": {
+        "shadcn-progress--default": {
+          "id": "shadcn-progress--default",
+          "name": "Default",
+          "snippet": "const Default = () => <Progress value={60} />;",
+          "template": [
+            "const Default = () => <Progress",
+            {
+              "kind": "attr",
+              "arg": "value",
+              "text": " value={60}",
+              "space": " "
+            },
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "value"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            " />;"
+          ]
+        },
+        "shadcn-progress--done": {
+          "id": "shadcn-progress--done",
+          "name": "Done",
+          "snippet": "const Done = () => <Progress value={100} />;",
+          "template": [
+            "const Done = () => <Progress",
+            {
+              "kind": "attr",
+              "arg": "value",
+              "text": " value={100}",
+              "space": " "
+            },
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "value"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            " />;"
+          ]
+        }
+      }
+    }
+  },
+  "nonManifestStories": {}
+}

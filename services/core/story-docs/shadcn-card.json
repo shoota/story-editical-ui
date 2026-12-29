@@ -1,0 +1,60 @@
+{
+  "components": {
+    "shadcn-card": {
+      "id": "shadcn-card",
+      "name": "Card",
+      "path": "./src/components/Card.stories.tsx",
+      "import": "import { Button } from './ui/button';\nimport { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from './ui/card';",
+      "stories": {
+        "shadcn-card--default": {
+          "id": "shadcn-card--default",
+          "name": "Default",
+          "snippet": "const Default = () => <Card className=\"max-w-sm\">\n  <CardHeader>\n    <CardTitle>Project settings</CardTitle>\n    <CardDescription>Rename the project or change who can see it.</CardDescription>\n  </CardHeader>\n  <CardContent>Only members of the workspace can open this project.</CardContent>\n  <CardFooter>\n    <Button size=\"sm\">Save</Button>\n  </CardFooter>\n</Card>;",
+          "template": [
+            "const Default = () => <Card",
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "className",
+                "children"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            " className=\"max-w-sm\">\n  <CardHeader>\n    <CardTitle>Project settings</CardTitle>\n    <CardDescription>Rename the project or change who can see it.</CardDescription>\n  </CardHeader>\n  <CardContent>Only members of the workspace can open this project.</CardContent>\n  <CardFooter>\n    <Button size=\"sm\">Save</Button>\n  </CardFooter>\n</Card>;"
+          ]
+        },
+        "shadcn-card--small": {
+          "id": "shadcn-card--small",
+          "name": "Small",
+          "snippet": "const Small = () => <Card size=\"sm\" className=\"max-w-sm\">\n  <CardHeader>\n    <CardTitle>Project settings</CardTitle>\n    <CardDescription>Rename the project or change who can see it.</CardDescription>\n  </CardHeader>\n  <CardContent>Only members of the workspace can open this project.</CardContent>\n  <CardFooter>\n    <Button size=\"sm\">Save</Button>\n  </CardFooter>\n</Card>;",
+          "template": [
+            "const Small = () => <Card",
+            {
+              "kind": "attr",
+              "arg": "size",
+              "text": " size=\"sm\"",
+              "space": " "
+            },
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "className",
+                "size",
+                "children"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            " className=\"max-w-sm\">\n  <CardHeader>\n    <CardTitle>Project settings</CardTitle>\n    <CardDescription>Rename the project or change who can see it.</CardDescription>\n  </CardHeader>\n  <CardContent>Only members of the workspace can open this project.</CardContent>\n  <CardFooter>\n    <Button size=\"sm\">Save</Button>\n  </CardFooter>\n</Card>;"
+          ]
+        }
+      }
+    }
+  },
+  "nonManifestStories": {}
+}

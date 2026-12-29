@@ -1,0 +1,80 @@
+{
+  "components": {
+    "shadcn-checkbox": {
+      "id": "shadcn-checkbox",
+      "name": "Checkbox",
+      "path": "./src/components/Checkbox.stories.tsx",
+      "import": "import { Checkbox } from './ui/checkbox';",
+      "stories": {
+        "shadcn-checkbox--default": {
+          "id": "shadcn-checkbox--default",
+          "name": "Default",
+          "snippet": "const Default = () => <Checkbox />;",
+          "template": [
+            "const Default = () => <Checkbox",
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            " />;"
+          ]
+        },
+        "shadcn-checkbox--checked": {
+          "id": "shadcn-checkbox--checked",
+          "name": "Checked",
+          "snippet": "const Checked = () => <Checkbox defaultChecked />;",
+          "template": [
+            "const Checked = () => <Checkbox",
+            {
+              "kind": "attr",
+              "arg": "defaultChecked",
+              "text": " defaultChecked",
+              "space": " "
+            },
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "defaultChecked"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            " />;"
+          ]
+        },
+        "shadcn-checkbox--disabled": {
+          "id": "shadcn-checkbox--disabled",
+          "name": "Disabled",
+          "snippet": "const Disabled = () => <Checkbox disabled />;",
+          "template": [
+            "const Disabled = () => <Checkbox",
+            {
+              "kind": "attr",
+              "arg": "disabled",
+              "text": " disabled",
+              "space": " "
+            },
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "disabled"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            " />;"
+          ]
+        }
+      }
+    }
+  },
+  "nonManifestStories": {}
+}

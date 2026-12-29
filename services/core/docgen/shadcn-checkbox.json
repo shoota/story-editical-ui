@@ -1,0 +1,182 @@
+{
+  "components": {
+    "shadcn-checkbox": {
+      "id": "shadcn-checkbox",
+      "path": "./src/components/Checkbox.stories.tsx",
+      "name": "Checkbox",
+      "jsDocTags": {},
+      "reactComponentMeta": {
+        "displayName": "Checkbox",
+        "exportName": "Checkbox",
+        "filePath": "src/components/ui/checkbox.tsx",
+        "props": {
+          "checked": {
+            "name": "checked",
+            "required": false,
+            "type": {
+              "name": "CheckedState | undefined"
+            },
+            "description": "",
+            "defaultValue": null,
+            "parent": {
+              "name": "CheckboxProps",
+              "fileName": "../../node_modules/@radix-ui/react-checkbox/dist/checkbox.d.mts"
+            },
+            "declarations": [
+              {
+                "name": "CheckboxProps",
+                "fileName": "../../node_modules/@radix-ui/react-checkbox/dist/checkbox.d.mts"
+              }
+            ]
+          },
+          "defaultChecked": {
+            "name": "defaultChecked",
+            "required": false,
+            "type": {
+              "name": "CheckedState | undefined"
+            },
+            "description": "",
+            "defaultValue": null,
+            "parent": {
+              "name": "CheckboxProps",
+              "fileName": "../../node_modules/@radix-ui/react-checkbox/dist/checkbox.d.mts"
+            },
+            "declarations": [
+              {
+                "name": "CheckboxProps",
+                "fileName": "../../node_modules/@radix-ui/react-checkbox/dist/checkbox.d.mts"
+              }
+            ]
+          },
+          "required": {
+            "name": "required",
+            "required": false,
+            "type": {
+              "name": "boolean"
+            },
+            "description": "",
+            "defaultValue": null,
+            "parent": {
+              "name": "CheckboxProps",
+              "fileName": "../../node_modules/@radix-ui/react-checkbox/dist/checkbox.d.mts"
+            },
+            "declarations": [
+              {
+                "name": "CheckboxProps",
+                "fileName": "../../node_modules/@radix-ui/react-checkbox/dist/checkbox.d.mts"
+              }
+            ]
+          },
+          "onCheckedChange": {
+            "name": "onCheckedChange",
+            "required": false,
+            "type": {
+              "name": "(checked: CheckedState) => void"
+            },
+            "description": "",
+            "defaultValue": null,
+            "parent": {
+              "name": "CheckboxProps",
+              "fileName": "../../node_modules/@radix-ui/react-checkbox/dist/checkbox.d.mts"
+            },
+            "declarations": [
+              {
+                "name": "CheckboxProps",
+                "fileName": "../../node_modules/@radix-ui/react-checkbox/dist/checkbox.d.mts"
+              }
+            ]
+          },
+          "asChild": {
+            "name": "asChild",
+            "required": false,
+            "type": {
+              "name": "boolean"
+            },
+            "description": "",
+            "defaultValue": null,
+            "parent": {
+              "name": "PrimitivePropsWithRef",
+              "fileName": "../../node_modules/@radix-ui/react-primitive/dist/primitive.d.mts"
+            },
+            "declarations": [
+              {
+                "name": "TypeLiteral",
+                "fileName": "../../node_modules/@radix-ui/react-primitive/dist/primitive.d.mts"
+              }
+            ]
+          }
+        }
+      },
+      "argTypes": {
+        "checked": {
+          "name": "checked",
+          "description": "",
+          "type": {
+            "required": false,
+            "name": "other",
+            "value": "CheckedState | undefined"
+          },
+          "table": {
+            "type": {
+              "summary": "CheckedState | undefined"
+            }
+          }
+        },
+        "defaultChecked": {
+          "name": "defaultChecked",
+          "description": "",
+          "type": {
+            "required": false,
+            "name": "other",
+            "value": "CheckedState | undefined"
+          },
+          "table": {
+            "type": {
+              "summary": "CheckedState | undefined"
+            }
+          }
+        },
+        "required": {
+          "name": "required",
+          "description": "",
+          "type": {
+            "required": false,
+            "name": "boolean"
+          },
+          "table": {
+            "type": {
+              "summary": "boolean"
+            }
+          }
+        },
+        "onCheckedChange": {
+          "name": "onCheckedChange",
+          "description": "",
+          "type": {
+            "required": false,
+            "name": "function",
+            "value": "(checked: CheckedState) => void"
+          },
+          "table": {
+            "type": {
+              "summary": "(checked: CheckedState) => void"
+            }
+          }
+        },
+        "asChild": {
+          "name": "asChild",
+          "description": "",
+          "type": {
+            "required": false,
+            "name": "boolean"
+          },
+          "table": {
+            "type": {
+              "summary": "boolean"
+            }
+          }
+        }
+      }
+    }
+  }
+}

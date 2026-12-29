@@ -1,0 +1,70 @@
+{
+  "components": {
+    "shadcn-textarea": {
+      "id": "shadcn-textarea",
+      "name": "Textarea",
+      "path": "./src/components/Textarea.stories.tsx",
+      "import": "import { Textarea } from './ui/textarea';",
+      "stories": {
+        "shadcn-textarea--default": {
+          "id": "shadcn-textarea--default",
+          "name": "Default",
+          "snippet": "const Default = () => <Textarea placeholder=\"Write a message\" />;",
+          "template": [
+            "const Default = () => <Textarea",
+            {
+              "kind": "attr",
+              "arg": "placeholder",
+              "text": " placeholder=\"Write a message\"",
+              "space": " "
+            },
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "placeholder"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            " />;"
+          ]
+        },
+        "shadcn-textarea--disabled": {
+          "id": "shadcn-textarea--disabled",
+          "name": "Disabled",
+          "snippet": "const Disabled = () => <Textarea placeholder=\"Write a message\" disabled />;",
+          "template": [
+            "const Disabled = () => <Textarea",
+            {
+              "kind": "attr",
+              "arg": "placeholder",
+              "text": " placeholder=\"Write a message\"",
+              "space": " "
+            },
+            {
+              "kind": "attr",
+              "arg": "disabled",
+              "text": " disabled",
+              "space": " "
+            },
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "placeholder",
+                "disabled"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            " />;"
+          ]
+        }
+      }
+    }
+  },
+  "nonManifestStories": {}
+}

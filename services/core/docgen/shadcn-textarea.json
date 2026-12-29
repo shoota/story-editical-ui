@@ -1,0 +1,17 @@
+{
+  "components": {
+    "shadcn-textarea": {
+      "id": "shadcn-textarea",
+      "path": "./src/components/Textarea.stories.tsx",
+      "name": "Textarea",
+      "jsDocTags": {},
+      "reactComponentMeta": {
+        "displayName": "Textarea",
+        "exportName": "Textarea",
+        "filePath": "src/components/ui/textarea.tsx",
+        "props": {}
+      },
+      "argTypes": {}
+    }
+  }
+}

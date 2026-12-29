@@ -1,0 +1,149 @@
+{
+  "components": {
+    "shadcn-progress": {
+      "id": "shadcn-progress",
+      "path": "./src/components/Progress.stories.tsx",
+      "name": "Progress",
+      "jsDocTags": {},
+      "reactComponentMeta": {
+        "displayName": "Progress",
+        "exportName": "Progress",
+        "filePath": "src/components/ui/progress.tsx",
+        "props": {
+          "value": {
+            "name": "value",
+            "required": false,
+            "type": {
+              "name": "number | null | undefined"
+            },
+            "description": "",
+            "defaultValue": null,
+            "parent": {
+              "name": "ProgressProps",
+              "fileName": "../../node_modules/@radix-ui/react-progress/dist/progress.d.mts"
+            },
+            "declarations": [
+              {
+                "name": "ProgressProps",
+                "fileName": "../../node_modules/@radix-ui/react-progress/dist/progress.d.mts"
+              }
+            ]
+          },
+          "max": {
+            "name": "max",
+            "required": false,
+            "type": {
+              "name": "number"
+            },
+            "description": "",
+            "defaultValue": null,
+            "parent": {
+              "name": "ProgressProps",
+              "fileName": "../../node_modules/@radix-ui/react-progress/dist/progress.d.mts"
+            },
+            "declarations": [
+              {
+                "name": "ProgressProps",
+                "fileName": "../../node_modules/@radix-ui/react-progress/dist/progress.d.mts"
+              }
+            ]
+          },
+          "getValueLabel": {
+            "name": "getValueLabel",
+            "required": false,
+            "type": {
+              "name": "(value: number, max: number) => string"
+            },
+            "description": "",
+            "defaultValue": null,
+            "parent": {
+              "name": "ProgressProps",
+              "fileName": "../../node_modules/@radix-ui/react-progress/dist/progress.d.mts"
+            },
+            "declarations": [
+              {
+                "name": "ProgressProps",
+                "fileName": "../../node_modules/@radix-ui/react-progress/dist/progress.d.mts"
+              }
+            ]
+          },
+          "asChild": {
+            "name": "asChild",
+            "required": false,
+            "type": {
+              "name": "boolean"
+            },
+            "description": "",
+            "defaultValue": null,
+            "parent": {
+              "name": "PrimitivePropsWithRef",
+              "fileName": "../../node_modules/@radix-ui/react-primitive/dist/primitive.d.mts"
+            },
+            "declarations": [
+              {
+                "name": "TypeLiteral",
+                "fileName": "../../node_modules/@radix-ui/react-primitive/dist/primitive.d.mts"
+              }
+            ]
+          }
+        }
+      },
+      "argTypes": {
+        "value": {
+          "name": "value",
+          "description": "",
+          "type": {
+            "required": false,
+            "name": "other",
+            "value": "number | null | undefined"
+          },
+          "table": {
+            "type": {
+              "summary": "number | null | undefined"
+            }
+          }
+        },
+        "max": {
+          "name": "max",
+          "description": "",
+          "type": {
+            "required": false,
+            "name": "number"
+          },
+          "table": {
+            "type": {
+              "summary": "number"
+            }
+          }
+        },
+        "getValueLabel": {
+          "name": "getValueLabel",
+          "description": "",
+          "type": {
+            "required": false,
+            "name": "function",
+            "value": "(value: number, max: number) => string"
+          },
+          "table": {
+            "type": {
+              "summary": "(value: number, max: number) => string"
+            }
+          }
+        },
+        "asChild": {
+          "name": "asChild",
+          "description": "",
+          "type": {
+            "required": false,
+            "name": "boolean"
+          },
+          "table": {
+            "type": {
+              "summary": "boolean"
+            }
+          }
+        }
+      }
+    }
+  }
+}

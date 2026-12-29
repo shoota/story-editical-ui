@@ -1,0 +1,229 @@
+{
+  "v": 1,
+  "components": {
+    "introduction": {
+      "id": "introduction",
+      "name": "Introduction",
+      "docgen": {
+        "$ref": "../services/core/docgen/introduction.json#/components/introduction"
+      },
+      "stories": {
+        "$ref": "../services/core/story-docs/introduction.json#/components/introduction"
+      }
+    },
+    "screens-pricing": {
+      "id": "screens-pricing",
+      "name": "Pricing",
+      "docgen": {
+        "$ref": "../services/core/docgen/screens-pricing.json#/components/screens-pricing"
+      },
+      "stories": {
+        "$ref": "../services/core/story-docs/screens-pricing.json#/components/screens-pricing"
+      }
+    },
+    "screens-settings": {
+      "id": "screens-settings",
+      "name": "Settings",
+      "docgen": {
+        "$ref": "../services/core/docgen/screens-settings.json#/components/screens-settings"
+      },
+      "stories": {
+        "$ref": "../services/core/story-docs/screens-settings.json#/components/screens-settings"
+      }
+    },
+    "screens-sign-in": {
+      "id": "screens-sign-in",
+      "name": "Signin",
+      "docgen": {
+        "$ref": "../services/core/docgen/screens-sign-in.json#/components/screens-sign-in"
+      },
+      "stories": {
+        "$ref": "../services/core/story-docs/screens-sign-in.json#/components/screens-sign-in"
+      }
+    },
+    "shadcn-alert": {
+      "id": "shadcn-alert",
+      "name": "Alert",
+      "docgen": {
+        "$ref": "../services/core/docgen/shadcn-alert.json#/components/shadcn-alert"
+      },
+      "stories": {
+        "$ref": "../services/core/story-docs/shadcn-alert.json#/components/shadcn-alert"
+      }
+    },
+    "shadcn-alert-description": {
+      "id": "shadcn-alert-description",
+      "name": "AlertDescription",
+      "docgen": {
+        "$ref": "../services/core/docgen/shadcn-alert-description.json#/components/shadcn-alert-description"
+      },
+      "stories": {
+        "$ref": "../services/core/story-docs/shadcn-alert-description.json#/components/shadcn-alert-description"
+      }
+    },
+    "shadcn-alert-title": {
+      "id": "shadcn-alert-title",
+      "name": "AlertTitle",
+      "docgen": {
+        "$ref": "../services/core/docgen/shadcn-alert-title.json#/components/shadcn-alert-title"
+      },
+      "stories": {
+        "$ref": "../services/core/story-docs/shadcn-alert-title.json#/components/shadcn-alert-title"
+      }
+    },
+    "shadcn-badge": {
+      "id": "shadcn-badge",
+      "name": "Badge",
+      "docgen": {
+        "$ref": "../services/core/docgen/shadcn-badge.json#/components/shadcn-badge"
+      },
+      "stories": {
+        "$ref": "../services/core/story-docs/shadcn-badge.json#/components/shadcn-badge"
+      }
+    },
+    "shadcn-button": {
+      "id": "shadcn-button",
+      "name": "Button",
+      "docgen": {
+        "$ref": "../services/core/docgen/shadcn-button.json#/components/shadcn-button"
+      },
+      "stories": {
+        "$ref": "../services/core/story-docs/shadcn-button.json#/components/shadcn-button"
+      }
+    },
+    "shadcn-card": {
+      "id": "shadcn-card",
+      "name": "Card",
+      "docgen": {
+        "$ref": "../services/core/docgen/shadcn-card.json#/components/shadcn-card"
+      },
+      "stories": {
+        "$ref": "../services/core/story-docs/shadcn-card.json#/components/shadcn-card"
+      }
+    },
+    "shadcn-card-content": {
+      "id": "shadcn-card-content",
+      "name": "CardContent",
+      "docgen": {
+        "$ref": "../services/core/docgen/shadcn-card-content.json#/components/shadcn-card-content"
+      },
+      "stories": {
+        "$ref": "../services/core/story-docs/shadcn-card-content.json#/components/shadcn-card-content"
+      }
+    },
+    "shadcn-card-description": {
+      "id": "shadcn-card-description",
+      "name": "CardDescription",
+      "docgen": {
+        "$ref": "../services/core/docgen/shadcn-card-description.json#/components/shadcn-card-description"
+      },
+      "stories": {
+        "$ref": "../services/core/story-docs/shadcn-card-description.json#/components/shadcn-card-description"
+      }
+    },
+    "shadcn-card-footer": {
+      "id": "shadcn-card-footer",
+      "name": "CardFooter",
+      "docgen": {
+        "$ref": "../services/core/docgen/shadcn-card-footer.json#/components/shadcn-card-footer"
+      },
+      "stories": {
+        "$ref": "../services/core/story-docs/shadcn-card-footer.json#/components/shadcn-card-footer"
+      }
+    },
+    "shadcn-card-header": {
+      "id": "shadcn-card-header",
+      "name": "CardHeader",
+      "docgen": {
+        "$ref": "../services/core/docgen/shadcn-card-header.json#/components/shadcn-card-header"
+      },
+      "stories": {
+        "$ref": "../services/core/story-docs/shadcn-card-header.json#/components/shadcn-card-header"
+      }
+    },
+    "shadcn-card-title": {
+      "id": "shadcn-card-title",
+      "name": "CardTitle",
+      "docgen": {
+        "$ref": "../services/core/docgen/shadcn-card-title.json#/components/shadcn-card-title"
+      },
+      "stories": {
+        "$ref": "../services/core/story-docs/shadcn-card-title.json#/components/shadcn-card-title"
+      }
+    },
+    "shadcn-checkbox": {
+      "id": "shadcn-checkbox",
+      "name": "Checkbox",
+      "docgen": {
+        "$ref": "../services/core/docgen/shadcn-checkbox.json#/components/shadcn-checkbox"
+      },
+      "stories": {
+        "$ref": "../services/core/story-docs/shadcn-checkbox.json#/components/shadcn-checkbox"
+      }
+    },
+    "shadcn-input": {
+      "id": "shadcn-input",
+      "name": "Input",
+      "docgen": {
+        "$ref": "../services/core/docgen/shadcn-input.json#/components/shadcn-input"
+      },
+      "stories": {
+        "$ref": "../services/core/story-docs/shadcn-input.json#/components/shadcn-input"
+      }
+    },
+    "shadcn-label": {
+      "id": "shadcn-label",
+      "name": "Label",
+      "docgen": {
+        "$ref": "../services/core/docgen/shadcn-label.json#/components/shadcn-label"
+      },
+      "stories": {
+        "$ref": "../services/core/story-docs/shadcn-label.json#/components/shadcn-label"
+      }
+    },
+    "shadcn-progress": {
+      "id": "shadcn-progress",
+      "name": "Progress",
+      "docgen": {
+        "$ref": "../services/core/docgen/shadcn-progress.json#/components/shadcn-progress"
+      },
+      "stories": {
+        "$ref": "../services/core/story-docs/shadcn-progress.json#/components/shadcn-progress"
+      }
+    },
+    "shadcn-separator": {
+      "id": "shadcn-separator",
+      "name": "Separator",
+      "docgen": {
+        "$ref": "../services/core/docgen/shadcn-separator.json#/components/shadcn-separator"
+      },
+      "stories": {
+        "$ref": "../services/core/story-docs/shadcn-separator.json#/components/shadcn-separator"
+      }
+    },
+    "shadcn-switch": {
+      "id": "shadcn-switch",
+      "name": "Switch",
+      "docgen": {
+        "$ref": "../services/core/docgen/shadcn-switch.json#/components/shadcn-switch"
+      },
+      "stories": {
+        "$ref": "../services/core/story-docs/shadcn-switch.json#/components/shadcn-switch"
+      }
+    },
+    "shadcn-textarea": {
+      "id": "shadcn-textarea",
+      "name": "Textarea",
+      "docgen": {
+        "$ref": "../services/core/docgen/shadcn-textarea.json#/components/shadcn-textarea"
+      },
+      "stories": {
+        "$ref": "../services/core/story-docs/shadcn-textarea.json#/components/shadcn-textarea"
+      }
+    }
+  },
+  "meta": {
+    "docgen": "react-component-meta",
+    "durationMs": 0
+  }
+}

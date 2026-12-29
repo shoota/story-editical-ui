@@ -1,0 +1,262 @@
+{
+  "components": {
+    "shadcn-button": {
+      "id": "shadcn-button",
+      "name": "Button",
+      "path": "./src/components/Button.stories.tsx",
+      "import": "import { Button } from './ui/button';",
+      "stories": {
+        "shadcn-button--default": {
+          "id": "shadcn-button--default",
+          "name": "Default",
+          "snippet": "const Default = () => <Button>Button</Button>;",
+          "template": [
+            "const Default = () => <Button",
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "children"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            ">",
+            {
+              "kind": "text",
+              "arg": "children",
+              "text": "Button"
+            },
+            "</Button>;"
+          ]
+        },
+        "shadcn-button--outline": {
+          "id": "shadcn-button--outline",
+          "name": "Outline",
+          "snippet": "const Outline = () => <Button variant=\"outline\">Button</Button>;",
+          "template": [
+            "const Outline = () => <Button",
+            {
+              "kind": "attr",
+              "arg": "variant",
+              "text": " variant=\"outline\"",
+              "space": " "
+            },
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "variant",
+                "children"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            ">",
+            {
+              "kind": "text",
+              "arg": "children",
+              "text": "Button"
+            },
+            "</Button>;"
+          ]
+        },
+        "shadcn-button--secondary": {
+          "id": "shadcn-button--secondary",
+          "name": "Secondary",
+          "snippet": "const Secondary = () => <Button variant=\"secondary\">Button</Button>;",
+          "template": [
+            "const Secondary = () => <Button",
+            {
+              "kind": "attr",
+              "arg": "variant",
+              "text": " variant=\"secondary\"",
+              "space": " "
+            },
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "variant",
+                "children"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            ">",
+            {
+              "kind": "text",
+              "arg": "children",
+              "text": "Button"
+            },
+            "</Button>;"
+          ]
+        },
+        "shadcn-button--ghost": {
+          "id": "shadcn-button--ghost",
+          "name": "Ghost",
+          "snippet": "const Ghost = () => <Button variant=\"ghost\">Button</Button>;",
+          "template": [
+            "const Ghost = () => <Button",
+            {
+              "kind": "attr",
+              "arg": "variant",
+              "text": " variant=\"ghost\"",
+              "space": " "
+            },
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "variant",
+                "children"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            ">",
+            {
+              "kind": "text",
+              "arg": "children",
+              "text": "Button"
+            },
+            "</Button>;"
+          ]
+        },
+        "shadcn-button--destructive": {
+          "id": "shadcn-button--destructive",
+          "name": "Destructive",
+          "snippet": "const Destructive = () => <Button variant=\"destructive\">Button</Button>;",
+          "template": [
+            "const Destructive = () => <Button",
+            {
+              "kind": "attr",
+              "arg": "variant",
+              "text": " variant=\"destructive\"",
+              "space": " "
+            },
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "variant",
+                "children"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            ">",
+            {
+              "kind": "text",
+              "arg": "children",
+              "text": "Button"
+            },
+            "</Button>;"
+          ]
+        },
+        "shadcn-button--link": {
+          "id": "shadcn-button--link",
+          "name": "Link",
+          "snippet": "const Link = () => <Button variant=\"link\">Button</Button>;",
+          "template": [
+            "const Link = () => <Button",
+            {
+              "kind": "attr",
+              "arg": "variant",
+              "text": " variant=\"link\"",
+              "space": " "
+            },
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "variant",
+                "children"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            ">",
+            {
+              "kind": "text",
+              "arg": "children",
+              "text": "Button"
+            },
+            "</Button>;"
+          ]
+        },
+        "shadcn-button--small": {
+          "id": "shadcn-button--small",
+          "name": "Small",
+          "snippet": "const Small = () => <Button size=\"sm\">Button</Button>;",
+          "template": [
+            "const Small = () => <Button",
+            {
+              "kind": "attr",
+              "arg": "size",
+              "text": " size=\"sm\"",
+              "space": " "
+            },
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "size",
+                "children"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            ">",
+            {
+              "kind": "text",
+              "arg": "children",
+              "text": "Button"
+            },
+            "</Button>;"
+          ]
+        },
+        "shadcn-button--large": {
+          "id": "shadcn-button--large",
+          "name": "Large",
+          "snippet": "const Large = () => <Button size=\"lg\">Button</Button>;",
+          "template": [
+            "const Large = () => <Button",
+            {
+              "kind": "attr",
+              "arg": "size",
+              "text": " size=\"lg\"",
+              "space": " "
+            },
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "size",
+                "children"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            ">",
+            {
+              "kind": "text",
+              "arg": "children",
+              "text": "Button"
+            },
+            "</Button>;"
+          ]
+        }
+      }
+    }
+  },
+  "nonManifestStories": {}
+}

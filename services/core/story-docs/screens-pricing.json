@@ -1,0 +1,20 @@
+{
+  "components": {
+    "screens-pricing": {
+      "id": "screens-pricing",
+      "name": "Pricing",
+      "path": "./src/screens/Pricing.stories.tsx",
+      "stories": {
+        "screens-pricing--default": {
+          "id": "screens-pricing--default",
+          "name": "Default",
+          "error": {
+            "name": "Error",
+            "message": "Could not generate snippet without component name."
+          }
+        }
+      }
+    }
+  },
+  "nonManifestStories": {}
+}

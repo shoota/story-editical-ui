@@ -1,0 +1,39 @@
+{
+  "components": {
+    "shadcn-alert-description": {
+      "id": "shadcn-alert-description",
+      "name": "AlertDescription",
+      "path": "./src/components/AlertDescription.stories.tsx",
+      "import": "import { AlertDescription } from './ui/alert';",
+      "stories": {
+        "shadcn-alert-description--default": {
+          "id": "shadcn-alert-description--default",
+          "name": "Default",
+          "snippet": "const Default = () => (\n  <AlertDescription>\n    You can add components to your app with the CLI.\n  </AlertDescription>\n);",
+          "template": [
+            "const Default = () => (\n  <AlertDescription",
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "children"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            ">",
+            {
+              "kind": "text",
+              "arg": "children",
+              "text": "\n    You can add components to your app with the CLI.",
+              "space": "\n    "
+            },
+            "\n  </AlertDescription>\n);"
+          ]
+        }
+      }
+    }
+  },
+  "nonManifestStories": {}
+}

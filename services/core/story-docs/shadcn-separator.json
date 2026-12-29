@@ -1,0 +1,30 @@
+{
+  "components": {
+    "shadcn-separator": {
+      "id": "shadcn-separator",
+      "name": "Separator",
+      "path": "./src/components/Separator.stories.tsx",
+      "import": "import { Separator } from './ui/separator';",
+      "stories": {
+        "shadcn-separator--default": {
+          "id": "shadcn-separator--default",
+          "name": "Default",
+          "snippet": "const Default = () => <Separator />;",
+          "template": [
+            "const Default = () => <Separator",
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            " />;"
+          ]
+        }
+      }
+    }
+  },
+  "nonManifestStories": {}
+}

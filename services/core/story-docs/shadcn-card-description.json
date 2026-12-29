@@ -1,0 +1,39 @@
+{
+  "components": {
+    "shadcn-card-description": {
+      "id": "shadcn-card-description",
+      "name": "CardDescription",
+      "path": "./src/components/CardDescription.stories.tsx",
+      "import": "import { CardDescription } from './ui/card';",
+      "stories": {
+        "shadcn-card-description--default": {
+          "id": "shadcn-card-description--default",
+          "name": "Default",
+          "snippet": "const Default = () => (\n  <CardDescription>\n    A short description under the title.\n  </CardDescription>\n);",
+          "template": [
+            "const Default = () => (\n  <CardDescription",
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "children"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            ">",
+            {
+              "kind": "text",
+              "arg": "children",
+              "text": "\n    A short description under the title.",
+              "space": "\n    "
+            },
+            "\n  </CardDescription>\n);"
+          ]
+        }
+      }
+    }
+  },
+  "nonManifestStories": {}
+}

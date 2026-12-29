@@ -1,0 +1,102 @@
+{
+  "components": {
+    "shadcn-input": {
+      "id": "shadcn-input",
+      "name": "Input",
+      "path": "./src/components/Input.stories.tsx",
+      "import": "import { Input } from './ui/input';",
+      "stories": {
+        "shadcn-input--default": {
+          "id": "shadcn-input--default",
+          "name": "Default",
+          "snippet": "const Default = () => <Input placeholder=\"name@example.com\" />;",
+          "template": [
+            "const Default = () => <Input",
+            {
+              "kind": "attr",
+              "arg": "placeholder",
+              "text": " placeholder=\"name@example.com\"",
+              "space": " "
+            },
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "placeholder"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            " />;"
+          ]
+        },
+        "shadcn-input--email": {
+          "id": "shadcn-input--email",
+          "name": "Email",
+          "snippet": "const Email = () => <Input placeholder=\"name@example.com\" type=\"email\" />;",
+          "template": [
+            "const Email = () => <Input",
+            {
+              "kind": "attr",
+              "arg": "placeholder",
+              "text": " placeholder=\"name@example.com\"",
+              "space": " "
+            },
+            {
+              "kind": "attr",
+              "arg": "type",
+              "text": " type=\"email\"",
+              "space": " "
+            },
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "placeholder",
+                "type"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            " />;"
+          ]
+        },
+        "shadcn-input--disabled": {
+          "id": "shadcn-input--disabled",
+          "name": "Disabled",
+          "snippet": "const Disabled = () => <Input placeholder=\"name@example.com\" disabled />;",
+          "template": [
+            "const Disabled = () => <Input",
+            {
+              "kind": "attr",
+              "arg": "placeholder",
+              "text": " placeholder=\"name@example.com\"",
+              "space": " "
+            },
+            {
+              "kind": "attr",
+              "arg": "disabled",
+              "text": " disabled",
+              "space": " "
+            },
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "placeholder",
+                "disabled"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            " />;"
+          ]
+        }
+      }
+    }
+  },
+  "nonManifestStories": {}
+}

@@ -1,0 +1,17 @@
+{
+  "components": {
+    "shadcn-card-footer": {
+      "id": "shadcn-card-footer",
+      "path": "./src/components/CardFooter.stories.tsx",
+      "name": "CardFooter",
+      "jsDocTags": {},
+      "reactComponentMeta": {
+        "displayName": "CardFooter",
+        "exportName": "CardFooter",
+        "filePath": "src/components/ui/card.tsx",
+        "props": {}
+      },
+      "argTypes": {}
+    }
+  }
+}

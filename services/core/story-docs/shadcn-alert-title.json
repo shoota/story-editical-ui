@@ -1,0 +1,38 @@
+{
+  "components": {
+    "shadcn-alert-title": {
+      "id": "shadcn-alert-title",
+      "name": "AlertTitle",
+      "path": "./src/components/AlertTitle.stories.tsx",
+      "import": "import { AlertTitle } from './ui/alert';",
+      "stories": {
+        "shadcn-alert-title--default": {
+          "id": "shadcn-alert-title--default",
+          "name": "Default",
+          "snippet": "const Default = () => <AlertTitle>Heads up</AlertTitle>;",
+          "template": [
+            "const Default = () => <AlertTitle",
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "children"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            ">",
+            {
+              "kind": "text",
+              "arg": "children",
+              "text": "Heads up"
+            },
+            "</AlertTitle>;"
+          ]
+        }
+      }
+    }
+  },
+  "nonManifestStories": {}
+}
