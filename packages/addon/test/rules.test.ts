@@ -35,6 +35,58 @@ describe('the selector of what a rule is about', () => {
     assert.equal(matchableSelector(':is(.a, .b) ::before'), ':is(.a, .b) *');
   });
 
+  test('a pseudo-element that only some elements have is about those, when it stands alone', () => {
+    assert.equal(matchableSelector('::file-selector-button'), 'input[type="file" i]');
+    assert.equal(matchableSelector('::-webkit-file-upload-button'), 'input[type="file" i]');
+    assert.equal(matchableSelector('::placeholder'), ':is(input, textarea)');
+    assert.equal(matchableSelector('::-moz-placeholder'), ':is(input, textarea)');
+    assert.equal(matchableSelector('::backdrop'), ':is(dialog, [popover])');
+    assert.equal(matchableSelector('.form ::placeholder'), '.form :is(input, textarea)');
+    assert.equal(
+      matchableSelector('*, ::after, ::backdrop, ::file-selector-button'),
+      '*, *, :is(dialog, [popover]), input[type="file" i]',
+    );
+    // The parts of the fields that Chromium and Firefox draw, which a reset writes on their own
+    const date =
+      'input:is([type="date" i], [type="time" i], [type="datetime-local" i], [type="month" i], [type="week" i])';
+    for (const name of [
+      '-webkit-datetime-edit',
+      '-webkit-datetime-edit-fields-wrapper',
+      '-webkit-datetime-edit-year-field',
+      '-webkit-date-and-time-value',
+      '-webkit-calendar-picker-indicator',
+    ]) {
+      assert.equal(matchableSelector(`::${name}`), date, name);
+    }
+    assert.equal(matchableSelector('::-webkit-inner-spin-button'), 'input[type="number" i]');
+    assert.equal(matchableSelector('::-webkit-outer-spin-button'), 'input[type="number" i]');
+    assert.equal(matchableSelector('::-webkit-search-decoration'), 'input[type="search" i]');
+    assert.equal(matchableSelector('::-webkit-search-cancel-button'), 'input[type="search" i]');
+    assert.equal(matchableSelector('::-webkit-slider-thumb'), 'input[type="range" i]');
+    assert.equal(matchableSelector('::-moz-range-track'), 'input[type="range" i]');
+    assert.equal(matchableSelector('::-webkit-color-swatch-wrapper'), 'input[type="color" i]');
+    assert.equal(matchableSelector('::-moz-color-swatch'), 'input[type="color" i]');
+    assert.equal(matchableSelector('::-webkit-progress-value'), 'progress');
+    assert.equal(matchableSelector('::-moz-progress-bar'), 'progress');
+    assert.equal(matchableSelector('::-webkit-meter-optimum-value'), 'meter');
+    assert.equal(matchableSelector('::-webkit-details-marker'), 'summary');
+    // Written in capitals, as a selector may be
+    assert.equal(matchableSelector('::PLACEHOLDER'), ':is(input, textarea)');
+    // A name that an object has (`constructor`) is a pseudo-element name like another: any element
+    assert.equal(matchableSelector('::constructor'), '*');
+    assert.equal(matchableSelector('::hasownproperty'), '*');
+    // The scrollbar is any element's, and a name that is not known stays any element
+    assert.equal(matchableSelector('::-webkit-scrollbar'), '*');
+    assert.equal(matchableSelector('::-webkit-unknown-thing'), '*');
+    // With an element in front it is that element, as before
+    assert.equal(matchableSelector('input::placeholder'), 'input');
+    assert.equal(matchableSelector('.a::file-selector-button'), '.a');
+    // One colon is not the pseudo-element, and the others stay any element
+    assert.equal(matchableSelector('::marker'), '*');
+    assert.equal(matchableSelector('::selection'), '*');
+    assert.equal(matchableSelector(':placeholder-shown'), ':placeholder-shown');
+  });
+
   test('a state that is a state of an element now is left alone', () => {
     assert.equal(matchableSelector('.a:disabled'), '.a:disabled');
     assert.equal(matchableSelector('.a:checked'), '.a:checked');

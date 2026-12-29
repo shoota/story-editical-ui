@@ -85,7 +85,13 @@ export function selectorsOf(rule: CSSRule): string[] {
 export function scanRules(
   root: Element,
   onHit: (hit: RuleHit) => void,
-  options: { wants?: (rule: StyledRule) => boolean; budgetMs: number; edits?: boolean },
+  options: {
+    wants?: (rule: StyledRule) => boolean;
+    budgetMs: number;
+    edits?: boolean;
+    /** What the story drew beside its root (a dialog, a menu): each is an element a rule may be about, and so is what is inside it */
+    beside?: readonly Element[];
+  },
 ): RuleScan {
   const started = performance.now();
   const result: RuleScan = { hits: 0, notEvaluated: 0, truncated: false, unreadable: 0 };
@@ -132,6 +138,10 @@ export function scanRules(
     let element: Element | null = null;
     try {
       element = root.querySelector(selector);
+      for (const top of options.beside ?? []) {
+        if (element) break;
+        element = top.matches(selector) ? top : top.querySelector(selector);
+      }
     } catch {
       // A selector the browser does not take (`:-moz-focusring` in Chromium, a pseudo-class it has never heard of)
       result.notEvaluated++;
