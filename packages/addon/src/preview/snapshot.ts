@@ -48,6 +48,32 @@ const ROOT_SKIP: ReadonlySet<string> = new Set([
 ]);
 /** What the empty box of an element that is not copied gets from its size, not from its style */
 const BOX_SIZE: ReadonlySet<string> = new Set(['display', 'width', 'height', 'box-sizing']);
+
+/**
+ * Tags whose own rules in the browser reset what an element would inherit, where a blank page
+ * cannot tell: what the browser gives the tag there is what the blank page's text has (measured in
+ * Chromium). A button, input, select, textarea, option and optgroup reset the color, the font, the
+ * letter and word spacing, the line height, the case, the indent and the shadow of the text; a
+ * table resets the indent; a `mark` resets the color to black; a `ul` and a `menu` reset the marker
+ * (`disc`, and `circle` when nested in another list; an `ol` is not here: its `decimal` is not what
+ * the blank page's text has, so the tag's value is not mistaken for an inherited one). A page that
+ * makes one of them inherit (a CSS reset: `button { color: inherit }`, `ul { list-style: none }`)
+ * looks, in a blank page, like a tag that inherits anyway, and the value would be left out of the
+ * copy
+ */
+const RESETS_INHERITED: ReadonlySet<string> = new Set([
+  'button',
+  'input',
+  'select',
+  'textarea',
+  'option',
+  'optgroup',
+  'table',
+  'mark',
+  'ul',
+  'menu',
+]);
+
 /** The attributes that the browser's own rules key on (a link that has an address is `:any-link`) */
 const PROBE_ATTRIBUTES = ['href', 'type', 'dir', 'multiple', 'disabled', 'open'] as const;
 /** What a tag is inside, in the browser's own rules: a cell is aligned as its row is */
@@ -186,14 +212,23 @@ const clip = (text: string, length: number) =>
   text.length > length ? text.slice(0, length) : text;
 
 interface Mode {
+  /** The tag resets some of what it would inherit (`RESETS_INHERITED`): its inherited values are left out only when both ways give them */
+  resets?: boolean;
   /** Only what is not inherited (an empty box has no text) */
   own?: boolean;
   /** What is not written, whatever it is */
   skip?: ReadonlySet<string>;
 }
 
+/**
+ * What a border that has no width needs no style or color for. A reset writes `border: 0 solid` on
+ * every element, and the width is the tag's own (0, as the style is `none` there): written as the
+ * style alone, in a copy, the width becomes `medium` (3px) and every box gets a border
+ */
+const BORDER_SIDES = ['top', 'right', 'bottom', 'left'] as const;
+
 /** The declarations that an element needs: what is not what the same tag or its parent has */
-function declarations(
+export function declarations(
   s: State,
   values: Values,
   defaults: Values,
@@ -202,8 +237,15 @@ function declarations(
   mode?: Mode,
 ): string {
   let text = '';
+  const unseen = new Set<string>();
+  for (const side of BORDER_SIDES) {
+    if (values[`border-${side}-width`] === '0px') {
+      unseen.add(`border-${side}-style`);
+      unseen.add(`border-${side}-color`);
+    }
+  }
   for (const { name, inherited } of SNAPSHOT_PROPERTIES) {
-    if (mode?.skip?.has(name)) continue;
+    if (mode?.skip?.has(name) || unseen.has(name)) continue;
     if (mode?.own && inherited) continue;
     const value = values[name];
     if (!value) continue;
@@ -227,7 +269,10 @@ function declarations(
       : SNAPSHOT_CURRENT_COLOR.has(name) && defaults[name] === defaults.color
         ? values.color
         : defaults[name];
-    if (value === reference) continue;
+    if (inherited && mode?.resets) {
+      // What the parent has, and what the tag has in a blank page, both give it: nothing to write
+      if (value === defaults[name] && value === parent?.[name]) continue;
+    } else if (value === reference) continue;
     const cleaned = cleanCssValue(value, s.base);
     if (cleaned.value === undefined) {
       s.counts.unsafe++;
@@ -522,7 +567,7 @@ function copyElement(
     defaults,
     parent,
     root,
-    root ? { skip: ROOT_SKIP } : undefined,
+    root ? { skip: ROOT_SKIP } : !svg && RESETS_INHERITED.has(tag) ? { resets: true } : undefined,
   );
   if (root) {
     // Where the copy is put decides its margins, and what it is drawn on is the page behind it
