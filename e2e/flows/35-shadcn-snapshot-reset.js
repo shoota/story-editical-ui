@@ -1,0 +1,112 @@
+// shadcn/ui example (the third example), part 4: a copy as styled HTML of a page whose CSS reset makes
+// a button, a field and a select take the color, font and letter spacing of what they are in, takes
+// the markers off the lists and makes a `mark` inherit its color. Those tags have rules of their own
+// in the browser (a button's text is black, a nested list has circles), so a copy that leaves out a
+// value because the parent has it shows the browser's value in a page that has no reset. Needs
+// e2e/fixtures/ShadcnReset.stories.tsx copied into examples/shadcn-ui/src/screens/ (and deleted
+// after) and the dev server of `examples/shadcn-ui` on port 6008. Writes no file.
+//
+// The oracle shares no code with the feature: for every element of the canvas, the computed values
+// of the properties below are read; the copy is put in a blank page and the same values are read
+// from it, element by element, in the same order.
+async (page) => {
+  const out = { failed: [], data: {} };
+  let context;
+  try {
+    await (async () => {
+      const expect = (name, condition, detail) => {
+        if (!condition)
+          out.failed.push(detail === undefined ? name : `${name}: ${JSON.stringify(detail)}`);
+      };
+      context = await page.context().browser().newContext({
+        viewport: { width: 1600, height: 1100 },
+        deviceScaleFactor: 1,
+      });
+      await context.grantPermissions(['clipboard-read', 'clipboard-write'], {
+        origin: 'http://127.0.0.1:6008',
+      });
+      const p = await context.newPage();
+      const errors = [];
+      p.on('console', (m) => {
+        if (m.type() === 'error' && !/favicon\.ico/.test(m.location().url ?? ''))
+          errors.push(m.text().slice(0, 200));
+      });
+      p.on('pageerror', (e) => errors.push(`pageerror ${e.message.slice(0, 200)}`));
+      const frame = p.frameLocator('#storybook-preview-iframe');
+      const panel = p.getByRole('tabpanel', { name: 'Story Editor' });
+      await p.goto('http://127.0.0.1:6008/?path=/story/screens-resettemp--default', { timeout: 60000 });
+      await p.evaluate(() => sessionStorage.clear());
+      await p.reload();
+      await frame.locator('#storybook-root button').first().waitFor({ timeout: 60000 });
+      await p.waitForTimeout(2500);
+      const tab = p.getByRole('tab', { name: 'Story Editor' });
+      if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click();
+      await p.waitForTimeout(800);
+
+      // What each element has, as the browser computed it: the properties that a reset decides (the border's width, not its style: a border of no width has no look, and the copy leaves its style out)
+      const looks = () => {
+        const names = ['color', 'letter-spacing', 'word-spacing', 'text-transform', 'text-indent', 'text-shadow', 'line-height', 'font-size', 'font-weight', 'font-family', 'list-style-type', 'border-top-width'];
+        const root = document.querySelector('#storybook-root') ?? document.body.firstElementChild;
+        return [...root.querySelectorAll('*')].map((e) => {
+          const s = getComputedStyle(e);
+          const text = [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent.trim()).join('').slice(0, 24);
+          return { tag: e.localName, text, values: Object.fromEntries(names.map((n) => [n, s.getPropertyValue(n)])) };
+        });
+      };
+
+      await panel.getByRole('button', { name: 'Copy as styled HTML' }).click();
+      const area = panel.getByLabel('Exported text');
+      await area.waitFor({ timeout: 30000 });
+      await p.waitForTimeout(300);
+      const rich = await area.inputValue();
+      const status = await panel.getByText(/^(Copied the styled HTML|Select the text below)/).first().textContent();
+      expect('the status says it was copied', status === 'Copied the styled HTML', status);
+      out.data.richChars = rich.length;
+
+      const original = await frame.locator('#storybook-root').evaluate(looks);
+      const rootBox = await frame.locator('#storybook-root').evaluate((e) => { const r = e.getBoundingClientRect(); return { w: Math.ceil(r.width), h: Math.ceil(r.height) }; });
+      const blank = await context.newPage();
+      await blank.setViewportSize({ width: rootBox.w, height: rootBox.h });
+      await blank.setContent(`<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0">${rich}</body></html>`);
+      await blank.waitForTimeout(400);
+      const copy = await blank.evaluate(looks);
+      expect('the copy has as many elements as the canvas', copy.length === original.length && original.length > 15, [original.length, copy.length]);
+
+      // The comparison can see a difference: the canvas has values that a blank page does not give
+      // these tags. (Read from the canvas, not from the copy.)
+      const find = (list, tag, text) => list.find((e) => e.tag === tag && (text === undefined || e.text.startsWith(text)));
+      const parentColor = find(original, 'p').values.color;
+      const spacing = find(original, 'p').values['letter-spacing'];
+      expect('(the canvas: a button has its parent\'s color)', find(original, 'button').values.color === parentColor && parentColor !== 'rgb(0, 0, 0)', [find(original, 'button').values.color, parentColor]);
+      expect('(the canvas: a button, a field and a select have their parent\'s letter spacing)', ['button', 'input', 'select', 'textarea'].every((t) => find(original, t).values['letter-spacing'] === spacing) && spacing !== 'normal', spacing);
+      expect('(the canvas: a mark has its parent\'s color)', find(original, 'mark').values.color === parentColor, find(original, 'mark').values.color);
+      expect('(the canvas: the lists have no marker, nested or not)', original.filter((e) => e.tag === 'ul' || e.tag === 'ol').every((e) => e.values['list-style-type'] === 'none') && original.filter((e) => e.tag === 'ul').length === 3, original.filter((e) => e.tag === 'ul' || e.tag === 'ol').map((e) => e.values['list-style-type']));
+
+      // The comparison itself
+      const differences = [];
+      original.forEach((entry, i) => {
+        const other = copy[i];
+        if (!other || other.tag !== entry.tag) {
+          differences.push(`${entry.tag} #${i} is ${other?.tag} in the copy`);
+          return;
+        }
+        for (const [name, value] of Object.entries(entry.values)) {
+          // The web font is used by name and a copy is set in another face where it is not loaded
+          // (the family is still written, and is the same string)
+          if (other.values[name] !== value) differences.push(`${entry.tag}|${entry.text}|${name}|${value}|${other.values[name]}`);
+        }
+      });
+      out.data.differences = differences.slice(0, 12);
+      expect('every element has the computed values the canvas has (color, spacing, font, case, indent, shadow, marker, border width)', differences.length === 0, differences.slice(0, 8));
+      await blank.close();
+
+      out.errors = errors;
+      expect('no console errors', errors.length === 0, errors);
+    })();
+  } catch (error) {
+    out.failed.push(`threw: ${String(error?.message ?? error).slice(0, 400)}`);
+  } finally {
+    await context?.close().catch(() => {});
+  }
+  return out;
+}

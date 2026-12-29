@@ -9,7 +9,9 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --test \"packages/addon/test/*.test.ts\"",
     "storybook:radix": "npm run storybook -w example-radix-themes",
-    "build-storybook:radix": "npm run build-storybook -w example-radix-themes"
+    "build-storybook:radix": "npm run build-storybook -w example-radix-themes",
+    "storybook:shadcn": "npm run storybook -w example-shadcn-ui",
+    "build-storybook:shadcn": "npm run build-storybook -w example-shadcn-ui"
   },
   "devDependencies": {
     "@types/node": "26.6.11",
