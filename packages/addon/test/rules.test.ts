@@ -35,6 +35,26 @@ describe('the selector of what a rule is about', () => {
     assert.equal(matchableSelector(':is(.a, .b) ::before'), ':is(.a, .b) *');
   });
 
+  test('a pseudo-element that only some elements have is about those, when it stands alone', () => {
+    assert.equal(matchableSelector('::file-selector-button'), 'input[type="file" i]');
+    assert.equal(matchableSelector('::-webkit-file-upload-button'), 'input[type="file" i]');
+    assert.equal(matchableSelector('::placeholder'), ':is(input, textarea)');
+    assert.equal(matchableSelector('::-moz-placeholder'), ':is(input, textarea)');
+    assert.equal(matchableSelector('::backdrop'), ':is(dialog, [popover])');
+    assert.equal(matchableSelector('.form ::placeholder'), '.form :is(input, textarea)');
+    assert.equal(
+      matchableSelector('*, ::after, ::backdrop, ::file-selector-button'),
+      '*, *, :is(dialog, [popover]), input[type="file" i]',
+    );
+    // With an element in front it is that element, as before
+    assert.equal(matchableSelector('input::placeholder'), 'input');
+    assert.equal(matchableSelector('.a::file-selector-button'), '.a');
+    // One colon is not the pseudo-element, and the others stay any element
+    assert.equal(matchableSelector('::marker'), '*');
+    assert.equal(matchableSelector('::selection'), '*');
+    assert.equal(matchableSelector(':placeholder-shown'), ':placeholder-shown');
+  });
+
   test('a state that is a state of an element now is left alone', () => {
     assert.equal(matchableSelector('.a:disabled'), '.a:disabled');
     assert.equal(matchableSelector('.a:checked'), '.a:checked');
