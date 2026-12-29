@@ -677,6 +677,8 @@ export interface SnapshotCounts {
   boxes: Record<string, number>;
   /** Canvases that were not copied (too big, or the browser refused to give their pixels) */
   canvases: number;
+  /** What the page draws in the body beside the story's root (a dialog, a menu, a tooltip): not copied */
+  outside: number;
   /** Elements that were scrolled (they are copied from the top) */
   scrolled: number;
   /** SVG elements that animate (they are not copied) */
@@ -698,6 +700,7 @@ export interface SnapshotCounts {
 export const emptyCounts = (): SnapshotCounts => ({
   boxes: {},
   canvases: 0,
+  outside: 0,
   scrolled: 0,
   animations: 0,
   fonts: [],
@@ -720,6 +723,11 @@ export function snapshotNotes(counts: SnapshotCounts): string[] {
   if (counts.canvases > 0) {
     notes.push(
       `Canvases not copied (too large, or the browser would not give the pixels): ${counts.canvases}`,
+    );
+  }
+  if (counts.outside > 0) {
+    notes.push(
+      `Drawn in the body beside the story, not copied (a dialog, a menu or a tooltip is drawn there): ${counts.outside}`,
     );
   }
   if (counts.scrolled > 0) {
