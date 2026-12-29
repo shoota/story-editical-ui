@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import { declarations } from '../src/preview/snapshot.ts';
 import { defaultFeatures, resolveFeatures } from '../src/shared/features.ts';
 import {
   cleanCssValue,
@@ -1043,6 +1044,94 @@ describe('the feature switch', () => {
         (name) => on[name as keyof typeof on] !== off[name as keyof typeof off],
       ),
       ['htmlSnapshot'],
+    );
+  });
+});
+
+describe('which styles the copy of an element writes', () => {
+  // What a blank page gives every property, read as the probe reads it; a test names the few
+  // properties it is about and leaves the others at it
+  const blank = () => Object.fromEntries(SNAPSHOT_PROPERTIES.map(({ name }) => [name, 'normal']));
+  const state = () =>
+    ({
+      counts: emptyCounts(),
+      families: new Set<string>(),
+      inheriting: { ...blank(), color: 'rgb(0, 0, 0)' },
+      base: 'http://localhost/',
+    }) as unknown as Parameters<typeof declarations>[0];
+  const written = (
+    values: Record<string, string>,
+    defaults: Record<string, string>,
+    parent: Record<string, string>,
+    mode?: Parameters<typeof declarations>[5],
+  ) =>
+    declarations(
+      state(),
+      { ...blank(), ...values },
+      { ...blank(), color: 'rgb(0, 0, 0)', ...defaults },
+      { ...blank(), ...parent },
+      false,
+      mode,
+    );
+
+  test('a control that the page makes inherit the text color has it written (its own rules reset it)', () => {
+    // A button's text is black in a blank page, as the blank page's text is, so the probe cannot
+    // tell that it does not inherit. The page's reset (`color: inherit`) gives it the parent's
+    const color = 'oklch(0.145 0 0)';
+    const args = [{ color }, { color: 'rgb(0, 0, 0)' }, { color }] as const;
+    assert.ok(written(...args, { resets: true }).includes(`color:${color};`));
+    // An element that is not a control inherits it in the copy too, so it is left out
+    assert.ok(!written(...args).includes('color:'));
+  });
+
+  test("a control whose color is the blank page's black, with a parent that has it, writes nothing", () => {
+    const black = 'rgb(0, 0, 0)';
+    assert.ok(
+      !written({ color: black }, { color: black }, { color: black }, { resets: true }).includes(
+        'color:',
+      ),
+    );
+  });
+
+  test("a control has its color written when only the parent's differs from the tag's", () => {
+    // Its color is what the blank page gives it, and the parent's is not: inheriting would change it
+    const black = 'rgb(0, 0, 0)';
+    assert.ok(
+      written(
+        { color: black },
+        { color: black },
+        { color: 'oklch(0.145 0 0)' },
+        { resets: true },
+      ).includes(`color:${black};`),
+    );
+  });
+
+  test('a border that has no width writes no style and no color', () => {
+    // A reset writes `border: 0 solid` on every element. The copy would give a style the browser's
+    // `medium` width (3px) if only the style were written
+    const text = written(
+      {
+        'border-top-width': '0px',
+        'border-top-style': 'solid',
+        'border-top-color': 'oklch(0.922 0 0)',
+        'border-left-width': '1px',
+        'border-left-style': 'solid',
+        'border-left-color': 'oklch(0.922 0 0)',
+      },
+      {
+        'border-top-width': '0px',
+        'border-top-style': 'none',
+        'border-left-width': '0px',
+        'border-left-style': 'none',
+      },
+      {},
+    );
+    assert.ok(!text.includes('border-top-'), text);
+    assert.ok(
+      text.includes('border-left-width:1px;') &&
+        text.includes('border-left-style:solid;') &&
+        text.includes('border-left-color:oklch(0.922 0 0);'),
+      text,
     );
   });
 });
