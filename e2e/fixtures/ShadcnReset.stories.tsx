@@ -100,6 +100,17 @@ export const Default: StoryObj = {
           </li>
         </ul>
       </div>
+      {createElement(
+        'math',
+        { display: 'block' },
+        createElement(
+          'mfrac',
+          null,
+          createElement('mi', null, 'a'),
+          createElement('mn', null, '2'),
+        ),
+        createElement('msup', null, createElement('mi', null, 'x'), createElement('mn', null, '2')),
+      )}
       <div className="outline-0">No outline</div>
       <div className="columns-2 [column-rule:0_solid_red]">
         <p>Two</p>

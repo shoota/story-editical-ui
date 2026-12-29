@@ -565,6 +565,36 @@ describe('which attributes are kept', () => {
     assert.equal(keepAttribute('aria', false), false);
   });
 
+  test('of a MathML element: the ones that lay it out, and none that names an address or runs', () => {
+    for (const name of [
+      'display',
+      'displaystyle',
+      'mathvariant',
+      'linethickness',
+      'stretchy',
+      'scriptlevel',
+    ]) {
+      assert.equal(keepAttribute(name, false, true), true, name);
+      assert.equal(keepAttribute(name, false), false, `${name} of an HTML element`);
+    }
+    for (const name of [
+      'href',
+      'encoding',
+      'definitionURL',
+      'definitionurl',
+      'onclick',
+      'onload',
+      'style',
+      'class',
+      'src',
+      'xlink:href',
+      'xmlns',
+      'data-x',
+    ]) {
+      assert.equal(keepAttribute(name, false, true), false, name);
+    }
+  });
+
   test('of an HTML element: not what runs, styles, loads, or belongs to the editor or the framework', () => {
     for (const name of [
       'style',

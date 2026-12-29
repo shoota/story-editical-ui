@@ -322,7 +322,14 @@ function addressOf(el: Element, name: string, kind: 'link' | 'image', s: State) 
   return kept;
 }
 
-function copyAttributes(el: Element, copy: Element, s: State, svg: boolean, root: boolean) {
+function copyAttributes(
+  el: Element,
+  copy: Element,
+  s: State,
+  svg: boolean,
+  mathml: boolean,
+  root: boolean,
+) {
   const tag = el.localName.toLowerCase();
   for (const name of el.getAttributeNames()) {
     if (name.startsWith('data-se-')) continue;
@@ -358,7 +365,7 @@ function copyAttributes(el: Element, copy: Element, s: State, svg: boolean, root
       }
       continue;
     }
-    if (!keepAttribute(name, svg)) continue;
+    if (!keepAttribute(name, svg, mathml)) continue;
     let value = el.getAttribute(name) ?? '';
     if (svg) {
       // An SVG's attributes are read as style by the browser, which reads an escape as what it spells
@@ -546,6 +553,9 @@ function copyElement(
   // A formula is made in its own namespace: its tags have rules in the browser that an HTML element of
   // the same name does not (`math` has `letter-spacing: normal`, whatever its parent has)
   const mathml = el.namespaceURI === MATHML_NS;
+  // What an HTML element of a name has (a value, slotted nodes, a picture) an SVG or MathML element of
+  // the same name has not: a `textarea` made in the MathML namespace is an element like any other
+  const html = el.namespaceURI === HTML_NS;
   if (svg && SVG_ANIMATION_TAGS.has(tag)) {
     s.counts.animations++;
     return;
@@ -561,11 +571,11 @@ function copyElement(
   }
   const host = !svg && el.shadowRoot !== null;
   // A canvas is copied as the picture it shows; if that cannot be had it is an empty box
-  const asImage = tag === 'canvas';
+  const asImage = html && tag === 'canvas';
   // An SVG's names have capitals (`linearGradient`); an HTML element is written in lower case
   let copyTag = svg || mathml ? name : tag;
   if (host) copyTag = 'div';
-  else if (tag === 'slot') copyTag = 'span';
+  else if (html && tag === 'slot') copyTag = 'span';
   else if (asImage) copyTag = 'img';
   const namespace = svg ? SVG_NS : mathml ? MATHML_NS : HTML_NS;
   const copy = s.doc.createElementNS(namespace, copyTag);
@@ -575,7 +585,7 @@ function copyElement(
     return;
   }
   // The attributes first: what the tag is in a blank page is read with the ones that the copy has
-  if (!asImage) copyAttributes(el, copy, s, svg, root);
+  if (!asImage) copyAttributes(el, copy, s, svg, mathml, root);
   else if (el.id && !root) copy.setAttribute('id', el.id);
 
   const values = readValues(cs, styleMapOf(el), s.known);
@@ -602,7 +612,7 @@ function copyElement(
   spend(s, style.length);
   if (style) copy.setAttribute('style', style);
   if (host) copy.setAttribute('data-snapshot-host', tag);
-  if (tag === 'slot') copy.setAttribute('data-snapshot-slot', '');
+  if (html && tag === 'slot') copy.setAttribute('data-snapshot-slot', '');
   copyControlState(el, copy, s);
   if (el.id) s.ids.add(el.id);
   if ((el.scrollTop > 0 || el.scrollLeft !== 0) && !/^(?:html|body)$/.test(tag))
@@ -610,7 +620,7 @@ function copyElement(
   into.append(copy);
 
   if (VOID.has(tag) || asImage) return;
-  if (tag === 'textarea') {
+  if (html && tag === 'textarea') {
     const value = (el as HTMLTextAreaElement).value;
     spend(s, value.length);
     if (value) copy.append(s.doc.createTextNode(/^\r?\n/.test(value) ? `\n${value}` : value));
@@ -619,7 +629,8 @@ function copyElement(
   if (!svg) pseudoOf(s, el, '::before', copy, values, cs);
   let children: Node[];
   if (host) children = [...(el.shadowRoot as ShadowRoot).childNodes];
-  else if (tag === 'slot') children = (el as HTMLSlotElement).assignedNodes({ flatten: true });
+  else if (html && tag === 'slot')
+    children = (el as HTMLSlotElement).assignedNodes({ flatten: true });
   else children = [...el.childNodes];
   for (const child of children) copyNode(s, child, copy, values, depth + 1);
   if (!svg) pseudoOf(s, el, '::after', copy, values, cs);

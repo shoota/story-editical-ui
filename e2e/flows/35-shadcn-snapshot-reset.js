@@ -54,13 +54,19 @@ async (page) => {
           const text = [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent.trim()).join('').slice(0, 24);
           const values = Object.fromEntries(names.map((n) => [n, s.getPropertyValue(n)]));
           // A border of no width has no look, and the copy leaves out its style and color (only `hidden`, which takes the place of the borders next to it in a collapsed table, is kept)
-          const raw = { 'outline-style': values['outline-style'], 'column-rule-style': values['column-rule-style'] };
-          for (const [w, st] of [['border-top-width', 'border-top-style'], ['outline-width', 'outline-style'], ['column-rule-width', 'column-rule-style']]) {
-            if (values[w] === '0px' && values[st] !== 'hidden') values[st] = '(none)';
-          }
+          // (an outline or a column rule of no width is written as it is: their width is 3px when they have no style, so they are not the border's case)
+          if (values['border-top-width'] === '0px' && values['border-top-style'] !== 'hidden') values['border-top-style'] = '(none)';
           // The border widths the layout used (what a collapsed table decides), independent of the font
           if (/^(table|td|th)$/.test(e.localName)) values['used-border'] = `${e.offsetWidth - e.clientWidth}x${e.offsetHeight - e.clientHeight}`;
-          return { tag: e.localName, text, values, raw };
+          // A formula: how it is laid out (the attributes that lay one out, `display` among them, are kept in the copy)
+          if (e.namespaceURI === 'http://www.w3.org/1998/Math/MathML') {
+            values['math-style'] = s.getPropertyValue('math-style');
+            values['math-depth'] = s.getPropertyValue('math-depth');
+            values.display = s.getPropertyValue('display');
+            const box = e.getBoundingClientRect();
+            values.box = `${Math.round(box.width)}x${Math.round(box.height)}`;
+          }
+          return { tag: e.localName, text, values };
         });
       };
 
@@ -108,7 +114,7 @@ async (page) => {
       expect('(the canvas: a formula has its parent\'s letter spacing, line height and direction)', letter === spacing && find(original, 'math').values['line-height'] === '33px' && find(original, 'math').values.direction === 'rtl', [letter, find(original, 'math').values['line-height'], find(original, 'math').values.direction]);
       expect('(the canvas: an SVG text reads `auto` for the underline offset whatever the page says, where the parent has 3px)', find(original, 'text', 'x').values['text-underline-offset'] === 'auto' && find(original, 'table').values['text-underline-offset'] === '3px', [find(original, 'text', 'x').values['text-underline-offset'], find(original, 'table').values['text-underline-offset']]);
       const noOutline = find(original, 'div', 'No outline').values;
-      expect('(the canvas: an outline and a column rule of no width have a style that is not none)', noOutline['outline-width'] === '0px' && find(original, 'div', 'No outline').raw['outline-style'] === 'solid' && original.some((e) => e.values['column-rule-width'] === '0px' && e.raw['column-rule-style'] === 'solid'), [noOutline['outline-width'], find(original, 'div', 'No outline').raw['outline-style']]);
+      expect('(the canvas: an outline and a column rule of no width have a style that is not none)', noOutline['outline-width'] === '0px' && noOutline['outline-style'] === 'solid' && original.some((e) => e.values['column-rule-width'] === '0px' && e.values['column-rule-style'] === 'solid'), [noOutline['outline-width'], noOutline['outline-style']]);
 
       // A formula is made in its own namespace in the copy, so that its tags' own display is not written (as `display:block math` on a tag that an HTML element of that name would not have)
       const formula = String(out.data.formula);
