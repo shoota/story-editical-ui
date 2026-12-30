@@ -20,7 +20,8 @@ A static build has no dev server. The manager learns which features are on, and 
 
 What the flow `35-shadcn-static.js` checks on the built site: edit mode, a text edit, a class and a token, the saved edits
 of the pages, the theme toolbar, that none of the optional controls is drawn, and the note in the panel. It passes in
-Chromium and in WebKit (Playwright's builds). The rest of the left column is the editor's own code in the
+Chromium and in WebKit (Playwright's builds), and the same flow, pointed at the published address, passes in both after the site was
+published. The rest of the left column is the editor's own code in the
 browser, which the site has in full; it was not checked one by one.
 
 ### On a phone-sized screen
@@ -28,7 +29,8 @@ browser, which the site has in full; it was not checked one by one.
 A build served as under "Checking a build" was opened with an emulated phone (390 by 844, device scale factor 3, touch) in
 Chromium and in WebKit. Storybook's layout for a narrow window applied; the page did not scroll sideways; a tap on "Edit
 mode", a tap on an element, a tap on the "Story Editor" tab and a class added from the panel changed the element's
-background; the console had no error. This is emulation, in two engines' desktop builds: a phone's own browser, its touch handling beyond taps,
+background; the console had no error. The published site was opened the same way after it was published, with the same result in
+both engines (the page's width is the screen's, the class is added by touch). This is emulation, in two engines' desktop builds: a phone's own browser, its touch handling beyond taps,
 and its memory limits were not run. The editor's selecting and its drag handles were made for a pointer, and nothing here
 tried a drag with a finger.
 
@@ -44,9 +46,11 @@ A first visit loads the whole Storybook before the landing story shows: 71 reque
 the bytes) with no cache. On a local copy of the build served by `python3 -m http.server` (which does not compress), Chromium
 with its network emulation set to "Slow 4G" (150 ms of latency, 1.6 Mbit/s down, 750 kbit/s up) showed the landing story's
 heading after 29.6 s, twice (the frame of the preview was there after 20.6 s); with the "Fast 3G" numbers of Lighthouse (562.5 ms,
-1.44 Mbit/s) it took 35.5 s. Nothing in the console. A visit with the cache warm was not measured. GitHub Pages compresses the
-text files, so the published site is lighter on the wire than this copy; these numbers are the copy's. A connection that is
-slow and not emulated, and WebKit under emulation (Playwright has no network emulation for it), were not measured.
+1.44 Mbit/s) it took 35.5 s. Nothing in the console. The published site, which GitHub Pages serves compressed, was measured the
+same way after it was published (the commit that the Pages build named): 70 requests and 1.58 MB, the heading after 9.2 s and
+9.6 s under "Slow 4G" (the frame of the preview after 5.6 s) and after 13.2 s and 13.3 s under "Fast 3G", no console error. A visit
+with the cache warm was not measured. A connection that is slow and not emulated, and WebKit under emulation (Playwright has no
+network emulation for it), were not measured.
 
 ## How it is published
 
