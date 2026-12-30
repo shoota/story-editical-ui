@@ -52,7 +52,7 @@ async (page) => {
             JSON.parse(sessionStorage.getItem('story-editor:drafts') ?? 'null')?.[story] ?? null,
           id,
         );
-      // The text of a story file as the dev server serves it (Vite's `?raw`), or null. Reading a file this way has a cost: a request for a story file with `?raw` gives that module a node of its own in Vite's graph that nothing imports, so every later change of the file reloads the preview (edit mode is off after it) until the dev server is restarted
+      // The text of a story file as the dev server serves it (Vite's `?raw`), or null. Reading a file this way has a cost: after a `?raw` request for a story file, every later change of that file loaded the preview again in the runs that measured it (edit mode is off after it) until the dev server was restarted (design.md, section 6)
       const source = async (path) => {
         const response = await page.request.get(`${origin}${path}?raw&t=${Date.now()}`);
         if (!response.ok()) return null;

@@ -1,7 +1,8 @@
 // Rewrites story files. After running, restore them with `git checkout -- examples/react-vite/src`
-// Run it on a dev server that no flow has read the story files of with `?raw` (flows 18, 19-radix-compose, 31-embed-lifecycle,
-// 32-wc-lifecycle and 39 do): a request for a story file with `?raw` gives that module a node of its own in Vite's graph that nothing imports, so every later change of the file reloads the preview (edit mode is off after it) until the dev server is restarted.
-// The paste then fails at the step that waits for the pasted component, with the preview loaded again and edit mode off
+// Run it on a dev server on which no story file has been requested with `?raw` (the flows 17-export-compare, 18-file-undo*,
+// 19-radix-*, 31-embed-*, 32-wc-* and 39 do request them): after such a request for a story file, every later change of that
+// file loaded the preview again in the runs that measured it (edit mode is off after it) until the dev server was restarted,
+// and then the paste below fails at the step that waits for the pasted component (design.md, section 6).
 async (page) => {
   const out = {};
   const errors = [];
