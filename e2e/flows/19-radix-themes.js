@@ -80,7 +80,8 @@ async (page) => {
       );
       expect(
         'the accent color has a color value',
-        light.tokens['--accent-9']?.type === 'color' && /^#/.test(light.tokens['--accent-9'].value),
+        // A hex value, or color(display-p3 ...) where the browser says `(color-gamut: p3)`, which Radix writes for wide displays
+        light.tokens['--accent-9']?.type === 'color' && /^(#|color\(display-p3 )/.test(light.tokens['--accent-9'].value),
         light.tokens['--accent-9'],
       );
       await editMode(true);
@@ -114,11 +115,22 @@ async (page) => {
             }),
           );
         });
+      // The preview reads the tokens again some time after a change (ten times what the last read cost, at least 250 ms),
+      // so what is waited for is the catalog that has the new value, for at most 10 s: Chromium sends it within about
+      // 0.5 s and WebKit, whose read is slower, within about 2 s
+      const catalogWhere = async (holds) => {
+        for (let waited = 0; waited < 10000; waited += 250) {
+          const events = await page.evaluate(() => window.__tokenEvents);
+          if (events.length >= 1 && holds(events.at(-1))) break;
+          await page.waitForTimeout(250);
+        }
+        await page.waitForTimeout(300);
+      };
       await watch();
       await page.evaluate(() =>
         window.__STORYBOOK_ADDONS_CHANNEL__.emit('updateGlobals', { globals: { appearance: 'dark' } }),
       );
-      await page.waitForTimeout(2000);
+      await catalogWhere((event) => event.gray !== light.tokens['--gray-1']?.value);
       out.dark = {
         themeClass: await frame.locator('.radix-themes').first().getAttribute('class'),
         events: await page.evaluate(() => window.__tokenEvents),
@@ -139,11 +151,11 @@ async (page) => {
       // the element the tokens are read on finds it
       await watch();
       await frame.locator('.radix-themes').first().evaluate((e) => e.setAttribute('data-accent-color', 'amber'));
-      await page.waitForTimeout(1500);
+      await catalogWhere((event) => event.accent !== light.tokens['--accent-9']?.value);
       out.accent = await page.evaluate(() => window.__tokenEvents);
       expect(
         'a new catalog arrived by itself, with the amber value of --accent-9',
-        out.accent.length >= 1 && out.accent.at(-1).accent === '#ffc53d' && out.accent.at(-1).accent !== light.tokens['--accent-9']?.value,
+        out.accent.length >= 1 && ['#ffc53d', 'color(display-p3 1 0.77 0.26)'].includes(out.accent.at(-1).accent) && out.accent.at(-1).accent !== light.tokens['--accent-9']?.value,
         { events: out.accent, light: light.tokens['--accent-9'] },
       );
       await frame.locator('.radix-themes').first().evaluate((e) => e.setAttribute('data-accent-color', 'indigo'));
@@ -248,7 +260,7 @@ async (page) => {
         copy.classList.add('probe-scope');
         old.replaceWith(copy);
       });
-      await page.waitForTimeout(1500);
+      await catalogWhere((event) => event.probe === 'blue');
       out.swapped = await page.evaluate(() => window.__tokenEvents);
       expect(
         'a catalog arrived by itself after the element in the middle of the chain was swapped, read on the new one',

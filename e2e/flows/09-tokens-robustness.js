@@ -127,6 +127,40 @@ async (page) => {
   await picker('paddingLeft').click();
   const disabled = await pairs();
   await page.keyboard.press('Escape');
+  // The same link, enabled again, then taken out of use and brought back by its `media`, then pointed at another file
+  // by its `href`: each is a change that the collector has to notice by itself
+  const tokensNow = async () => {
+    await page.waitForTimeout(1200);
+    await picker('paddingLeft').click();
+    const got = await pairs();
+    await page.keyboard.press('Escape');
+    return got;
+  };
+  await inPreview(() => document.getElementById('probe-link').removeAttribute('disabled'));
+  const reenabled = await tokensNow();
+  await inPreview(() => document.getElementById('probe-link').setAttribute('media', 'not all'));
+  const mediaOff = await tokensNow();
+  await inPreview(() => document.getElementById('probe-link').setAttribute('media', 'all'));
+  const mediaOn = await tokensNow();
+  await inPreview(() => {
+    document.getElementById('probe-link').href = URL.createObjectURL(new Blob([':root { --link-probe: 22px; --link-probe-2: 5px; }'], { type: 'text/css' }));
+  });
+  const hrefChanged = await tokensNow();
+  out.linkChanges = {
+    reenabled: reenabled['--link-probe'],
+    mediaOffGone: !('--link-probe' in mediaOff),
+    mediaBack: mediaOn['--link-probe'],
+    hrefNew: hrefChanged['--link-probe'],
+    hrefNewToken: hrefChanged['--link-probe-2'],
+  };
+  // Only these are judged here (the rest of the flow is read by eye). A link whose `media` does not match stays in the
+  // catalog, as the rules inside a `@media` that does not match do: a sheet for `(prefers-color-scheme: dark)` is wanted
+  out.failed = [];
+  const link = out.linkChanges;
+  if (link.reenabled !== '11px') out.failed.push(`a link that is enabled again is listed again: ${link.reenabled}`);
+  if (link.mediaOffGone !== false) out.failed.push(`a link whose media does not match stays listed: ${link.mediaOffGone}`);
+  if (link.mediaBack !== '11px') out.failed.push(`and is the same when the media matches again: ${link.mediaBack}`);
+  if (link.hrefNew !== '22px' || link.hrefNewToken !== '5px') out.failed.push(`a link pointed at another file shows the new value and the new token: ${link.hrefNew} ${link.hrefNewToken}`);
   out.collector = {
     nestedAtRule: before['--nested-probe'],
     linkLoaded: before['--link-probe'],

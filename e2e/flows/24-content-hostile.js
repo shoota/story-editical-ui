@@ -108,9 +108,19 @@ async (page) => {
 
       // ---- A page that rewrites 5,000 texts every 100 ms ---------------------------------------------------------------------------
       await open('churn', '#ct-churn');
-      await page.waitForTimeout(8000);
-      const churn = await labelsOf();
+      // A frame stops when it is written to more than 20,000 times in two windows of 2 s in a row, which takes the
+      // browser as long as it takes to do that many writes (six frames share one process): the time is waited for, not
+      // fixed. Chromium 160 stopped every frame within 8 s in one of three runs and not in two, so it is the time that
+      // varies; what is held is that every frame stops
+      const began = Date.now();
+      let churn = [];
+      while (Date.now() - began < 45000) {
+        await page.waitForTimeout(1000);
+        churn = await labelsOf();
+        if (churn.length === 6 && churn.slice(1).every((t) => t.endsWith(': Stopped: the page changes its text too fast'))) break;
+      }
       out.data.churn = churn;
+      out.data.stoppedAfterMs = Date.now() - began;
       expect('every frame says that it stopped following the page', churn.slice(1).every((t) => t.endsWith(': Stopped: the page changes its text too fast')) && churn.length === 6, churn);
       expect('the default frame is not stopped', churn[0] === 'Default: The page as it loads', churn[0]);
       const busy = await responsive();

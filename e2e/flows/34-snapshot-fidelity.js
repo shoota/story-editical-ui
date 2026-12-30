@@ -22,8 +22,19 @@ async (page) => {
         viewport: { width: 1440, height: 1000 },
         deviceScaleFactor: 1,
       });
-      await context.grantPermissions(['clipboard-read', 'clipboard-write'], {
-        origin: 'http://127.0.0.1:6007',
+      // WebKit has no such permission names (Playwright refuses them there): the text the page hands to the clipboard is
+      // caught on its way, and the browser's own write is still made
+      if (page.context().browser().browserType().name() === 'chromium') {
+        await context.grantPermissions(['clipboard-read', 'clipboard-write'], {
+          origin: 'http://127.0.0.1:6007',
+        });
+      }
+      await context.addInitScript(() => {
+        window.__clip = { text: null };
+        const c = navigator.clipboard;
+        if (!c) return;
+        const writeText = c.writeText.bind(c);
+        c.writeText = (t) => { window.__clip.text = t; return writeText(t); };
       });
       // The other address of the fixture answers with a picture, and is counted
       const PIXEL = Buffer.from(
@@ -130,27 +141,47 @@ async (page) => {
         await b.waitForTimeout(400);
         return b;
       };
-      const pixelDiff = (pg, a, b, regions) =>
-        pg.evaluate(async ([a, b, regions]) => {
+      const pixelDiff = (pg, a, b, regions, tolerance = 8, block = 1) =>
+        pg.evaluate(async ([a, b, regions, tolerance, block]) => {
           const load = (s) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = 'data:image/png;base64,' + s; });
           const [ia, ib] = await Promise.all([load(a), load(b)]);
           const w = Math.max(ia.width, ib.width), h = Math.max(ia.height, ib.height);
           const get = (img) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.drawImage(img, 0, 0); return x.getImageData(0, 0, w, h).data; };
-          const da = get(ia), db = get(ib);
+          let da = get(ia), db = get(ib);
+          // WebKit puts a line of text at a whole px of the page before the picture is drawn larger, and measures a generated
+          // text a little differently from the same text in an element: a line or a word sits a px away from where the page has it,
+          // and the edge of every letter differs. With `block` more than 1 the two pictures are compared as the mean of each square
+          // of `block` px: a box, an image, a color or a size that is not the page's still shows, and a text a px away does not
+          let W = w, H = h, R = regions, margin = 3;
+          if (block > 1) {
+            const bw = Math.ceil(w / block), bh = Math.ceil(h / block);
+            const mean = (d) => {
+              const sum = new Float64Array(bw * bh * 3), n = new Float64Array(bw * bh);
+              for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+                const k = ((y / block) | 0) * bw + ((x / block) | 0), i = (y * w + x) * 4;
+                sum[k * 3] += d[i]; sum[k * 3 + 1] += d[i + 1]; sum[k * 3 + 2] += d[i + 2]; n[k]++;
+              }
+              const out = new Uint8ClampedArray(bw * bh * 4);
+              for (let k = 0; k < bw * bh; k++) { out[k * 4] = sum[k * 3] / n[k]; out[k * 4 + 1] = sum[k * 3 + 1] / n[k]; out[k * 4 + 2] = sum[k * 3 + 2] / n[k]; out[k * 4 + 3] = 255; }
+              return out;
+            };
+            da = mean(da); db = mean(db); W = bw; H = bh; margin = 1;
+            R = regions.map((r) => ({ x: r.x / block, y: r.y / block, w: r.w / block, h: r.h / block }));
+          }
           let inside = 0, outside = 0, soft = 0;
           const first = [];
           for (let i = 0; i < da.length; i += 4) {
             const delta = Math.max(Math.abs(da[i] - db[i]), Math.abs(da[i + 1] - db[i + 1]), Math.abs(da[i + 2] - db[i + 2]));
-            if (delta > 8) {
-              const q = i / 4, x = q % w, y = (q / w) | 0;
-              if (regions.some((r) => x >= r.x - 3 && x <= r.x + r.w + 3 && y >= r.y - 3 && y <= r.y + r.h + 3)) inside++;
-              // The edge of a circle or of a letter, anti-aliased a little differently in another page: a few pixels, none far apart
-              else if (delta <= 40) soft++;
+            if (delta > tolerance) {
+              const q = i / 4, x = q % W, y = (q / W) | 0;
+              if (R.some((r) => x >= r.x - margin && x <= r.x + r.w + margin && y >= r.y - margin && y <= r.y + r.h + margin)) inside++;
+              // The end of an underline or the edge of a letter, anti-aliased a little differently (only when some difference is allowed at all)
+              else if (tolerance > 0 && block === 1 && delta <= 40) soft++;
               else { outside++; if (first.length < 5) first.push([x, y, delta]); }
             }
           }
-          return { sizeA: [ia.width, ia.height], sizeB: [ib.width, ib.height], inside, outside, soft, first };
-        }, [a, b, regions]);
+          return { sizeA: [ia.width, ia.height], sizeB: [ib.width, ib.height], inside, outside, soft, first, block };
+        }, [a, b, regions, tolerance, block]);
       const regionsOf = (selectors) =>
         frame.locator('#storybook-root').evaluate((root, selectors) => {
           const rootRect = root.getBoundingClientRect();
@@ -185,7 +216,7 @@ async (page) => {
       out.data.richChars = rich.length;
       const status = await panel.getByText(/^(Copied the styled HTML|Select the text below)/).first().textContent();
       expect('the status says it was copied', status === 'Copied the styled HTML', status);
-      const clip = await p.evaluate(() => navigator.clipboard.readText());
+      const clip = await p.evaluate(() => window.__clip.text);
       expect('and the clipboard has the text that is shown', clip === rich && rich.length > 1000, [clip.length, rich.length]);
       const notes = await notesOf();
       out.data.notes = notes;
@@ -325,7 +356,7 @@ async (page) => {
       if (process.env.SNAP_DUMP) { const fs = process.mainModule.require('fs'); fs.writeFileSync(process.env.SNAP_DUMP + 'A.png', shotA); fs.writeFileSync(process.env.SNAP_DUMP + 'B.png', shotB); }
       const regions = await regionsOf(['.webfont', '.counter', 'input[type=password]', '.scroller', 'iframe', 'video', 'svg use:nth-of-type(2)', '#snapnoise']);
       expect('the places that may differ were found (one of each)', regions.length === 8, regions.map((r) => r.sel));
-      const diff = await pixelDiff(blank, shotA.toString('base64'), shotB.toString('base64'), regions);
+      const diff = await pixelDiff(blank, shotA.toString('base64'), shotB.toString('base64'), regions, page.context().browser().browserType().name() === 'chromium' ? 8 : 40, page.context().browser().browserType().name() === 'chromium' ? 1 : 8);
       out.data.pixels = diff;
       // What is at the places that differ outside the named ones, in the page (to read a failure)
       out.data.pixelsAt = await frame.locator('#storybook-root').evaluate((root, points) => {
@@ -342,7 +373,7 @@ async (page) => {
       }, diff.first);
       expect('the images are of the same size', JSON.stringify(diff.sizeA) === JSON.stringify(diff.sizeB), diff);
       expect('no pixel differs outside the places the notes name, but for a few on the edge of a curve or a letter (at most 8, none more than 40 levels apart)', diff.outside === 0 && diff.soft <= 8, diff);
-      expect('(and pixels do differ inside them, so the comparison can see a difference)', diff.inside > 200, diff);
+      expect('(and pixels do differ inside them, so the comparison can see a difference)', diff.inside > (page.context().browser().browserType().name() === 'chromium' ? 200 : 20), diff);
       await blank.close();
 
       // Put in another page: the inherited style is in the copy, the sizes follow the page it is put in

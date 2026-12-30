@@ -13,6 +13,14 @@ async (page) => {
           out.failed.push(detail === undefined ? name : `${name}: ${JSON.stringify(detail)}`);
       };
       const errors = [];
+      // Console errors that WebKit gives while story files are added or removed, and Chromium did not in any run (so there
+      // nothing is accepted): the story index and the update of the stories module failing to load ("Load failed" is
+      // WebKit's text for a request that failed, and Storybook's handler of the update then gets no module), and React's warning that an update of the design page (`DesignRoot`)
+      // was not wrapped in act. They are listed in the data (`devNoise`); the flows still end as they should with them
+      const DEV_NOISE =
+        page.context().browser().browserType().name() === 'chromium'
+          ? /(?!)/
+          : /^Error loading story index|^TypeError: Load failed|^pageerror TypeError: Load failed|^\[vite\] (TypeError: Importing a module script failed|Failed to reload)|^pageerror TypeError: undefined is not an object \(evaluating 'newModule\.importFn'\)|^An update to %s inside a test was not wrapped in act/;
       page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 200)));
       page.on('pageerror', (e) => errors.push(`pageerror ${e.message.slice(0, 200)}`));
       const frame = page.frameLocator('#storybook-preview-iframe');
@@ -61,18 +69,6 @@ async (page) => {
         return match ? JSON.parse(match[1]) : undefined;
       };
 
-      // Storybook's own error right after a story file is created or written ("importers[path] is not
-      // a function": the story is asked for before its index has it). The file is there, so a reload
-      // of the preview shows the story. Only the preview is reloaded: the manager's list of what was
-      // written starts empty again when the manager is reloaded, and the take-backs below need it
-      const heal = async () => {
-        for (let attempt = 0; attempt < 3 && (await frame.getByText('importers[path] is not a function').count()) > 0; attempt++) {
-          out.reloads = (out.reloads ?? 0) + 1;
-          await page.evaluate(() => document.querySelector('#storybook-preview-iframe')?.contentWindow?.location.reload());
-          await page.waitForTimeout(3500);
-        }
-      };
-
       await page.setViewportSize({ width: 1440, height: 1000 });
       await page.goto(`${base}radix-button--solid`, { timeout: 60000 });
       await page.evaluate(() => sessionStorage.clear());
@@ -86,7 +82,6 @@ async (page) => {
       await panel.getByRole('button', { name: 'New screen' }).click();
       await page.waitForFunction((id) => location.search.includes(id), SCREEN, { timeout: 30000 });
       await page.waitForTimeout(2500);
-      await heal();
       await editorTab();
       await editMode(true);
       await insert('WcCard', 'With Items');
@@ -205,7 +200,8 @@ async (page) => {
       expect('the file is gone', out.afterCreateTakeBack.file === undefined, out.afterCreateTakeBack);
       expect('and the manager is on the story it came from', /radix-button--solid/.test(out.afterCreateTakeBack.url), out.afterCreateTakeBack.url);
 
-      out.errors = errors.filter((e) => !/importers\[path\] is not a function|Failed to load the Storybook preview file|before initialization|404/.test(e));
+      out.devNoise = errors.filter((e) => DEV_NOISE.test(e));
+      out.errors = errors.filter((e) => !/Failed to load the Storybook preview file|before initialization|404/.test(e) && !DEV_NOISE.test(e));
       expect('no console errors', out.errors.length === 0, out.errors);
       const { failed, ...data } = out;
       out.data = data;

@@ -17,9 +17,38 @@ async (page) => {
         viewport: { width: 1600, height: 1100 },
         deviceScaleFactor: 1,
       });
-      await context.grantPermissions(['clipboard-read', 'clipboard-write'], {
-        origin: 'http://127.0.0.1:6008',
-      });
+      // Chromium is given the clipboard permissions and read back. WebKit has no such permission names (Playwright refuses
+      // them there), so what the page hands to the clipboard (the text, the bytes of the image) is caught on its way, and
+      // the browser's own write is still made
+      const chromium = page.context().browser().browserType().name() === 'chromium';
+      if (chromium) {
+        await context.grantPermissions(['clipboard-read', 'clipboard-write'], {
+          origin: 'http://127.0.0.1:6008',
+        });
+      } else {
+        await context.addInitScript(() => {
+          const state = (window.__clip = { text: null, writes: [] });
+          const c = navigator.clipboard;
+          if (!c) return;
+          const writeText = c.writeText.bind(c);
+          const write = c.write.bind(c);
+          c.writeText = (t) => { state.text = t; return writeText(t); };
+          c.write = async (items) => {
+            const entry = { types: [...items[0].types] };
+            try {
+              const blob = await items[0].getType(entry.types[0]);
+              const bytes = new Uint8Array(await blob.arrayBuffer());
+              let t = '';
+              for (const b of bytes) t += String.fromCharCode(b);
+              entry.b64 = btoa(t);
+            } catch (e) {
+              entry.err = String(e).slice(0, 80);
+            }
+            state.writes.push(entry);
+            return write(items);
+          };
+        });
+      }
       const p = await context.newPage();
       const errors = [];
       p.on('console', (m) => {
@@ -65,7 +94,7 @@ async (page) => {
       const rich = await area.inputValue();
       const status = await panel.getByText(/^(Copied the styled HTML|Select the text below)/).first().textContent();
       expect('the status says it was copied', status === 'Copied the styled HTML', status);
-      expect('the clipboard has the text that is shown', (await p.evaluate(() => navigator.clipboard.readText())) === rich);
+      expect('the clipboard has the text that is shown', (await p.evaluate(() => (window.__clip ? window.__clip.text : navigator.clipboard.readText()))) === rich);
       const notes = await panel.getByRole('list', { name: 'Not exported' }).locator('li').allTextContents();
       out.data.notes = notes;
       expect('the one thing the copy cannot hold is the web font, by name', notes.length === 1 && /^Web fonts are used by name, not included: .*Inter Variable/.test(notes[0]), notes);
@@ -110,8 +139,15 @@ async (page) => {
       out.data.png = { status: png };
       expect('the PNG is reported as copied, at the size of the page', /^Copied the PNG \(\d+ x \d+ px\)$/.test(png ?? ''), png);
       const drawn = await p.evaluate(async () => {
-        const items = await navigator.clipboard.read();
-        const blob = await items[0].getType('image/png');
+        let blob;
+        if (window.__clip) {
+          // The last image with bytes that the page handed to the clipboard (WebKit)
+          const written = window.__clip.writes.filter((w) => w.b64 && w.types.includes('image/png')).pop();
+          blob = new Blob([Uint8Array.from(atob(written.b64), (c) => c.charCodeAt(0))], { type: 'image/png' });
+        } else {
+          const items = await navigator.clipboard.read();
+          blob = await items[0].getType('image/png');
+        }
         const bitmap = await createImageBitmap(blob);
         const canvas = document.createElement('canvas');
         canvas.width = bitmap.width;

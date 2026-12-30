@@ -19,6 +19,7 @@ import {
   rememberWrite,
   request,
   useStore,
+  waitForPreview,
   waitUntil,
 } from './store.ts';
 import { ArgLinks } from './ArgLinks.tsx';
@@ -399,6 +400,7 @@ function NewScreen({ story, serverAvailable }: Pick<Props, 'story' | 'serverAvai
       setName('');
       try {
         await waitUntil(() => Boolean(api.getData(result.storyId)));
+        await waitForPreview(result.storyId);
         api.selectStory(result.storyId);
       } finally {
         // Listed once the manager is on the screen (or has failed to get there): a take-back in

@@ -655,7 +655,21 @@ async (page) => {
         .click();
       await page.waitForTimeout(900);
       const now = await frame.locator('#e-fail').evaluate((el) => getComputedStyle(el).color);
-      expect('the token is applied to the text', now === `rgb(${pickValue.r}, ${pickValue.g}, ${pickValue.b})`, { now, pick: pick[2] });
+      // Where the display is wide (the browser says `(color-gamut: p3)`) Radix's tokens are color(display-p3 ...) and not the
+      // hex that the file gives, so there the token is held to its own computed value, read from a probe
+      const wide = await frame.locator('body').evaluate(() => matchMedia('(color-gamut: p3)').matches);
+      // The value a token has where the element is (a Radix token is declared on the theme element, not on the page)
+      const tokenAs = (selector, name, property) =>
+        frame.locator(selector).evaluate((element, [n, p]) => {
+          const probe = document.createElement('span');
+          probe.style.cssText = `${p}: var(${n}); position: fixed; top: 0; left: 0`;
+          element.append(probe);
+          const value = getComputedStyle(probe).getPropertyValue(p);
+          probe.remove();
+          return value;
+        }, [name, property]);
+      out.data.wide = wide;
+      expect('the token is applied to the text', now === (wide ? await tokenAs('#e-fail', pick[2], 'color') : `rgb(${pickValue.r}, ${pickValue.g}, ${pickValue.b})`), { now, pick: pick[2], wide });
       expect('the result is stale after the page changed', await staleShown());
       expect('the outlines are gone', (await markBoxes()).length === 0);
       expect(
@@ -680,7 +694,7 @@ async (page) => {
         .click();
       await page.waitForTimeout(900);
       const bgNow = await frame.locator('#e-bgfix').evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color]);
-      expect('the background token is applied to the background', bgNow[0] === `rgb(${bgPickValue.r}, ${bgPickValue.g}, ${bgPickValue.b})` && bgNow[1] === 'rgb(255, 255, 255)', { bgNow, pick: bgPick[2] });
+      expect('the background token is applied to the background', bgNow[0] === (wide ? await tokenAs('#e-bgfix', bgPick[2], 'background-color') : `rgb(${bgPickValue.r}, ${bgPickValue.g}, ${bgPickValue.b})`) && bgNow[1] === 'rgb(255, 255, 255)', { bgNow, pick: bgPick[2], wide });
       await check();
       const afterBg = await rowsOf();
       expect('and the text on it passes', !afterBg.some((r) => r.label.includes('"edge-bgfix')) && afterBg.length === fails.length - 2, afterBg.length);

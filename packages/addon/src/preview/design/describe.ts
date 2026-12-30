@@ -12,9 +12,11 @@ import {
   type DesignPropsDescribed,
   type DesignPropsRequest,
   EVENTS,
+  type StoryReadyDone,
+  type StoryReadyRequest,
 } from '../../shared/protocol.ts';
 import { type PropSpec, propSpecsOf } from '../../shared/props.ts';
-import { loadStoryEntry, NO_COMPONENT } from './stories.ts';
+import { canLoadStory, loadStoryEntry, NO_COMPONENT } from './stories.ts';
 
 /**
  * What goes into a document when a story of the design system is inserted: a component node with
@@ -66,6 +68,12 @@ export async function describeProps(
 }
 
 export function setupDesignDescribe(channel: Channel) {
+  channel.on(EVENTS.STORY_READY, async (request: StoryReadyRequest) => {
+    const requestId = typeof request?.requestId === 'string' ? request.requestId.slice(0, 80) : '';
+    if (!requestId) return;
+    const ok = isStoryId(request.story) && (await canLoadStory(request.story));
+    channel.emit(EVENTS.STORY_READY_DONE, { requestId, ok } satisfies StoryReadyDone);
+  });
   channel.on(EVENTS.DESIGN_PROPS, async (request: DesignPropsRequest) => {
     const requestId = typeof request?.requestId === 'string' ? request.requestId.slice(0, 80) : '';
     if (!requestId) return;

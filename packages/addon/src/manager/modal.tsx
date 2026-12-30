@@ -72,6 +72,14 @@ export const LABEL_HEIGHT = 28;
 export const HEIGHTS: (number | 'fit')[] = ['fit', 600, 800, 1000];
 export const SCALES: (number | 'fit')[] = ['fit', 1, 0.75, 0.5, 0.25];
 
+/** The controls of a view that Tab can stop at (a disabled one is not one), in document order */
+const focusableIn = (root: HTMLElement) =>
+  [
+    ...root.querySelectorAll<HTMLElement>('button, input, select, [tabindex]:not([tabindex="-1"])'),
+  ].filter(
+    (item) => item.getAttribute('aria-disabled') !== 'true' && !item.hasAttribute('disabled'),
+  );
+
 /**
  * The keys and the focus of a view that is modal in fact, not only in its markup. Focus moves into
  * it when it opens and goes back to where it was when it closes; Tab and Shift+Tab pressed in its
@@ -80,6 +88,24 @@ export const SCALES: (number | 'fit')[] = ['fit', 1, 0.75, 0.5, 0.25];
  */
 export function useModal(onClose: () => void) {
   const dialog = useRef<HTMLDivElement>(null);
+  // Focus that lands outside the view comes back into it. Tab at the last control is handled by
+  // `holdTab`, but that needs the last control to be the one that has the focus: a browser whose Tab
+  // skips a button (Safari's default) or enters frames (each one a stop) takes the focus past it, and a
+  // key pressed inside a frame does not reach this window at all. The side the focus went to says
+  // which end it left by: after the view, it comes back at the first control, before it at the last
+  useEffect(() => {
+    const onFocusIn = (event: FocusEvent) => {
+      const root = dialog.current;
+      const target = event.target;
+      if (!root || !(target instanceof Node) || root.contains(target)) return;
+      const items = focusableIn(root);
+      const forward =
+        (root.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+      (forward ? items[0] : items[items.length - 1])?.focus();
+    };
+    document.addEventListener('focusin', onFocusIn);
+    return () => document.removeEventListener('focusin', onFocusIn);
+  }, []);
   useEffect(() => {
     const before = document.activeElement;
     dialog.current?.focus();
@@ -90,13 +116,7 @@ export function useModal(onClose: () => void) {
 
   const holdTab = (event: React.KeyboardEvent) => {
     if (event.key !== 'Tab') return;
-    const items = [
-      ...(dialog.current?.querySelectorAll<HTMLElement>(
-        'button, input, select, [tabindex]:not([tabindex="-1"])',
-      ) ?? []),
-    ].filter(
-      (item) => item.getAttribute('aria-disabled') !== 'true' && !item.hasAttribute('disabled'),
-    );
+    const items = dialog.current ? focusableIn(dialog.current) : [];
     const first = items[0];
     const last = items[items.length - 1];
     if (!first || !last) return;

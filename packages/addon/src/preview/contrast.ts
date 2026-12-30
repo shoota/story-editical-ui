@@ -21,6 +21,7 @@ import {
   type UnknownReason,
   type UnknownRow,
 } from '../shared/contrast.ts';
+import { showsOwnCanvas, usedScheme } from '../shared/color-scheme.ts';
 import { isTokenName } from '../shared/tokens.ts';
 import type { Mount } from './apply.ts';
 import { targetFor } from './describe.ts';
@@ -113,9 +114,13 @@ export function createColorReader() {
 }
 
 /**
- * What the page paints under everything that has no background of its own (`Canvas` follows the
- * page's `color-scheme`). The probe goes in the editor's own container, so that the story's DOM is
- * not touched and the observer that re-applies edits does not wake up
+ * What the screen shows under everything that has no background of its own. That is the page's
+ * canvas (`Canvas` follows the page's `color-scheme`), unless the page is in an iframe whose element
+ * has the same color scheme: then the browser leaves the canvas transparent and what shows is the
+ * iframe element's own background (Storybook's manager gives it a white one, so a dark page in a
+ * dark manager is white on the screen while `Canvas` is dark). The probe goes in the editor's own
+ * container, so that the story's DOM is not touched and the observer that re-applies edits does not
+ * wake up
  */
 function canvasColor(read: ReturnType<typeof createColorReader>, host: Element): Rgba {
   const probe = document.createElement('div');
@@ -124,9 +129,42 @@ function canvasColor(read: ReturnType<typeof createColorReader>, host: Element):
   host.append(probe);
   try {
     const color = read(getComputedStyle(probe).backgroundColor);
-    return color && color.a === 1 ? color : { r: 255, g: 255, b: 255, a: 1 };
+    const own = color && color.a === 1 ? color : { r: 255, g: 255, b: 255, a: 1 };
+    return behindFrame(read, own) ?? own;
   } finally {
     probe.remove();
+  }
+}
+
+/**
+ * What shows through a transparent canvas: the layers behind the iframe element, up the manager's
+ * tree to the first opaque one, or the canvas itself when there is none. Nothing when the page is
+ * not in a frame that can be read (another origin), or when the browser paints the canvas
+ */
+function behindFrame(read: ReturnType<typeof createColorReader>, canvas: Rgba): Rgba | undefined {
+  try {
+    const frame = window.frameElement;
+    if (!frame) return undefined;
+    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const view = frame.ownerDocument.defaultView ?? window;
+    const page = usedScheme(getComputedStyle(document.documentElement).colorScheme, prefersDark);
+    const holder = usedScheme(view.getComputedStyle(frame).colorScheme, prefersDark);
+    if (showsOwnCanvas(page, holder)) return undefined;
+    const layers: Rgba[] = [];
+    let shown = canvas;
+    for (let el: Element | null = frame; el; el = el.parentElement) {
+      const color = read(view.getComputedStyle(el).backgroundColor);
+      if (!color || color.a === 0) continue;
+      if (color.a === 1) {
+        shown = color;
+        break;
+      }
+      layers.push(color);
+    }
+    for (let i = layers.length - 1; i >= 0; i--) shown = composite(layers[i]!, shown);
+    return shown;
+  } catch {
+    return undefined;
   }
 }
 

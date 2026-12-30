@@ -19,14 +19,34 @@ A static build has no dev server. The manager learns which features are on, and 
 | The toolbar's light and dark theme | |
 
 What the flow `35-shadcn-static.js` checks on the built site: edit mode, a text edit, a class and a token, the saved edits
-of the pages, the theme toolbar, that none of the optional controls is drawn, and the note in the panel. The rest of the
-left column is the editor's own code in the browser, which the site has in full; it was not checked one by one.
+of the pages, the theme toolbar, that none of the optional controls is drawn, and the note in the panel. It passes in
+Chromium and in WebKit (Playwright's builds). The rest of the left column is the editor's own code in the
+browser, which the site has in full; it was not checked one by one.
+
+### On a phone-sized screen
+
+A build served as under "Checking a build" was opened with an emulated phone (390 by 844, device scale factor 3, touch) in
+Chromium and in WebKit. Storybook's layout for a narrow window applied; the page did not scroll sideways; a tap on "Edit
+mode", a tap on an element, a tap on the "Story Editor" tab and a class added from the panel changed the element's
+background; the console had no error. This is emulation, in two engines' desktop builds: a phone's own browser, its touch handling beyond taps,
+and its memory limits were not run. The editor's selecting and its drag handles were made for a pointer, and nothing here
+tried a drag with a finger.
 
 Nothing an edit does reaches a file: the site has no way to write one. The landing story, `Introduction`, says the same in
 the browser.
 
 Making the optional features work in a static build would need a change to the addon: the manager would have to read the
 feature list from somewhere other than the dev server (a file written at build time). That was not done.
+
+### On a slow connection
+
+A first visit loads the whole Storybook before the landing story shows: 71 requests and 5.6 MB (5,765 KB as the browser counted
+the bytes) with no cache. On a local copy of the build served by `python3 -m http.server` (which does not compress), Chromium
+with its network emulation set to "Slow 4G" (150 ms of latency, 1.6 Mbit/s down, 750 kbit/s up) showed the landing story's
+heading after 29.6 s, twice (the frame of the preview was there after 20.6 s); with the "Fast 3G" numbers of Lighthouse (562.5 ms,
+1.44 Mbit/s) it took 35.5 s. Nothing in the console. A visit with the cache warm was not measured. GitHub Pages compresses the
+text files, so the published site is lighter on the wire than this copy; these numbers are the copy's. A connection that is
+slow and not emulated, and WebKit under emulation (Playwright has no network emulation for it), were not measured.
 
 ## How it is published
 
@@ -64,6 +84,45 @@ gh api -X POST repos/<owner>/<repository>/pages -f 'source[branch]=gh-pages' -f 
 
 There is no CI in this repository, so the site is published by hand and can be behind `main`. To take the site down,
 delete the `gh-pages` branch or switch Pages off.
+
+### Publishing from CI (not set up, and the sketch below has not run)
+
+A job would have to check out the whole history of `main` (`fetch-depth: 0`, since the script compares `HEAD` with the
+remote's `main`), install Node and the dependencies (`npm ci`), give git an author (`GIT_AUTHOR_NAME`,
+`GIT_AUTHOR_EMAIL` and the two `GIT_COMMITTER_*`; the script makes none up) and run `scripts/deploy-pages.sh`. The
+default token can push the branch with `permissions: contents: write`. Putting the workflow file in `.github/workflows/`
+needs a token that has the `workflow` scope, which the one used to build this repository does not have
+(`gh auth refresh -h github.com -s workflow` adds it), so the file was not pushed. A sketch:
+
+```yaml
+name: Publish the sample site
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - run: npm ci
+      - run: scripts/deploy-pages.sh
+        env:
+          GIT_AUTHOR_NAME: github-actions
+          GIT_AUTHOR_EMAIL: github-actions@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions
+          GIT_COMMITTER_EMAIL: github-actions@users.noreply.github.com
+```
+
+It counts as working only when a run has published a commit and `gh api repos/<owner>/<repository>/pages/builds/latest`
+names it.
 
 ## Checking a build
 
