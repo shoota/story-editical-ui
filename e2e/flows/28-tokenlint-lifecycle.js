@@ -31,7 +31,9 @@ async (page) => {
         await frame.locator(ready).waitFor({ timeout: wait });
         await page.waitForTimeout(2500);
         const tab = page.getByRole('tab', { name: 'Story Editor' });
-        if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click();
+        // The wait that the page itself was given, not Playwright's 30 s: this step timed out at 30 s once in four WebKit runs, right
+        // after the story of the slow page had appeared, and passed in the other three (the cause was not found)
+        if ((await tab.getAttribute('aria-selected', { timeout: wait })) !== 'true') await tab.click({ timeout: wait });
         await page.waitForTimeout(500);
         // What the preview tells the manager about the page changing, counted here
         await page.evaluate(() => {
