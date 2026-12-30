@@ -651,7 +651,13 @@ export const PNG_NOTE =
 /**
  * The source of an image that draws the markup (a well-formed XHTML element) at `size`: an SVG
  * with the markup in a `foreignObject`, as a data URL. An image that is an SVG runs no script and
- * loads nothing, so what the markup names is not fetched
+ * loads nothing, so what the markup names is not fetched.
+ *
+ * The picture is made larger by a transform inside the `foreignObject`, and not by the `viewBox`
+ * of the SVG: WebKit lays a `foreignObject` out at the size of the page and leaves it at that size
+ * when a `viewBox` scales the rest (the page came out in the top left quarter of the image), and
+ * the same happens for a transform on a `g` around it. A transform of the markup itself is drawn
+ * at the larger size in every engine tried.
  */
 export function svgImageSource(
   xhtml: string,
@@ -663,9 +669,11 @@ export function svgImageSource(
   // not load, or the address not be made
   const clean = xhtml.replace(NOT_IN_XML, '\ufffd');
   const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${size.width}" height="${size.height}" ` +
-    `viewBox="0 0 ${width} ${height}"><foreignObject x="0" y="0" width="${width}" height="${height}">` +
-    `${clean}</foreignObject></svg>`;
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${size.width}" height="${size.height}">` +
+    `<foreignObject x="0" y="0" width="${size.width}" height="${size.height}">` +
+    `<div xmlns="http://www.w3.org/1999/xhtml" style="margin:0;padding:0;width:${width}px;` +
+    `height:${height}px;transform:scale(${size.scale});transform-origin:0 0">${clean}</div>` +
+    `</foreignObject></svg>`;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 

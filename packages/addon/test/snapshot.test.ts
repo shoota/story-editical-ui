@@ -794,11 +794,19 @@ describe('the image that draws the markup', () => {
     });
     assert.match(source, /^data:image\/svg\+xml;charset=utf-8,/);
     const svg = decode(source);
-    assert.match(svg, /^<svg [^>]*width="1376" height="1920" viewBox="0 0 688 960">/);
+    assert.match(svg, /^<svg [^>]*width="1376" height="1920">/);
+    // Larger by a transform of the markup, not by a viewBox (WebKit leaves a foreignObject at the page's size)
+    assert.doesNotMatch(svg, /viewBox/);
     assert.match(
       svg,
-      /<foreignObject x="0" y="0" width="688" height="960"><div xmlns="http:\/\/www\.w3\.org\/1999\/xhtml">x<\/div><\/foreignObject><\/svg>$/,
+      /<foreignObject x="0" y="0" width="1376" height="1920"><div xmlns="http:\/\/www\.w3\.org\/1999\/xhtml" style="margin:0;padding:0;width:688px;height:960px;transform:scale\(2\);transform-origin:0 0"><div xmlns="http:\/\/www\.w3\.org\/1999\/xhtml">x<\/div><\/div><\/foreignObject><\/svg>$/,
     );
+  });
+
+  test('at the size of the page when it is not drawn larger', () => {
+    const svg = decode(svgImageSource('<p>x</p>', 10, 20, { width: 10, height: 20, scale: 1 }));
+    assert.match(svg, /^<svg [^>]*width="10" height="20">/);
+    assert.match(svg, /width:10px;height:20px;transform:scale\(1\)/);
   });
 
   test('has nothing of its own that runs or loads', () => {

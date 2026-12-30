@@ -27,9 +27,12 @@ async (page) => {
         viewport: { width: 1440, height: 1000 },
         deviceScaleFactor: 1,
       });
-      await context.grantPermissions(['clipboard-read', 'clipboard-write'], {
-        origin: 'http://127.0.0.1:6007',
-      });
+      // (WebKit has no such permission names, and nothing here reads the clipboard)
+      if (page.context().browser().browserType().name() === 'chromium') {
+        await context.grantPermissions(['clipboard-read', 'clipboard-write'], {
+          origin: 'http://127.0.0.1:6007',
+        });
+      }
       const PIXEL = Buffer.from(
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==',
         'base64',
@@ -294,7 +297,8 @@ async (page) => {
       expect('an id that is longer than 80 characters is answered with the first 80', JSON.stringify(asked.long) === JSON.stringify([[80, true]]), asked.long);
       expect('a request for a story that is not on the page is answered with that', asked.missing?.ok === false && asked.missing?.error === 'That story is not on the page', asked.missing);
       // What the hostile story does to itself when it is drawn: a broken image, and an SVG fill that names a javascript: address
-      expect('no console error but the ones the hostile story makes by itself', errors.every((e) => /status of 404|net::ERR_FAILED|SVG document at 'javascript:window\.__pwn=1'/.test(e)), errors);
+      // (the last two are how WebKit words the paint server at javascript: and the one at another address, which the story's own SVG asks for)
+      expect('no console error but the ones the hostile story makes by itself', errors.every((e) => /status of 404|net::ERR_FAILED|SVG document at 'javascript:window\.__pwn=1'|Unsafe attempt to load URL (javascript:window\.__pwn=1|http:\/\/127\.0\.0\.1:6099\/paint\.svg) from origin/.test(e)), errors);
     })();
   } catch (error) {
     out.failed.push(`exception: ${String(error).slice(0, 600)}`);

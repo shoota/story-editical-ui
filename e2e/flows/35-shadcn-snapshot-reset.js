@@ -24,9 +24,13 @@ async (page) => {
         viewport: { width: 1600, height: 1100 },
         deviceScaleFactor: 1,
       });
-      await context.grantPermissions(['clipboard-read', 'clipboard-write'], {
-        origin: 'http://127.0.0.1:6008',
-      });
+      // (WebKit has no such permission names, and nothing here reads the clipboard)
+      if (page.context().browser().browserType().name() === 'chromium') {
+        await context.grantPermissions(['clipboard-read', 'clipboard-write'], {
+          origin: 'http://127.0.0.1:6008',
+        });
+      }
+      const chromium = page.context().browser().browserType().name() === 'chromium';
       const p = await context.newPage();
       const errors = [];
       p.on('console', (m) => {
@@ -105,14 +109,17 @@ async (page) => {
       expect('(the canvas: an optgroup has the white space of the select it is in, which the select\'s own rules decide)', find(original, 'optgroup').values['white-space'] === 'pre' && find(original, 'select').values['white-space'] === 'pre', find(original, 'optgroup').values['white-space']);
       expect('(the canvas: a dialog has its parent\'s color)', find(original, 'dialog').values.color === parentColor && parentColor !== 'rgb(0, 0, 0)', [find(original, 'dialog').values.color, parentColor]);
       expect('(the canvas: a bdi has its parent\'s direction)', find(original, 'bdi').values.direction === 'rtl', find(original, 'bdi').values.direction);
-      expect('(the canvas: a marquee has its parent\'s alignment)', find(original, 'marquee').values['text-align'] === 'right', find(original, 'marquee').values['text-align']);
+      // (WebKit reads `start` for the marquee's alignment, and `3px` for the underline offset of an SVG text, where Chromium reads
+      // what the page says and `auto`: in WebKit those two places do not have the difference that these two lines look for)
+      if (chromium) expect('(the canvas: a marquee has its parent\'s alignment)', find(original, 'marquee').values['text-align'] === 'right', find(original, 'marquee').values['text-align']);
+      else out.data.webkitReads = { marquee: find(original, 'marquee').values['text-align'], svgText: find(original, 'text', 'x').values['text-underline-offset'] };
       expect('(the canvas: an rt has its parent\'s line height and alignment)', find(original, 'rt').values['line-height'] === '33px' && find(original, 'rt').values['text-align'] === 'right', [find(original, 'rt').values['line-height'], find(original, 'rt').values['text-align']]);
       expect('(the canvas: a ruby has its parent\'s indent)', find(original, 'ruby').values['text-indent'] === indent, find(original, 'ruby').values['text-indent']);
       expect('(the canvas: a cell has a hidden border next to a solid one, and the layout used less than a border for the solid one\'s edge)', find(original, 'td', 'Hidden').values['border-top-style'] === 'hidden' && find(original, 'td', 'Left').values['border-top-style'] === 'solid', [find(original, 'td', 'Hidden').values['border-top-style'], find(original, 'td', 'Left').values['border-top-style']]);
 
       const letter = find(original, 'math').values['letter-spacing'];
       expect('(the canvas: a formula has its parent\'s letter spacing, line height and direction)', letter === spacing && find(original, 'math').values['line-height'] === '33px' && find(original, 'math').values.direction === 'rtl', [letter, find(original, 'math').values['line-height'], find(original, 'math').values.direction]);
-      expect('(the canvas: an SVG text reads `auto` for the underline offset whatever the page says, where the parent has 3px)', find(original, 'text', 'x').values['text-underline-offset'] === 'auto' && find(original, 'table').values['text-underline-offset'] === '3px', [find(original, 'text', 'x').values['text-underline-offset'], find(original, 'table').values['text-underline-offset']]);
+      if (chromium) expect('(the canvas: an SVG text reads `auto` for the underline offset whatever the page says, where the parent has 3px)', find(original, 'text', 'x').values['text-underline-offset'] === 'auto' && find(original, 'table').values['text-underline-offset'] === '3px', [find(original, 'text', 'x').values['text-underline-offset'], find(original, 'table').values['text-underline-offset']]);
       const noOutline = find(original, 'div', 'No outline').values;
       expect('(the canvas: an outline and a column rule of no width have a style that is not none)', noOutline['outline-width'] === '0px' && noOutline['outline-style'] === 'solid' && original.some((e) => e.values['column-rule-width'] === '0px' && e.values['column-rule-style'] === 'solid'), [noOutline['outline-width'], noOutline['outline-style']]);
 
@@ -121,6 +128,7 @@ async (page) => {
       expect('the formula is copied as a MathML element: no `display` written for its own tags', formula.startsWith('<math') && !/display:/.test(formula), formula.slice(0, 200));
 
       // The comparison itself
+      const round = (v) => String(v).replace(/-?\d+\.\d+/g, (n) => String(Math.round(parseFloat(n) * 100) / 100));
       const differences = [];
       original.forEach((entry, i) => {
         const other = copy[i];
@@ -131,6 +139,8 @@ async (page) => {
         for (const [name, value] of Object.entries(entry.values)) {
           // The web font is used by name and a copy is set in another face where it is not loaded
           // (the family is still written, and is the same string)
+          // (WebKit reads 19.999994px for a line height of 20px, in the canvas and in the copy alike: a value is compared to two decimals there)
+          if (!chromium) { if (round(other.values[name]) !== round(value)) differences.push(`${entry.tag}|${entry.text}|${name}|${value}|${other.values[name]}`); continue; }
           if (other.values[name] !== value) differences.push(`${entry.tag}|${entry.text}|${name}|${value}|${other.values[name]}`);
         }
       });

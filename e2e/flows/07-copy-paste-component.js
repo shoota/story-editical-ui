@@ -1,4 +1,7 @@
 // Rewrites story files. After running, restore them with `git checkout -- examples/react-vite/src`
+// Run it on a dev server that no flow has read the story files of with `?raw` (flows 18, 19-radix-compose, 31-embed-lifecycle,
+// 32-wc-lifecycle and 39 do): a request for a story file with `?raw` gives that module a node of its own in Vite's graph that nothing imports, so every later change of the file reloads the preview (edit mode is off after it) until the dev server is restarted.
+// The paste then fails at the step that waits for the pasted component, with the preview loaded again and edit mode off
 async (page) => {
   const out = {};
   const errors = [];
@@ -26,6 +29,34 @@ async (page) => {
     await page.waitForTimeout(300);
   };
   const clipboard = () => panel.locator('pre').first().textContent().catch(() => null);
+  // In WebKit the dev server sometimes leaves the preview with an empty root after a story file changes (a Storybook with
+  // no addon does it too: 9 of 32 edits from outside); the frame has to be loaded again. `out.healed` counts the reloads
+  const engine = page.context().browser().browserType().name();
+  out.healed = 0;
+  const untilCount = async (selector, n) => {
+    const reached = () =>
+      page.waitForFunction(
+        ([sel, want]) => document.querySelector('#storybook-preview-iframe').contentDocument.querySelectorAll(sel).length === want,
+        [selector, n],
+        { timeout: engine === 'chromium' ? 30000 : 8000 },
+      );
+    try {
+      await reached();
+    } catch (error) {
+      if (engine === 'chromium') throw error;
+      out.healed += 1;
+      await page.evaluate(() => document.querySelector('#storybook-preview-iframe').contentWindow.location.reload());
+      await frame.locator('#storybook-root > *').first().waitFor({ timeout: 60000 });
+      await page.waitForTimeout(1500);
+      if (!(await editing())) await tool.click();
+      await page.waitForTimeout(400);
+      await page.waitForFunction(
+        ([sel, want]) => document.querySelector('#storybook-preview-iframe').contentDocument.querySelectorAll(sel).length === want,
+        [selector, n],
+        { timeout: 30000 },
+      );
+    }
+  };
 
   await page.setViewportSize({ width: 1440, height: 1000 });
 
@@ -65,7 +96,7 @@ async (page) => {
   out.widthsBeforePaste = await widths();
   await panel.getByRole('button', { name: 'Paste into this story' }).click();
   await panel.getByText('Pasted <Button> into Secondary').waitFor({ timeout: 20000 });
-  await page.waitForFunction(() => document.querySelector('#storybook-preview-iframe').contentDocument.querySelectorAll('.button').length === 2, null, { timeout: 30000 });
+  await untilCount('.button', 2);
   await page.waitForTimeout(1000);
   out.afterButtonPaste = {
     buttons: await frame.locator('.button').count(),
@@ -78,7 +109,7 @@ async (page) => {
   // (4) Paste again with the keyboard while the preview has focus (edit mode is still on)
   await page.evaluate(() => document.querySelector('#storybook-preview-iframe').contentWindow.focus());
   await page.keyboard.press('Control+v');
-  await page.waitForFunction(() => document.querySelector('#storybook-preview-iframe').contentDocument.querySelectorAll('.button').length === 3, null, { timeout: 30000 });
+  await untilCount('.button', 3);
   await page.waitForTimeout(800);
   out.afterKeyboardPaste = await frame.locator('.button').count();
 
@@ -114,7 +145,7 @@ async (page) => {
   await tool.click();
   await page.waitForTimeout(400);
   await page.keyboard.press('Control+v');
-  await page.waitForFunction(() => document.querySelector('#storybook-preview-iframe').contentDocument.querySelectorAll('.card').length === 1, null, { timeout: 30000 });
+  await untilCount('.card', 1);
   await page.waitForTimeout(800);
   out.afterCardPaste = {
     cards: await frame.locator('.card').count(),
