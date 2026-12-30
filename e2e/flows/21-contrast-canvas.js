@@ -40,7 +40,7 @@ async (page) => {
         panel.getByLabel('Failing texts').locator('li').evaluateAll((items) =>
           items.map((item) => {
             const note = item.querySelector('p')?.textContent ?? '';
-            const m = /^([\d.]+):1, needs ([\d.]+):1 .* · text (#[0-9a-f]{6}) on (#[0-9a-f]{6})/.exec(note);
+            const m = /^([\d.]+):1, needs ([\d.]+):1 .* \u00b7 text (#[0-9a-f]{6}) on (#[0-9a-f]{6})/.exec(note);
             return {
               label: item.querySelector('button')?.textContent ?? '',
               ratio: m ? Number(m[1]) : NaN,
