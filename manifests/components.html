@@ -620,13 +620,13 @@
 <header>
   <div class="wrap">
     <h1>Manifest Debugger</h1>
-    <div class="summary"><a class="filter-pill all" data-k="all" href="#filter-all">All</a><a class="filter-pill err" data-k="errors" href="#filter-errors">4/22 API errors</a><a class="filter-pill info" data-k="infos" href="#filter-infos">22/22 infos</a><a class="filter-pill" data-k="no-api" href="#filter-no-api">9/22 without API description</a><a class="filter-pill err" data-k="story-errors" href="#filter-story-errors">3/42 story errors</a></div>
+    <div class="summary"><a class="filter-pill all" data-k="all" href="#filter-all">All</a><a class="filter-pill err" data-k="errors" href="#filter-errors">4/27 API errors</a><a class="filter-pill info" data-k="infos" href="#filter-infos">27/27 infos</a><a class="filter-pill" data-k="no-api" href="#filter-no-api">9/27 without API description</a><a class="filter-pill err" data-k="story-errors" href="#filter-story-errors">3/52 story errors</a></div>
   </div>
 </header>
 <main>
   <div class="wrap">
     <div class="note ok" style="margin-bottom: 16px;">
-              Using <code>react-component-meta</code>. Generation took <strong>0.0s</strong>.
+              Using <code>react-component-meta</code>. Generation took <strong>0.1s</strong>.
             </div>
     <h2 class="section-title">Components</h2>
     <div class="grid" role="list">
@@ -1774,6 +1774,307 @@ required?: boolean</code></pre>
   </div>
 </article>
 <article
+  id="shadcn-dialog"
+  class="card 
+  no-error
+  has-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="Dialog">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-ok"></span> Dialog</h2>
+      <div class="badges">
+        <label for="c-12-shadcn-dialog-props" class="badge ok as-toggle">5 prop types</label>
+        <label for="c-12-shadcn-dialog-info" class="badge info as-toggle">1 info</label>
+        <label for="c-12-shadcn-dialog-stories" class="badge ok as-toggle">2 stories</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/components/Dialog.stories.tsx">shadcn-dialog · ./src/components/Dialog.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  
+  <input id="c-12-shadcn-dialog-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-12-shadcn-dialog-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  <input id="c-12-shadcn-dialog-props" class="tg tg-props" type="checkbox" hidden />
+
+  <div class="panels">
+    
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+        <div class="panel panel-props">
+          <div class="note ok">
+            <div class="row">
+              <span class="ex-name">Prop types <small>(react-component-meta)</small></span>
+              <span class="badge ok">5 prop types</span>
+            </div>
+            <pre><code>Component: src/components/ui/dialog.tsx::Dialog</code></pre>
+            <pre><code>Props:</code></pre>
+            <pre><code>children?: ReactNode
+
+defaultOpen?: boolean
+
+modal?: boolean
+
+onOpenChange?: (open: boolean) =&gt; void
+
+open?: boolean</code></pre>
+          </div>
+        </div>
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { Button } from './ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from './ui/dialog';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Open</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Open = () =&gt; &lt;Dialog open&gt;
+  &lt;DialogTrigger asChild&gt;
+    &lt;Button variant=&quot;outline&quot;&gt;Edit profile&lt;/Button&gt;
+  &lt;/DialogTrigger&gt;
+  &lt;DialogContent className=&quot;sm:max-w-md&quot;&gt;
+    &lt;DialogHeader&gt;
+      &lt;DialogTitle&gt;Edit profile&lt;/DialogTitle&gt;
+      &lt;DialogDescription&gt;
+        Make changes to your profile here. Save when you are done.
+      &lt;/DialogDescription&gt;
+    &lt;/DialogHeader&gt;
+    &lt;DialogFooter&gt;
+      &lt;Button type=&quot;submit&quot;&gt;Save changes&lt;/Button&gt;
+    &lt;/DialogFooter&gt;
+  &lt;/DialogContent&gt;
+&lt;/Dialog&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Closed</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Closed = () =&gt; &lt;Dialog defaultOpen={false}&gt;
+  &lt;DialogTrigger asChild&gt;
+    &lt;Button variant=&quot;outline&quot;&gt;Edit profile&lt;/Button&gt;
+  &lt;/DialogTrigger&gt;
+  &lt;DialogContent className=&quot;sm:max-w-md&quot;&gt;
+    &lt;DialogHeader&gt;
+      &lt;DialogTitle&gt;Edit profile&lt;/DialogTitle&gt;
+      &lt;DialogDescription&gt;
+        Make changes to your profile here. Save when you are done.
+      &lt;/DialogDescription&gt;
+    &lt;/DialogHeader&gt;
+    &lt;DialogFooter&gt;
+      &lt;Button type=&quot;submit&quot;&gt;Save changes&lt;/Button&gt;
+    &lt;/DialogFooter&gt;
+  &lt;/DialogContent&gt;
+&lt;/Dialog&gt;;</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  id="shadcn-dropdown-menu"
+  class="card 
+  no-error
+  has-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="DropdownMenu">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-ok"></span> DropdownMenu</h2>
+      <div class="badges">
+        <label for="c-13-shadcn-dropdown-menu-props" class="badge ok as-toggle">6 prop types</label>
+        <label for="c-13-shadcn-dropdown-menu-info" class="badge info as-toggle">1 info</label>
+        <label for="c-13-shadcn-dropdown-menu-stories" class="badge ok as-toggle">2 stories</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/components/DropdownMenu.stories.tsx">shadcn-dropdown-menu · ./src/components/DropdownMenu.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  
+  <input id="c-13-shadcn-dropdown-menu-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-13-shadcn-dropdown-menu-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  <input id="c-13-shadcn-dropdown-menu-props" class="tg tg-props" type="checkbox" hidden />
+
+  <div class="panels">
+    
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+        <div class="panel panel-props">
+          <div class="note ok">
+            <div class="row">
+              <span class="ex-name">Prop types <small>(react-component-meta)</small></span>
+              <span class="badge ok">6 prop types</span>
+            </div>
+            <pre><code>Component: src/components/ui/dropdown-menu.tsx::DropdownMenu</code></pre>
+            <pre><code>Props:</code></pre>
+            <pre><code>children?: ReactNode
+
+defaultOpen?: boolean
+
+dir?: &quot;ltr&quot; | &quot;rtl&quot;
+
+modal?: boolean
+
+onOpenChange?: (open: boolean) =&gt; void
+
+open?: boolean</code></pre>
+          </div>
+        </div>
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { Button } from './ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuShortcut,
+  DropdownMenuTrigger,
+} from './ui/dropdown-menu';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Open</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Open = () =&gt; &lt;div className=&quot;flex h-60 items-start&quot;&gt;
+  &lt;DropdownMenu open&gt;
+    &lt;DropdownMenuTrigger asChild&gt;
+      &lt;Button variant=&quot;outline&quot;&gt;Open menu&lt;/Button&gt;
+    &lt;/DropdownMenuTrigger&gt;
+    &lt;DropdownMenuContent className=&quot;w-56&quot; align=&quot;start&quot;&gt;
+      &lt;DropdownMenuLabel&gt;My account&lt;/DropdownMenuLabel&gt;
+      &lt;DropdownMenuGroup&gt;
+        &lt;DropdownMenuItem&gt;
+          Profile
+          &lt;DropdownMenuShortcut&gt;Shift+P&lt;/DropdownMenuShortcut&gt;
+        &lt;/DropdownMenuItem&gt;
+        &lt;DropdownMenuItem&gt;
+          Billing
+          &lt;DropdownMenuShortcut&gt;Shift+B&lt;/DropdownMenuShortcut&gt;
+        &lt;/DropdownMenuItem&gt;
+      &lt;/DropdownMenuGroup&gt;
+      &lt;DropdownMenuSeparator /&gt;
+      &lt;DropdownMenuItem variant=&quot;destructive&quot;&gt;Log out&lt;/DropdownMenuItem&gt;
+    &lt;/DropdownMenuContent&gt;
+  &lt;/DropdownMenu&gt;
+&lt;/div&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Closed</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Closed = () =&gt; &lt;div className=&quot;flex h-60 items-start&quot;&gt;
+  &lt;DropdownMenu defaultOpen={false}&gt;
+    &lt;DropdownMenuTrigger asChild&gt;
+      &lt;Button variant=&quot;outline&quot;&gt;Open menu&lt;/Button&gt;
+    &lt;/DropdownMenuTrigger&gt;
+    &lt;DropdownMenuContent className=&quot;w-56&quot; align=&quot;start&quot;&gt;
+      &lt;DropdownMenuLabel&gt;My account&lt;/DropdownMenuLabel&gt;
+      &lt;DropdownMenuGroup&gt;
+        &lt;DropdownMenuItem&gt;
+          Profile
+          &lt;DropdownMenuShortcut&gt;Shift+P&lt;/DropdownMenuShortcut&gt;
+        &lt;/DropdownMenuItem&gt;
+        &lt;DropdownMenuItem&gt;
+          Billing
+          &lt;DropdownMenuShortcut&gt;Shift+B&lt;/DropdownMenuShortcut&gt;
+        &lt;/DropdownMenuItem&gt;
+      &lt;/DropdownMenuGroup&gt;
+      &lt;DropdownMenuSeparator /&gt;
+      &lt;DropdownMenuItem variant=&quot;destructive&quot;&gt;Log out&lt;/DropdownMenuItem&gt;
+    &lt;/DropdownMenuContent&gt;
+  &lt;/DropdownMenu&gt;
+&lt;/div&gt;;</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
   id="shadcn-input"
   class="card 
   no-error
@@ -1789,8 +2090,8 @@ required?: boolean</code></pre>
       <h2><span class="status-dot dot-ok"></span> Input</h2>
       <div class="badges">
         <span class="badge">no API description</span>
-        <label for="c-12-shadcn-input-info" class="badge info as-toggle">1 info</label>
-        <label for="c-12-shadcn-input-stories" class="badge ok as-toggle">3 stories</label>
+        <label for="c-14-shadcn-input-info" class="badge info as-toggle">1 info</label>
+        <label for="c-14-shadcn-input-stories" class="badge ok as-toggle">3 stories</label>
         
         
       </div>
@@ -1803,8 +2104,8 @@ required?: boolean</code></pre>
 
   <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
   
-  <input id="c-12-shadcn-input-info" class="tg tg-info" type="checkbox" hidden />
-  <input id="c-12-shadcn-input-stories" class="tg tg-stories" type="checkbox" hidden />
+  <input id="c-14-shadcn-input-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-14-shadcn-input-stories" class="tg tg-stories" type="checkbox" hidden />
   
   
   
@@ -1883,9 +2184,9 @@ required?: boolean</code></pre>
     <div class="title">
       <h2><span class="status-dot dot-err"></span> Introduction</h2>
       <div class="badges">
-        <label for="c-13-introduction-err" class="badge err as-toggle">API error</label>
-        <label for="c-13-introduction-info" class="badge info as-toggle">1 info</label>
-        <label for="c-13-introduction-stories" class="badge ok as-toggle">1 story</label>
+        <label for="c-15-introduction-err" class="badge err as-toggle">API error</label>
+        <label for="c-15-introduction-info" class="badge info as-toggle">1 info</label>
+        <label for="c-15-introduction-stories" class="badge ok as-toggle">1 story</label>
         
         
       </div>
@@ -1897,9 +2198,9 @@ required?: boolean</code></pre>
   </div>
 
   <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
-  <input id="c-13-introduction-err" class="tg tg-err" type="checkbox" hidden />
-  <input id="c-13-introduction-info" class="tg tg-info" type="checkbox" hidden />
-  <input id="c-13-introduction-stories" class="tg tg-stories" type="checkbox" hidden />
+  <input id="c-15-introduction-err" class="tg tg-err" type="checkbox" hidden />
+  <input id="c-15-introduction-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-15-introduction-stories" class="tg tg-stories" type="checkbox" hidden />
   
   
   
@@ -2092,9 +2393,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './com
     <div class="title">
       <h2><span class="status-dot dot-ok"></span> Label</h2>
       <div class="badges">
-        <label for="c-14-shadcn-label-props" class="badge ok as-toggle">1 prop type</label>
-        <label for="c-14-shadcn-label-info" class="badge info as-toggle">1 info</label>
-        <label for="c-14-shadcn-label-stories" class="badge ok as-toggle">1 story</label>
+        <label for="c-16-shadcn-label-props" class="badge ok as-toggle">1 prop type</label>
+        <label for="c-16-shadcn-label-info" class="badge info as-toggle">1 info</label>
+        <label for="c-16-shadcn-label-stories" class="badge ok as-toggle">1 story</label>
         
         
       </div>
@@ -2107,11 +2408,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './com
 
   <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
   
-  <input id="c-14-shadcn-label-info" class="tg tg-info" type="checkbox" hidden />
-  <input id="c-14-shadcn-label-stories" class="tg tg-stories" type="checkbox" hidden />
+  <input id="c-16-shadcn-label-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-16-shadcn-label-stories" class="tg tg-stories" type="checkbox" hidden />
   
   
-  <input id="c-14-shadcn-label-props" class="tg tg-props" type="checkbox" hidden />
+  <input id="c-16-shadcn-label-props" class="tg tg-props" type="checkbox" hidden />
 
   <div class="panels">
     
@@ -2164,6 +2465,142 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './com
   </div>
 </article>
 <article
+  id="shadcn-popover"
+  class="card 
+  no-error
+  has-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="Popover">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-ok"></span> Popover</h2>
+      <div class="badges">
+        <label for="c-17-shadcn-popover-props" class="badge ok as-toggle">5 prop types</label>
+        <label for="c-17-shadcn-popover-info" class="badge info as-toggle">1 info</label>
+        <label for="c-17-shadcn-popover-stories" class="badge ok as-toggle">2 stories</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/components/Popover.stories.tsx">shadcn-popover · ./src/components/Popover.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  
+  <input id="c-17-shadcn-popover-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-17-shadcn-popover-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  <input id="c-17-shadcn-popover-props" class="tg tg-props" type="checkbox" hidden />
+
+  <div class="panels">
+    
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+        <div class="panel panel-props">
+          <div class="note ok">
+            <div class="row">
+              <span class="ex-name">Prop types <small>(react-component-meta)</small></span>
+              <span class="badge ok">5 prop types</span>
+            </div>
+            <pre><code>Component: src/components/ui/popover.tsx::Popover</code></pre>
+            <pre><code>Props:</code></pre>
+            <pre><code>children?: ReactNode
+
+defaultOpen?: boolean
+
+modal?: boolean
+
+onOpenChange?: (open: boolean) =&gt; void
+
+open?: boolean</code></pre>
+          </div>
+        </div>
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { Button } from './ui/button';
+import {
+  Popover,
+  PopoverContent,
+  PopoverDescription,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger,
+} from './ui/popover';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Open</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Open = () =&gt; &lt;div className=&quot;flex h-60 items-start justify-center&quot;&gt;
+  &lt;Popover open&gt;
+    &lt;PopoverTrigger asChild&gt;
+      &lt;Button variant=&quot;outline&quot;&gt;Open popover&lt;/Button&gt;
+    &lt;/PopoverTrigger&gt;
+    &lt;PopoverContent&gt;
+      &lt;PopoverHeader&gt;
+        &lt;PopoverTitle&gt;Dimensions&lt;/PopoverTitle&gt;
+        &lt;PopoverDescription&gt;Set the dimensions for the layer.&lt;/PopoverDescription&gt;
+      &lt;/PopoverHeader&gt;
+    &lt;/PopoverContent&gt;
+  &lt;/Popover&gt;
+&lt;/div&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Closed</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Closed = () =&gt; &lt;div className=&quot;flex h-60 items-start justify-center&quot;&gt;
+  &lt;Popover defaultOpen={false}&gt;
+    &lt;PopoverTrigger asChild&gt;
+      &lt;Button variant=&quot;outline&quot;&gt;Open popover&lt;/Button&gt;
+    &lt;/PopoverTrigger&gt;
+    &lt;PopoverContent&gt;
+      &lt;PopoverHeader&gt;
+        &lt;PopoverTitle&gt;Dimensions&lt;/PopoverTitle&gt;
+        &lt;PopoverDescription&gt;Set the dimensions for the layer.&lt;/PopoverDescription&gt;
+      &lt;/PopoverHeader&gt;
+    &lt;/PopoverContent&gt;
+  &lt;/Popover&gt;
+&lt;/div&gt;;</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
   id="screens-pricing"
   class="card 
   has-error
@@ -2178,9 +2615,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './com
     <div class="title">
       <h2><span class="status-dot dot-err"></span> Pricing</h2>
       <div class="badges">
-        <label for="c-15-screens-pricing-err" class="badge err as-toggle">API error</label>
-        <label for="c-15-screens-pricing-info" class="badge info as-toggle">2 infos</label>
-        <label for="c-15-screens-pricing-stories" class="badge err as-toggle">1/1 story errors</label>
+        <label for="c-18-screens-pricing-err" class="badge err as-toggle">API error</label>
+        <label for="c-18-screens-pricing-info" class="badge info as-toggle">2 infos</label>
+        <label for="c-18-screens-pricing-stories" class="badge err as-toggle">1/1 story errors</label>
         
         
       </div>
@@ -2192,9 +2629,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './com
   </div>
 
   <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
-  <input id="c-15-screens-pricing-err" class="tg tg-err" type="checkbox" hidden />
-  <input id="c-15-screens-pricing-info" class="tg tg-info" type="checkbox" hidden />
-  <input id="c-15-screens-pricing-stories" class="tg tg-stories" type="checkbox" hidden />
+  <input id="c-18-screens-pricing-err" class="tg tg-err" type="checkbox" hidden />
+  <input id="c-18-screens-pricing-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-18-screens-pricing-stories" class="tg tg-stories" type="checkbox" hidden />
   
   
   
@@ -2838,9 +3275,9 @@ export const Default = {
     <div class="title">
       <h2><span class="status-dot dot-ok"></span> Progress</h2>
       <div class="badges">
-        <label for="c-16-shadcn-progress-props" class="badge ok as-toggle">4 prop types</label>
-        <label for="c-16-shadcn-progress-info" class="badge info as-toggle">1 info</label>
-        <label for="c-16-shadcn-progress-stories" class="badge ok as-toggle">2 stories</label>
+        <label for="c-19-shadcn-progress-props" class="badge ok as-toggle">4 prop types</label>
+        <label for="c-19-shadcn-progress-info" class="badge info as-toggle">1 info</label>
+        <label for="c-19-shadcn-progress-stories" class="badge ok as-toggle">2 stories</label>
         
         
       </div>
@@ -2853,11 +3290,11 @@ export const Default = {
 
   <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
   
-  <input id="c-16-shadcn-progress-info" class="tg tg-info" type="checkbox" hidden />
-  <input id="c-16-shadcn-progress-stories" class="tg tg-stories" type="checkbox" hidden />
+  <input id="c-19-shadcn-progress-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-19-shadcn-progress-stories" class="tg tg-stories" type="checkbox" hidden />
   
   
-  <input id="c-16-shadcn-progress-props" class="tg tg-props" type="checkbox" hidden />
+  <input id="c-19-shadcn-progress-props" class="tg tg-props" type="checkbox" hidden />
 
   <div class="panels">
     
@@ -2926,6 +3363,162 @@ value?: number | null | undefined</code></pre>
   </div>
 </article>
 <article
+  id="shadcn-select"
+  class="card 
+  no-error
+  has-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="Select">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-ok"></span> Select</h2>
+      <div class="badges">
+        <label for="c-20-shadcn-select-props" class="badge ok as-toggle">13 prop types</label>
+        <label for="c-20-shadcn-select-info" class="badge info as-toggle">1 info</label>
+        <label for="c-20-shadcn-select-stories" class="badge ok as-toggle">2 stories</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/components/Select.stories.tsx">shadcn-select · ./src/components/Select.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  
+  <input id="c-20-shadcn-select-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-20-shadcn-select-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  <input id="c-20-shadcn-select-props" class="tg tg-props" type="checkbox" hidden />
+
+  <div class="panels">
+    
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+        <div class="panel panel-props">
+          <div class="note ok">
+            <div class="row">
+              <span class="ex-name">Prop types <small>(react-component-meta)</small></span>
+              <span class="badge ok">13 prop types</span>
+            </div>
+            <pre><code>Component: src/components/ui/select.tsx::Select</code></pre>
+            <pre><code>Props:</code></pre>
+            <pre><code>autoComplete?: string
+
+children?: ReactNode
+
+defaultOpen?: boolean
+
+defaultValue?: string
+
+dir?: &quot;ltr&quot; | &quot;rtl&quot;
+
+disabled?: boolean
+
+form?: string
+
+name?: string
+
+onOpenChange?: (open: boolean) =&gt; void
+
+onValueChange?: (value: string) =&gt; void
+
+open?: boolean
+
+required?: boolean
+
+value?: string</code></pre>
+          </div>
+        </div>
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from './ui/select';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Open</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Open = () =&gt; &lt;div className=&quot;flex h-72 items-start&quot;&gt;
+  &lt;Select defaultValue=&quot;banana&quot; open&gt;
+    &lt;SelectTrigger className=&quot;w-[180px]&quot; aria-label=&quot;Fruit&quot;&gt;
+      &lt;SelectValue placeholder=&quot;Select a fruit&quot; /&gt;
+    &lt;/SelectTrigger&gt;
+    &lt;SelectContent&gt;
+      &lt;SelectGroup&gt;
+        &lt;SelectLabel&gt;Fruits&lt;/SelectLabel&gt;
+        &lt;SelectItem value=&quot;apple&quot;&gt;Apple&lt;/SelectItem&gt;
+        &lt;SelectItem value=&quot;banana&quot;&gt;Banana&lt;/SelectItem&gt;
+        &lt;SelectItem value=&quot;blueberry&quot;&gt;Blueberry&lt;/SelectItem&gt;
+      &lt;/SelectGroup&gt;
+    &lt;/SelectContent&gt;
+  &lt;/Select&gt;
+&lt;/div&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Closed</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Closed = () =&gt; &lt;div className=&quot;flex h-72 items-start&quot;&gt;
+  &lt;Select defaultValue=&quot;banana&quot; defaultOpen={false}&gt;
+    &lt;SelectTrigger className=&quot;w-[180px]&quot; aria-label=&quot;Fruit&quot;&gt;
+      &lt;SelectValue placeholder=&quot;Select a fruit&quot; /&gt;
+    &lt;/SelectTrigger&gt;
+    &lt;SelectContent&gt;
+      &lt;SelectGroup&gt;
+        &lt;SelectLabel&gt;Fruits&lt;/SelectLabel&gt;
+        &lt;SelectItem value=&quot;apple&quot;&gt;Apple&lt;/SelectItem&gt;
+        &lt;SelectItem value=&quot;banana&quot;&gt;Banana&lt;/SelectItem&gt;
+        &lt;SelectItem value=&quot;blueberry&quot;&gt;Blueberry&lt;/SelectItem&gt;
+      &lt;/SelectGroup&gt;
+    &lt;/SelectContent&gt;
+  &lt;/Select&gt;
+&lt;/div&gt;;</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
   id="shadcn-separator"
   class="card 
   no-error
@@ -2940,9 +3533,9 @@ value?: number | null | undefined</code></pre>
     <div class="title">
       <h2><span class="status-dot dot-ok"></span> Separator</h2>
       <div class="badges">
-        <label for="c-17-shadcn-separator-props" class="badge ok as-toggle">3 prop types</label>
-        <label for="c-17-shadcn-separator-info" class="badge info as-toggle">1 info</label>
-        <label for="c-17-shadcn-separator-stories" class="badge ok as-toggle">1 story</label>
+        <label for="c-21-shadcn-separator-props" class="badge ok as-toggle">3 prop types</label>
+        <label for="c-21-shadcn-separator-info" class="badge info as-toggle">1 info</label>
+        <label for="c-21-shadcn-separator-stories" class="badge ok as-toggle">1 story</label>
         
         
       </div>
@@ -2955,11 +3548,11 @@ value?: number | null | undefined</code></pre>
 
   <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
   
-  <input id="c-17-shadcn-separator-info" class="tg tg-info" type="checkbox" hidden />
-  <input id="c-17-shadcn-separator-stories" class="tg tg-stories" type="checkbox" hidden />
+  <input id="c-21-shadcn-separator-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-21-shadcn-separator-stories" class="tg tg-stories" type="checkbox" hidden />
   
   
-  <input id="c-17-shadcn-separator-props" class="tg tg-props" type="checkbox" hidden />
+  <input id="c-21-shadcn-separator-props" class="tg tg-props" type="checkbox" hidden />
 
   <div class="panels">
     
@@ -3037,9 +3630,9 @@ orientation?: &quot;horizontal&quot; | &quot;vertical&quot; = &quot;horizontal&q
     <div class="title">
       <h2><span class="status-dot dot-err"></span> Settings</h2>
       <div class="badges">
-        <label for="c-18-screens-settings-err" class="badge err as-toggle">API error</label>
-        <label for="c-18-screens-settings-info" class="badge info as-toggle">2 infos</label>
-        <label for="c-18-screens-settings-stories" class="badge err as-toggle">1/1 story errors</label>
+        <label for="c-22-screens-settings-err" class="badge err as-toggle">API error</label>
+        <label for="c-22-screens-settings-info" class="badge info as-toggle">2 infos</label>
+        <label for="c-22-screens-settings-stories" class="badge err as-toggle">1/1 story errors</label>
         
         
       </div>
@@ -3051,9 +3644,9 @@ orientation?: &quot;horizontal&quot; | &quot;vertical&quot; = &quot;horizontal&q
   </div>
 
   <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
-  <input id="c-18-screens-settings-err" class="tg tg-err" type="checkbox" hidden />
-  <input id="c-18-screens-settings-info" class="tg tg-info" type="checkbox" hidden />
-  <input id="c-18-screens-settings-stories" class="tg tg-stories" type="checkbox" hidden />
+  <input id="c-22-screens-settings-err" class="tg tg-err" type="checkbox" hidden />
+  <input id="c-22-screens-settings-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-22-screens-settings-stories" class="tg tg-stories" type="checkbox" hidden />
   
   
   
@@ -3449,9 +4042,9 @@ export const Default = {
     <div class="title">
       <h2><span class="status-dot dot-err"></span> Signin</h2>
       <div class="badges">
-        <label for="c-19-screens-sign-in-err" class="badge err as-toggle">API error</label>
-        <label for="c-19-screens-sign-in-info" class="badge info as-toggle">2 infos</label>
-        <label for="c-19-screens-sign-in-stories" class="badge err as-toggle">1/1 story errors</label>
+        <label for="c-23-screens-sign-in-err" class="badge err as-toggle">API error</label>
+        <label for="c-23-screens-sign-in-info" class="badge info as-toggle">2 infos</label>
+        <label for="c-23-screens-sign-in-stories" class="badge err as-toggle">1/1 story errors</label>
         
         
       </div>
@@ -3463,9 +4056,9 @@ export const Default = {
   </div>
 
   <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
-  <input id="c-19-screens-sign-in-err" class="tg tg-err" type="checkbox" hidden />
-  <input id="c-19-screens-sign-in-info" class="tg tg-info" type="checkbox" hidden />
-  <input id="c-19-screens-sign-in-stories" class="tg tg-stories" type="checkbox" hidden />
+  <input id="c-23-screens-sign-in-err" class="tg tg-err" type="checkbox" hidden />
+  <input id="c-23-screens-sign-in-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-23-screens-sign-in-stories" class="tg tg-stories" type="checkbox" hidden />
   
   
   
@@ -3819,9 +4412,9 @@ export const Default = {
     <div class="title">
       <h2><span class="status-dot dot-ok"></span> Switch</h2>
       <div class="badges">
-        <label for="c-20-shadcn-switch-props" class="badge ok as-toggle">6 prop types</label>
-        <label for="c-20-shadcn-switch-info" class="badge info as-toggle">1 info</label>
-        <label for="c-20-shadcn-switch-stories" class="badge ok as-toggle">3 stories</label>
+        <label for="c-24-shadcn-switch-props" class="badge ok as-toggle">6 prop types</label>
+        <label for="c-24-shadcn-switch-info" class="badge info as-toggle">1 info</label>
+        <label for="c-24-shadcn-switch-stories" class="badge ok as-toggle">3 stories</label>
         
         
       </div>
@@ -3834,11 +4427,11 @@ export const Default = {
 
   <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
   
-  <input id="c-20-shadcn-switch-info" class="tg tg-info" type="checkbox" hidden />
-  <input id="c-20-shadcn-switch-stories" class="tg tg-stories" type="checkbox" hidden />
+  <input id="c-24-shadcn-switch-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-24-shadcn-switch-stories" class="tg tg-stories" type="checkbox" hidden />
   
   
-  <input id="c-20-shadcn-switch-props" class="tg tg-props" type="checkbox" hidden />
+  <input id="c-24-shadcn-switch-props" class="tg tg-props" type="checkbox" hidden />
 
   <div class="panels">
     
@@ -3936,8 +4529,8 @@ size?: &quot;sm&quot; | &quot;default&quot; = &quot;default&quot;</code></pre>
       <h2><span class="status-dot dot-ok"></span> Textarea</h2>
       <div class="badges">
         <span class="badge">no API description</span>
-        <label for="c-21-shadcn-textarea-info" class="badge info as-toggle">1 info</label>
-        <label for="c-21-shadcn-textarea-stories" class="badge ok as-toggle">2 stories</label>
+        <label for="c-25-shadcn-textarea-info" class="badge info as-toggle">1 info</label>
+        <label for="c-25-shadcn-textarea-stories" class="badge ok as-toggle">2 stories</label>
         
         
       </div>
@@ -3950,8 +4543,8 @@ size?: &quot;sm&quot; | &quot;default&quot; = &quot;default&quot;</code></pre>
 
   <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
   
-  <input id="c-21-shadcn-textarea-info" class="tg tg-info" type="checkbox" hidden />
-  <input id="c-21-shadcn-textarea-stories" class="tg tg-stories" type="checkbox" hidden />
+  <input id="c-25-shadcn-textarea-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-25-shadcn-textarea-stories" class="tg tg-stories" type="checkbox" hidden />
   
   
   
@@ -3998,6 +4591,138 @@ size?: &quot;sm&quot; | &quot;default&quot; = &quot;default&quot;</code></pre>
               
               
               <pre><code>const Disabled = () =&gt; &lt;Textarea placeholder=&quot;Write a message&quot; disabled /&gt;;</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  id="shadcn-tooltip"
+  class="card 
+  no-error
+  has-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="Tooltip">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-ok"></span> Tooltip</h2>
+      <div class="badges">
+        <label for="c-26-shadcn-tooltip-props" class="badge ok as-toggle">6 prop types</label>
+        <label for="c-26-shadcn-tooltip-info" class="badge info as-toggle">1 info</label>
+        <label for="c-26-shadcn-tooltip-stories" class="badge ok as-toggle">2 stories</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/components/Tooltip.stories.tsx">shadcn-tooltip · ./src/components/Tooltip.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  
+  <input id="c-26-shadcn-tooltip-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-26-shadcn-tooltip-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  <input id="c-26-shadcn-tooltip-props" class="tg tg-props" type="checkbox" hidden />
+
+  <div class="panels">
+    
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+        <div class="panel panel-props">
+          <div class="note ok">
+            <div class="row">
+              <span class="ex-name">Prop types <small>(react-component-meta)</small></span>
+              <span class="badge ok">6 prop types</span>
+            </div>
+            <pre><code>Component: src/components/ui/tooltip.tsx::Tooltip</code></pre>
+            <pre><code>Props:</code></pre>
+            <pre><code>children?: ReactNode
+
+defaultOpen?: boolean
+
+/**
+ * The duration from when the pointer enters the trigger until the tooltip gets opened. This will
+ * override the prop with the same name passed to Provider.
+ */
+delayDuration?: number = 700
+
+/**
+ * When `true`, trying to hover the content will result in the tooltip closing as the pointer leaves the trigger.
+ */
+disableHoverableContent?: boolean = false
+
+onOpenChange?: (open: boolean) =&gt; void
+
+open?: boolean</code></pre>
+          </div>
+        </div>
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { Button } from './ui/button';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './ui/tooltip';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Open</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Open = () =&gt; &lt;TooltipProvider&gt;
+  &lt;div className=&quot;flex h-24 items-end justify-center&quot;&gt;
+    &lt;Tooltip open&gt;
+      &lt;TooltipTrigger asChild&gt;
+        &lt;Button variant=&quot;outline&quot;&gt;Hover&lt;/Button&gt;
+      &lt;/TooltipTrigger&gt;
+      &lt;TooltipContent&gt;Add to library&lt;/TooltipContent&gt;
+    &lt;/Tooltip&gt;
+  &lt;/div&gt;
+&lt;/TooltipProvider&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Closed</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Closed = () =&gt; &lt;TooltipProvider&gt;
+  &lt;div className=&quot;flex h-24 items-end justify-center&quot;&gt;
+    &lt;Tooltip defaultOpen={false}&gt;
+      &lt;TooltipTrigger asChild&gt;
+        &lt;Button variant=&quot;outline&quot;&gt;Hover&lt;/Button&gt;
+      &lt;/TooltipTrigger&gt;
+      &lt;TooltipContent&gt;Add to library&lt;/TooltipContent&gt;
+    &lt;/Tooltip&gt;
+  &lt;/div&gt;
+&lt;/TooltipProvider&gt;;</code></pre>
               
             </div>
         </div>

@@ -1,0 +1,65 @@
+{
+  "components": {
+    "shadcn-tooltip": {
+      "id": "shadcn-tooltip",
+      "name": "Tooltip",
+      "path": "./src/components/Tooltip.stories.tsx",
+      "import": "import { Button } from './ui/button';\nimport { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './ui/tooltip';",
+      "stories": {
+        "shadcn-tooltip--open": {
+          "id": "shadcn-tooltip--open",
+          "name": "Open",
+          "snippet": "const Open = () => <TooltipProvider>\n  <div className=\"flex h-24 items-end justify-center\">\n    <Tooltip open>\n      <TooltipTrigger asChild>\n        <Button variant=\"outline\">Hover</Button>\n      </TooltipTrigger>\n      <TooltipContent>Add to library</TooltipContent>\n    </Tooltip>\n  </div>\n</TooltipProvider>;",
+          "template": [
+            "const Open = () => <TooltipProvider>\n  <div className=\"flex h-24 items-end justify-center\">\n    <Tooltip",
+            {
+              "kind": "attr",
+              "arg": "open",
+              "text": " open",
+              "space": " "
+            },
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "open",
+                "children"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            ">\n      <TooltipTrigger asChild>\n        <Button variant=\"outline\">Hover</Button>\n      </TooltipTrigger>\n      <TooltipContent>Add to library</TooltipContent>\n    </Tooltip>\n  </div>\n</TooltipProvider>;"
+          ]
+        },
+        "shadcn-tooltip--closed": {
+          "id": "shadcn-tooltip--closed",
+          "name": "Closed",
+          "snippet": "const Closed = () => <TooltipProvider>\n  <div className=\"flex h-24 items-end justify-center\">\n    <Tooltip defaultOpen={false}>\n      <TooltipTrigger asChild>\n        <Button variant=\"outline\">Hover</Button>\n      </TooltipTrigger>\n      <TooltipContent>Add to library</TooltipContent>\n    </Tooltip>\n  </div>\n</TooltipProvider>;",
+          "template": [
+            "const Closed = () => <TooltipProvider>\n  <div className=\"flex h-24 items-end justify-center\">\n    <Tooltip",
+            {
+              "kind": "attr",
+              "arg": "defaultOpen",
+              "text": " defaultOpen={false}",
+              "space": " "
+            },
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "defaultOpen",
+                "children"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            ">\n      <TooltipTrigger asChild>\n        <Button variant=\"outline\">Hover</Button>\n      </TooltipTrigger>\n      <TooltipContent>Add to library</TooltipContent>\n    </Tooltip>\n  </div>\n</TooltipProvider>;"
+          ]
+        }
+      }
+    }
+  },
+  "nonManifestStories": {}
+}

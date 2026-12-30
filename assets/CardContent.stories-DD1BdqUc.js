@@ -1,1 +1,0 @@
-import{n as e}from"./rolldown-runtime-Dxh6kD9_.js";import{n as t,s as n}from"./card-CWm9EB6O.js";var r,i,a;function o(){return(o=e((()=>{n(),r={title:`shadcn/Card Content`,component:t,args:{children:`Card content`}},i={},a=[`Default`]})))()}o();export{i as Default,a as __namedExportsOrder,r as default};

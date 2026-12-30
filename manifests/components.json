@@ -161,6 +161,26 @@
         "$ref": "../services/core/story-docs/shadcn-checkbox.json#/components/shadcn-checkbox"
       }
     },
+    "shadcn-dialog": {
+      "id": "shadcn-dialog",
+      "name": "Dialog",
+      "docgen": {
+        "$ref": "../services/core/docgen/shadcn-dialog.json#/components/shadcn-dialog"
+      },
+      "stories": {
+        "$ref": "../services/core/story-docs/shadcn-dialog.json#/components/shadcn-dialog"
+      }
+    },
+    "shadcn-dropdown-menu": {
+      "id": "shadcn-dropdown-menu",
+      "name": "DropdownMenu",
+      "docgen": {
+        "$ref": "../services/core/docgen/shadcn-dropdown-menu.json#/components/shadcn-dropdown-menu"
+      },
+      "stories": {
+        "$ref": "../services/core/story-docs/shadcn-dropdown-menu.json#/components/shadcn-dropdown-menu"
+      }
+    },
     "shadcn-input": {
       "id": "shadcn-input",
       "name": "Input",
@@ -181,6 +201,16 @@
         "$ref": "../services/core/story-docs/shadcn-label.json#/components/shadcn-label"
       }
     },
+    "shadcn-popover": {
+      "id": "shadcn-popover",
+      "name": "Popover",
+      "docgen": {
+        "$ref": "../services/core/docgen/shadcn-popover.json#/components/shadcn-popover"
+      },
+      "stories": {
+        "$ref": "../services/core/story-docs/shadcn-popover.json#/components/shadcn-popover"
+      }
+    },
     "shadcn-progress": {
       "id": "shadcn-progress",
       "name": "Progress",
@@ -189,6 +219,16 @@
       },
       "stories": {
         "$ref": "../services/core/story-docs/shadcn-progress.json#/components/shadcn-progress"
+      }
+    },
+    "shadcn-select": {
+      "id": "shadcn-select",
+      "name": "Select",
+      "docgen": {
+        "$ref": "../services/core/docgen/shadcn-select.json#/components/shadcn-select"
+      },
+      "stories": {
+        "$ref": "../services/core/story-docs/shadcn-select.json#/components/shadcn-select"
       }
     },
     "shadcn-separator": {
@@ -219,6 +259,16 @@
       },
       "stories": {
         "$ref": "../services/core/story-docs/shadcn-textarea.json#/components/shadcn-textarea"
+      }
+    },
+    "shadcn-tooltip": {
+      "id": "shadcn-tooltip",
+      "name": "Tooltip",
+      "docgen": {
+        "$ref": "../services/core/docgen/shadcn-tooltip.json#/components/shadcn-tooltip"
+      },
+      "stories": {
+        "$ref": "../services/core/story-docs/shadcn-tooltip.json#/components/shadcn-tooltip"
       }
     }
   },

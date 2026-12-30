@@ -1,0 +1,227 @@
+{
+  "components": {
+    "shadcn-dropdown-menu": {
+      "id": "shadcn-dropdown-menu",
+      "path": "./src/components/DropdownMenu.stories.tsx",
+      "name": "DropdownMenu",
+      "jsDocTags": {},
+      "reactComponentMeta": {
+        "displayName": "DropdownMenu",
+        "exportName": "DropdownMenu",
+        "filePath": "src/components/ui/dropdown-menu.tsx",
+        "props": {
+          "children": {
+            "name": "children",
+            "required": false,
+            "type": {
+              "name": "ReactNode"
+            },
+            "description": "",
+            "defaultValue": null,
+            "parent": {
+              "name": "DropdownMenuProps",
+              "fileName": "../../node_modules/@radix-ui/react-dropdown-menu/dist/dropdown-menu.d.mts"
+            },
+            "declarations": [
+              {
+                "name": "DropdownMenuProps",
+                "fileName": "../../node_modules/@radix-ui/react-dropdown-menu/dist/dropdown-menu.d.mts"
+              }
+            ]
+          },
+          "dir": {
+            "name": "dir",
+            "required": false,
+            "type": {
+              "name": "enum",
+              "raw": "\"ltr\" | \"rtl\"",
+              "value": [
+                {
+                  "value": "\"ltr\""
+                },
+                {
+                  "value": "\"rtl\""
+                }
+              ]
+            },
+            "description": "",
+            "defaultValue": null,
+            "parent": {
+              "name": "DropdownMenuProps",
+              "fileName": "../../node_modules/@radix-ui/react-dropdown-menu/dist/dropdown-menu.d.mts"
+            },
+            "declarations": [
+              {
+                "name": "DropdownMenuProps",
+                "fileName": "../../node_modules/@radix-ui/react-dropdown-menu/dist/dropdown-menu.d.mts"
+              }
+            ]
+          },
+          "open": {
+            "name": "open",
+            "required": false,
+            "type": {
+              "name": "boolean"
+            },
+            "description": "",
+            "defaultValue": null,
+            "parent": {
+              "name": "DropdownMenuProps",
+              "fileName": "../../node_modules/@radix-ui/react-dropdown-menu/dist/dropdown-menu.d.mts"
+            },
+            "declarations": [
+              {
+                "name": "DropdownMenuProps",
+                "fileName": "../../node_modules/@radix-ui/react-dropdown-menu/dist/dropdown-menu.d.mts"
+              }
+            ]
+          },
+          "defaultOpen": {
+            "name": "defaultOpen",
+            "required": false,
+            "type": {
+              "name": "boolean"
+            },
+            "description": "",
+            "defaultValue": null,
+            "parent": {
+              "name": "DropdownMenuProps",
+              "fileName": "../../node_modules/@radix-ui/react-dropdown-menu/dist/dropdown-menu.d.mts"
+            },
+            "declarations": [
+              {
+                "name": "DropdownMenuProps",
+                "fileName": "../../node_modules/@radix-ui/react-dropdown-menu/dist/dropdown-menu.d.mts"
+              }
+            ]
+          },
+          "onOpenChange": {
+            "name": "onOpenChange",
+            "required": false,
+            "type": {
+              "name": "(open: boolean) => void"
+            },
+            "description": "",
+            "defaultValue": null,
+            "parent": {
+              "name": "DropdownMenuProps",
+              "fileName": "../../node_modules/@radix-ui/react-dropdown-menu/dist/dropdown-menu.d.mts"
+            },
+            "declarations": [
+              {
+                "name": "DropdownMenuProps",
+                "fileName": "../../node_modules/@radix-ui/react-dropdown-menu/dist/dropdown-menu.d.mts"
+              }
+            ]
+          },
+          "modal": {
+            "name": "modal",
+            "required": false,
+            "type": {
+              "name": "boolean"
+            },
+            "description": "",
+            "defaultValue": null,
+            "parent": {
+              "name": "DropdownMenuProps",
+              "fileName": "../../node_modules/@radix-ui/react-dropdown-menu/dist/dropdown-menu.d.mts"
+            },
+            "declarations": [
+              {
+                "name": "DropdownMenuProps",
+                "fileName": "../../node_modules/@radix-ui/react-dropdown-menu/dist/dropdown-menu.d.mts"
+              }
+            ]
+          }
+        }
+      },
+      "argTypes": {
+        "children": {
+          "name": "children",
+          "description": "",
+          "type": {
+            "required": false,
+            "name": "other",
+            "value": "ReactNode"
+          },
+          "table": {
+            "type": {
+              "summary": "ReactNode"
+            }
+          }
+        },
+        "dir": {
+          "name": "dir",
+          "description": "",
+          "type": {
+            "required": false,
+            "raw": "\"ltr\" | \"rtl\"",
+            "name": "enum",
+            "value": [
+              "ltr",
+              "rtl"
+            ]
+          },
+          "table": {
+            "type": {
+              "summary": "\"ltr\" | \"rtl\""
+            }
+          }
+        },
+        "open": {
+          "name": "open",
+          "description": "",
+          "type": {
+            "required": false,
+            "name": "boolean"
+          },
+          "table": {
+            "type": {
+              "summary": "boolean"
+            }
+          }
+        },
+        "defaultOpen": {
+          "name": "defaultOpen",
+          "description": "",
+          "type": {
+            "required": false,
+            "name": "boolean"
+          },
+          "table": {
+            "type": {
+              "summary": "boolean"
+            }
+          }
+        },
+        "onOpenChange": {
+          "name": "onOpenChange",
+          "description": "",
+          "type": {
+            "required": false,
+            "name": "function",
+            "value": "(open: boolean) => void"
+          },
+          "table": {
+            "type": {
+              "summary": "(open: boolean) => void"
+            }
+          }
+        },
+        "modal": {
+          "name": "modal",
+          "description": "",
+          "type": {
+            "required": false,
+            "name": "boolean"
+          },
+          "table": {
+            "type": {
+              "summary": "boolean"
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "components": {
+    "shadcn-dropdown-menu": {
+      "id": "shadcn-dropdown-menu",
+      "name": "DropdownMenu",
+      "path": "./src/components/DropdownMenu.stories.tsx",
+      "import": "import { Button } from './ui/button';\nimport {\n  DropdownMenu,\n  DropdownMenuContent,\n  DropdownMenuGroup,\n  DropdownMenuItem,\n  DropdownMenuLabel,\n  DropdownMenuSeparator,\n  DropdownMenuShortcut,\n  DropdownMenuTrigger,\n} from './ui/dropdown-menu';",
+      "stories": {
+        "shadcn-dropdown-menu--open": {
+          "id": "shadcn-dropdown-menu--open",
+          "name": "Open",
+          "snippet": "const Open = () => <div className=\"flex h-60 items-start\">\n  <DropdownMenu open>\n    <DropdownMenuTrigger asChild>\n      <Button variant=\"outline\">Open menu</Button>\n    </DropdownMenuTrigger>\n    <DropdownMenuContent className=\"w-56\" align=\"start\">\n      <DropdownMenuLabel>My account</DropdownMenuLabel>\n      <DropdownMenuGroup>\n        <DropdownMenuItem>\n          Profile\n          <DropdownMenuShortcut>Shift+P</DropdownMenuShortcut>\n        </DropdownMenuItem>\n        <DropdownMenuItem>\n          Billing\n          <DropdownMenuShortcut>Shift+B</DropdownMenuShortcut>\n        </DropdownMenuItem>\n      </DropdownMenuGroup>\n      <DropdownMenuSeparator />\n      <DropdownMenuItem variant=\"destructive\">Log out</DropdownMenuItem>\n    </DropdownMenuContent>\n  </DropdownMenu>\n</div>;",
+          "template": [
+            "const Open = () => <div className=\"flex h-60 items-start\">\n  <DropdownMenu",
+            {
+              "kind": "attr",
+              "arg": "open",
+              "text": " open",
+              "space": " "
+            },
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "open",
+                "children"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            ">\n    <DropdownMenuTrigger asChild>\n      <Button variant=\"outline\">Open menu</Button>\n    </DropdownMenuTrigger>\n    <DropdownMenuContent className=\"w-56\" align=\"start\">\n      <DropdownMenuLabel>My account</DropdownMenuLabel>\n      <DropdownMenuGroup>\n        <DropdownMenuItem>\n          Profile\n          <DropdownMenuShortcut>Shift+P</DropdownMenuShortcut>\n        </DropdownMenuItem>\n        <DropdownMenuItem>\n          Billing\n          <DropdownMenuShortcut>Shift+B</DropdownMenuShortcut>\n        </DropdownMenuItem>\n      </DropdownMenuGroup>\n      <DropdownMenuSeparator />\n      <DropdownMenuItem variant=\"destructive\">Log out</DropdownMenuItem>\n    </DropdownMenuContent>\n  </DropdownMenu>\n</div>;"
+          ]
+        },
+        "shadcn-dropdown-menu--closed": {
+          "id": "shadcn-dropdown-menu--closed",
+          "name": "Closed",
+          "snippet": "const Closed = () => <div className=\"flex h-60 items-start\">\n  <DropdownMenu defaultOpen={false}>\n    <DropdownMenuTrigger asChild>\n      <Button variant=\"outline\">Open menu</Button>\n    </DropdownMenuTrigger>\n    <DropdownMenuContent className=\"w-56\" align=\"start\">\n      <DropdownMenuLabel>My account</DropdownMenuLabel>\n      <DropdownMenuGroup>\n        <DropdownMenuItem>\n          Profile\n          <DropdownMenuShortcut>Shift+P</DropdownMenuShortcut>\n        </DropdownMenuItem>\n        <DropdownMenuItem>\n          Billing\n          <DropdownMenuShortcut>Shift+B</DropdownMenuShortcut>\n        </DropdownMenuItem>\n      </DropdownMenuGroup>\n      <DropdownMenuSeparator />\n      <DropdownMenuItem variant=\"destructive\">Log out</DropdownMenuItem>\n    </DropdownMenuContent>\n  </DropdownMenu>\n</div>;",
+          "template": [
+            "const Closed = () => <div className=\"flex h-60 items-start\">\n  <DropdownMenu",
+            {
+              "kind": "attr",
+              "arg": "defaultOpen",
+              "text": " defaultOpen={false}",
+              "space": " "
+            },
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "defaultOpen",
+                "children"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            ">\n    <DropdownMenuTrigger asChild>\n      <Button variant=\"outline\">Open menu</Button>\n    </DropdownMenuTrigger>\n    <DropdownMenuContent className=\"w-56\" align=\"start\">\n      <DropdownMenuLabel>My account</DropdownMenuLabel>\n      <DropdownMenuGroup>\n        <DropdownMenuItem>\n          Profile\n          <DropdownMenuShortcut>Shift+P</DropdownMenuShortcut>\n        </DropdownMenuItem>\n        <DropdownMenuItem>\n          Billing\n          <DropdownMenuShortcut>Shift+B</DropdownMenuShortcut>\n        </DropdownMenuItem>\n      </DropdownMenuGroup>\n      <DropdownMenuSeparator />\n      <DropdownMenuItem variant=\"destructive\">Log out</DropdownMenuItem>\n    </DropdownMenuContent>\n  </DropdownMenu>\n</div>;"
+          ]
+        }
+      }
+    }
+  },
+  "nonManifestStories": {}
+}

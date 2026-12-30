@@ -1,0 +1,79 @@
+{
+  "components": {
+    "shadcn-select": {
+      "id": "shadcn-select",
+      "name": "Select",
+      "path": "./src/components/Select.stories.tsx",
+      "import": "import {\n  Select,\n  SelectContent,\n  SelectGroup,\n  SelectItem,\n  SelectLabel,\n  SelectTrigger,\n  SelectValue,\n} from './ui/select';",
+      "stories": {
+        "shadcn-select--open": {
+          "id": "shadcn-select--open",
+          "name": "Open",
+          "snippet": "const Open = () => <div className=\"flex h-72 items-start\">\n  <Select defaultValue=\"banana\" open>\n    <SelectTrigger className=\"w-[180px]\" aria-label=\"Fruit\">\n      <SelectValue placeholder=\"Select a fruit\" />\n    </SelectTrigger>\n    <SelectContent>\n      <SelectGroup>\n        <SelectLabel>Fruits</SelectLabel>\n        <SelectItem value=\"apple\">Apple</SelectItem>\n        <SelectItem value=\"banana\">Banana</SelectItem>\n        <SelectItem value=\"blueberry\">Blueberry</SelectItem>\n      </SelectGroup>\n    </SelectContent>\n  </Select>\n</div>;",
+          "template": [
+            "const Open = () => <div className=\"flex h-72 items-start\">\n  <Select",
+            {
+              "kind": "attr",
+              "arg": "defaultValue",
+              "text": " defaultValue=\"banana\"",
+              "space": " "
+            },
+            {
+              "kind": "attr",
+              "arg": "open",
+              "text": " open",
+              "space": " "
+            },
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "defaultValue",
+                "open",
+                "children"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            ">\n    <SelectTrigger className=\"w-[180px]\" aria-label=\"Fruit\">\n      <SelectValue placeholder=\"Select a fruit\" />\n    </SelectTrigger>\n    <SelectContent>\n      <SelectGroup>\n        <SelectLabel>Fruits</SelectLabel>\n        <SelectItem value=\"apple\">Apple</SelectItem>\n        <SelectItem value=\"banana\">Banana</SelectItem>\n        <SelectItem value=\"blueberry\">Blueberry</SelectItem>\n      </SelectGroup>\n    </SelectContent>\n  </Select>\n</div>;"
+          ]
+        },
+        "shadcn-select--closed": {
+          "id": "shadcn-select--closed",
+          "name": "Closed",
+          "snippet": "const Closed = () => <div className=\"flex h-72 items-start\">\n  <Select defaultValue=\"banana\" defaultOpen={false}>\n    <SelectTrigger className=\"w-[180px]\" aria-label=\"Fruit\">\n      <SelectValue placeholder=\"Select a fruit\" />\n    </SelectTrigger>\n    <SelectContent>\n      <SelectGroup>\n        <SelectLabel>Fruits</SelectLabel>\n        <SelectItem value=\"apple\">Apple</SelectItem>\n        <SelectItem value=\"banana\">Banana</SelectItem>\n        <SelectItem value=\"blueberry\">Blueberry</SelectItem>\n      </SelectGroup>\n    </SelectContent>\n  </Select>\n</div>;",
+          "template": [
+            "const Closed = () => <div className=\"flex h-72 items-start\">\n  <Select",
+            {
+              "kind": "attr",
+              "arg": "defaultValue",
+              "text": " defaultValue=\"banana\"",
+              "space": " "
+            },
+            {
+              "kind": "attr",
+              "arg": "defaultOpen",
+              "text": " defaultOpen={false}",
+              "space": " "
+            },
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "defaultValue",
+                "defaultOpen",
+                "children"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            ">\n    <SelectTrigger className=\"w-[180px]\" aria-label=\"Fruit\">\n      <SelectValue placeholder=\"Select a fruit\" />\n    </SelectTrigger>\n    <SelectContent>\n      <SelectGroup>\n        <SelectLabel>Fruits</SelectLabel>\n        <SelectItem value=\"apple\">Apple</SelectItem>\n        <SelectItem value=\"banana\">Banana</SelectItem>\n        <SelectItem value=\"blueberry\">Blueberry</SelectItem>\n      </SelectGroup>\n    </SelectContent>\n  </Select>\n</div>;"
+          ]
+        }
+      }
+    }
+  },
+  "nonManifestStories": {}
+}

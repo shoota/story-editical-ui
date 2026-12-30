@@ -1,0 +1,181 @@
+{
+  "components": {
+    "shadcn-dialog": {
+      "id": "shadcn-dialog",
+      "path": "./src/components/Dialog.stories.tsx",
+      "name": "Dialog",
+      "jsDocTags": {},
+      "reactComponentMeta": {
+        "displayName": "Dialog",
+        "exportName": "Dialog",
+        "filePath": "src/components/ui/dialog.tsx",
+        "props": {
+          "children": {
+            "name": "children",
+            "required": false,
+            "type": {
+              "name": "ReactNode"
+            },
+            "description": "",
+            "defaultValue": null,
+            "parent": {
+              "name": "DialogProps",
+              "fileName": "../../node_modules/@radix-ui/react-dialog/dist/dialog.d.mts"
+            },
+            "declarations": [
+              {
+                "name": "DialogProps",
+                "fileName": "../../node_modules/@radix-ui/react-dialog/dist/dialog.d.mts"
+              }
+            ]
+          },
+          "open": {
+            "name": "open",
+            "required": false,
+            "type": {
+              "name": "boolean"
+            },
+            "description": "",
+            "defaultValue": null,
+            "parent": {
+              "name": "DialogProps",
+              "fileName": "../../node_modules/@radix-ui/react-dialog/dist/dialog.d.mts"
+            },
+            "declarations": [
+              {
+                "name": "DialogProps",
+                "fileName": "../../node_modules/@radix-ui/react-dialog/dist/dialog.d.mts"
+              }
+            ]
+          },
+          "defaultOpen": {
+            "name": "defaultOpen",
+            "required": false,
+            "type": {
+              "name": "boolean"
+            },
+            "description": "",
+            "defaultValue": null,
+            "parent": {
+              "name": "DialogProps",
+              "fileName": "../../node_modules/@radix-ui/react-dialog/dist/dialog.d.mts"
+            },
+            "declarations": [
+              {
+                "name": "DialogProps",
+                "fileName": "../../node_modules/@radix-ui/react-dialog/dist/dialog.d.mts"
+              }
+            ]
+          },
+          "onOpenChange": {
+            "name": "onOpenChange",
+            "required": false,
+            "type": {
+              "name": "(open: boolean) => void"
+            },
+            "description": "",
+            "defaultValue": null,
+            "parent": {
+              "name": "DialogProps",
+              "fileName": "../../node_modules/@radix-ui/react-dialog/dist/dialog.d.mts"
+            },
+            "declarations": [
+              {
+                "name": "DialogProps",
+                "fileName": "../../node_modules/@radix-ui/react-dialog/dist/dialog.d.mts"
+              }
+            ]
+          },
+          "modal": {
+            "name": "modal",
+            "required": false,
+            "type": {
+              "name": "boolean"
+            },
+            "description": "",
+            "defaultValue": null,
+            "parent": {
+              "name": "DialogProps",
+              "fileName": "../../node_modules/@radix-ui/react-dialog/dist/dialog.d.mts"
+            },
+            "declarations": [
+              {
+                "name": "DialogProps",
+                "fileName": "../../node_modules/@radix-ui/react-dialog/dist/dialog.d.mts"
+              }
+            ]
+          }
+        }
+      },
+      "argTypes": {
+        "children": {
+          "name": "children",
+          "description": "",
+          "type": {
+            "required": false,
+            "name": "other",
+            "value": "ReactNode"
+          },
+          "table": {
+            "type": {
+              "summary": "ReactNode"
+            }
+          }
+        },
+        "open": {
+          "name": "open",
+          "description": "",
+          "type": {
+            "required": false,
+            "name": "boolean"
+          },
+          "table": {
+            "type": {
+              "summary": "boolean"
+            }
+          }
+        },
+        "defaultOpen": {
+          "name": "defaultOpen",
+          "description": "",
+          "type": {
+            "required": false,
+            "name": "boolean"
+          },
+          "table": {
+            "type": {
+              "summary": "boolean"
+            }
+          }
+        },
+        "onOpenChange": {
+          "name": "onOpenChange",
+          "description": "",
+          "type": {
+            "required": false,
+            "name": "function",
+            "value": "(open: boolean) => void"
+          },
+          "table": {
+            "type": {
+              "summary": "(open: boolean) => void"
+            }
+          }
+        },
+        "modal": {
+          "name": "modal",
+          "description": "",
+          "type": {
+            "required": false,
+            "name": "boolean"
+          },
+          "table": {
+            "type": {
+              "summary": "boolean"
+            }
+          }
+        }
+      }
+    }
+  }
+}

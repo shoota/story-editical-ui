@@ -1,0 +1,65 @@
+{
+  "components": {
+    "shadcn-popover": {
+      "id": "shadcn-popover",
+      "name": "Popover",
+      "path": "./src/components/Popover.stories.tsx",
+      "import": "import { Button } from './ui/button';\nimport {\n  Popover,\n  PopoverContent,\n  PopoverDescription,\n  PopoverHeader,\n  PopoverTitle,\n  PopoverTrigger,\n} from './ui/popover';",
+      "stories": {
+        "shadcn-popover--open": {
+          "id": "shadcn-popover--open",
+          "name": "Open",
+          "snippet": "const Open = () => <div className=\"flex h-60 items-start justify-center\">\n  <Popover open>\n    <PopoverTrigger asChild>\n      <Button variant=\"outline\">Open popover</Button>\n    </PopoverTrigger>\n    <PopoverContent>\n      <PopoverHeader>\n        <PopoverTitle>Dimensions</PopoverTitle>\n        <PopoverDescription>Set the dimensions for the layer.</PopoverDescription>\n      </PopoverHeader>\n    </PopoverContent>\n  </Popover>\n</div>;",
+          "template": [
+            "const Open = () => <div className=\"flex h-60 items-start justify-center\">\n  <Popover",
+            {
+              "kind": "attr",
+              "arg": "open",
+              "text": " open",
+              "space": " "
+            },
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "open",
+                "children"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            ">\n    <PopoverTrigger asChild>\n      <Button variant=\"outline\">Open popover</Button>\n    </PopoverTrigger>\n    <PopoverContent>\n      <PopoverHeader>\n        <PopoverTitle>Dimensions</PopoverTitle>\n        <PopoverDescription>Set the dimensions for the layer.</PopoverDescription>\n      </PopoverHeader>\n    </PopoverContent>\n  </Popover>\n</div>;"
+          ]
+        },
+        "shadcn-popover--closed": {
+          "id": "shadcn-popover--closed",
+          "name": "Closed",
+          "snippet": "const Closed = () => <div className=\"flex h-60 items-start justify-center\">\n  <Popover defaultOpen={false}>\n    <PopoverTrigger asChild>\n      <Button variant=\"outline\">Open popover</Button>\n    </PopoverTrigger>\n    <PopoverContent>\n      <PopoverHeader>\n        <PopoverTitle>Dimensions</PopoverTitle>\n        <PopoverDescription>Set the dimensions for the layer.</PopoverDescription>\n      </PopoverHeader>\n    </PopoverContent>\n  </Popover>\n</div>;",
+          "template": [
+            "const Closed = () => <div className=\"flex h-60 items-start justify-center\">\n  <Popover",
+            {
+              "kind": "attr",
+              "arg": "defaultOpen",
+              "text": " defaultOpen={false}",
+              "space": " "
+            },
+            {
+              "kind": "attrs",
+              "spread": true,
+              "except": [
+                "defaultOpen",
+                "children"
+              ],
+              "separator": " ",
+              "text": "",
+              "space": " "
+            },
+            ">\n    <PopoverTrigger asChild>\n      <Button variant=\"outline\">Open popover</Button>\n    </PopoverTrigger>\n    <PopoverContent>\n      <PopoverHeader>\n        <PopoverTitle>Dimensions</PopoverTitle>\n        <PopoverDescription>Set the dimensions for the layer.</PopoverDescription>\n      </PopoverHeader>\n    </PopoverContent>\n  </Popover>\n</div>;"
+          ]
+        }
+      }
+    }
+  },
+  "nonManifestStories": {}
+}

@@ -1,0 +1,1 @@
+import{n as e}from"./rolldown-runtime-Dxh6kD9_.js";import{i as t,n}from"./alert-KMPS4ZTV.js";var r,i,a;function o(){return(o=e((()=>{t(),r={title:`shadcn/Alert Description`,component:n,args:{children:`You can add components to your app with the CLI.`}},i={},a=[`Default`]})))()}o();export{i as Default,a as __namedExportsOrder,r as default};
